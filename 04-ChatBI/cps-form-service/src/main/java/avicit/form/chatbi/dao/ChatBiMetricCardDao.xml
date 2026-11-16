@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricCardDao">
+
+    <select id="findAliases" resultType="java.util.LinkedHashMap">
+        SELECT ID          AS "id",
+               METRIC_CODE AS "metricCode",
+               ALIAS       AS "alias"
+          FROM CHATBI_METRIC_ALIAS
+         WHERE STATUS = 'ACTIVE'
+    </select>
+
+    <select id="findPhrases" resultType="java.util.LinkedHashMap">
+        SELECT ID          AS "id",
+               METRIC_CODE AS "metricCode",
+               QUESTION    AS "question"
+          FROM CHATBI_METRIC_PHRASE
+         WHERE STATUS = 'ACTIVE'
+    </select>
+
+    <select id="findNegatives" resultType="java.util.LinkedHashMap">
+        SELECT ID          AS "id",
+               METRIC_CODE AS "metricCode",
+               QUESTION    AS "question"
+          FROM CHATBI_METRIC_NEGATIVE
+    </select>
+
+    <select id="findFields" resultType="java.util.LinkedHashMap">
+        SELECT ID          AS "id",
+               METRIC_CODE AS "metricCode",
+               FIELD_NAME  AS "fieldName",
+               FIELD_TYPE  AS "fieldType",
+               ROLE        AS "role",
+               UNIT        AS "unit",
+               ALIASES     AS "aliases",
+               NULLABLE    AS "nullable",
+               SORT_NO     AS "sortNo"
+          FROM CHATBI_METRIC_FIELD
+    </select>
+
+    <select id="findValues" resultType="java.util.LinkedHashMap">
+        SELECT ID          AS "id",
+               METRIC_CODE AS "metricCode",
+               FIELD_NAME  AS "fieldName",
+               VALUE       AS "value",
+               ALIASES     AS "aliases"
+          FROM CHATBI_METRIC_VALUE
+         WHERE STATUS = 'ACTIVE'
+    </select>
+
+    <select id="findAliasesByMetric" resultType="java.util.LinkedHashMap">
+        SELECT ID AS "id", METRIC_CODE AS "metricCode", ALIAS AS "alias",
+               SOURCE AS "source", STATUS AS "status"
+          FROM CHATBI_METRIC_ALIAS
+         WHERE METRIC_CODE = #{metricCode}
+         ORDER BY ID
+    </select>
+
+    <select id="findPhrasesByMetric" resultType="java.util.LinkedHashMap">
+        SELECT ID AS "id", METRIC_CODE AS "metricCode", QUESTION AS "question",
+               INTENT AS "intent", EXPECTED_OPERATOR AS "expectedOperator",
+               STATUS AS "status"
+          FROM CHATBI_METRIC_PHRASE
+         WHERE METRIC_CODE = #{metricCode}
+         ORDER BY ID
+    </select>
+
+    <select id="findNegativesByMetric" resultType="java.util.LinkedHashMap">
+        SELECT ID AS "id", METRIC_CODE AS "metricCode", QUESTION AS "question",
+               REASON AS "reason"
+          FROM CHATBI_METRIC_NEGATIVE
+         WHERE METRIC_CODE = #{metricCode}
+         ORDER BY ID
+    </select>
+
+    <select id="findFieldsByMetric" resultType="java.util.LinkedHashMap">
+        SELECT ID AS "id", METRIC_CODE AS "metricCode", FIELD_NAME AS "fieldName",
+               FIELD_TYPE AS "fieldType", ROLE AS "role", UNIT AS "unit",
+               ALIASES AS "aliases", NULLABLE AS "nullable", SORT_NO AS "sortNo"
+          FROM CHATBI_METRIC_FIELD
+         WHERE METRIC_CODE = #{metricCode}
+         ORDER BY SORT_NO, FIELD_NAME
+    </select>
+
+    <select id="findValuesByMetric" resultType="java.util.LinkedHashMap">
+        SELECT ID AS "id", METRIC_CODE AS "metricCode", FIELD_NAME AS "fieldName",
+               VALUE AS "value", ALIASES AS "aliases", STATUS AS "status"
+          FROM CHATBI_METRIC_VALUE
+         WHERE METRIC_CODE = #{metricCode}
+         ORDER BY FIELD_NAME, ID
+    </select>
+
+    <insert id="insertAlias">
+        INSERT INTO CHATBI_METRIC_ALIAS (ID, METRIC_CODE, ALIAS, SOURCE, CREATED_BY)
+        VALUES (SEQ_CHATBI_METRIC_ALIAS.NEXTVAL, #{metricCode}, #{alias},
+                #{source, jdbcType=VARCHAR}, #{createdBy, jdbcType=VARCHAR})
+    </insert>
+
+    <delete id="deleteAlias">
+        DELETE FROM CHATBI_METRIC_ALIAS
+         WHERE ID = #{id} AND METRIC_CODE = #{metricCode}
+    </delete>
+
+    <select id="countAliasInOtherMetric" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_METRIC_ALIAS
+         WHERE STATUS = 'ACTIVE' AND ALIAS = #{alias}
+           AND METRIC_CODE &lt;&gt; #{metricCode}
+    </select>
+
+    <insert id="insertPhrase">
+        INSERT INTO CHATBI_METRIC_PHRASE
+            (ID, METRIC_CODE, QUESTION, INTENT, EXPECTED_OPERATOR, CREATED_BY)
+        VALUES (SEQ_CHATBI_METRIC_PHRASE.NEXTVAL, #{metricCode}, #{question},
+                #{intent, jdbcType=VARCHAR}, #{expectedOperator, jdbcType=VARCHAR},
+                #{createdBy, jdbcType=VARCHAR})
+    </insert>
+
+    <delete id="deletePhrase">
+        DELETE FROM CHATBI_METRIC_PHRASE
+         WHERE ID = #{id} AND METRIC_CODE = #{metricCode}
+    </delete>
+
+    <insert id="insertNegative">
+        INSERT INTO CHATBI_METRIC_NEGATIVE (ID, METRIC_CODE, QUESTION, REASON, CREATED_BY)
+        VALUES (SEQ_CHATBI_METRIC_NEGATIVE.NEXTVAL, #{metricCode}, #{question},
+                #{reason, jdbcType=VARCHAR}, #{createdBy, jdbcType=VARCHAR})
+    </insert>
+
+    <delete id="deleteNegative">
+        DELETE FROM CHATBI_METRIC_NEGATIVE
+         WHERE ID = #{id} AND METRIC_CODE = #{metricCode}
+    </delete>
+
+    <update id="updateField">
+        UPDATE CHATBI_METRIC_FIELD
+           SET FIELD_TYPE = #{fieldType, jdbcType=VARCHAR},
+               ROLE = #{role, jdbcType=VARCHAR},
+               UNIT = #{unit, jdbcType=VARCHAR},
+               ALIASES = #{aliases, jdbcType=VARCHAR},
+               NULLABLE = #{nullable, jdbcType=VARCHAR},
+               SORT_NO = #{sortNo, jdbcType=NUMERIC}
+         WHERE METRIC_CODE = #{metricCode} AND FIELD_NAME = #{fieldName}
+    </update>
+
+    <insert id="insertField">
+        INSERT INTO CHATBI_METRIC_FIELD
+            (ID, METRIC_CODE, FIELD_NAME, FIELD_TYPE, ROLE, UNIT, ALIASES, NULLABLE, SORT_NO)
+        VALUES (SEQ_CHATBI_METRIC_FIELD.NEXTVAL, #{metricCode}, #{fieldName},
+                #{fieldType, jdbcType=VARCHAR}, #{role, jdbcType=VARCHAR},
+                #{unit, jdbcType=VARCHAR}, #{aliases, jdbcType=VARCHAR},
+                #{nullable, jdbcType=VARCHAR}, #{sortNo, jdbcType=NUMERIC})
+    </insert>
+
+    <delete id="deleteField">
+        DELETE FROM CHATBI_METRIC_FIELD
+         WHERE ID = #{id} AND METRIC_CODE = #{metricCode}
+    </delete>
+
+    <insert id="insertValue">
+        INSERT INTO CHATBI_METRIC_VALUE
+            (ID, METRIC_CODE, FIELD_NAME, VALUE, ALIASES)
+        VALUES (SEQ_CHATBI_METRIC_VALUE.NEXTVAL, #{metricCode}, #{fieldName},
+                #{value}, #{aliases, jdbcType=VARCHAR})
+    </insert>
+
+    <delete id="deleteValue">
+        DELETE FROM CHATBI_METRIC_VALUE
+         WHERE ID = #{id} AND METRIC_CODE = #{metricCode}
+    </delete>
+
+</mapper>

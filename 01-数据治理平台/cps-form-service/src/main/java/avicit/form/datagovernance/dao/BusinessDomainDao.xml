@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessDomainMapper - 业务域管理 Mapper
+    功能说明：
+        管理业务领域（Business Domain）的增删改查操作，
+        支持树形结构查询、层级关系维护，用于数据治理中的
+        业务分类和数据域划分。
+    所属表：DG_BUSINESS_DOMAIN
+    命名空间：avicit.form.datagovernance.dao.BusinessDomainDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessDomainDao">
+
+    <!--
+        查询所有业务域列表
+        说明：按排序号和ID升序排列，返回所有业务域的基本信息，
+              用于业务域列表展示。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.BusinessDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            PARENT_ID       AS "parentId",
+            COALESCE(OWNER_USER, '') AS "ownerUser",
+            SORT_ORDER      AS "sortOrder",
+            NODE_TYPE       AS "nodeType",
+            TRACK_TYPE      AS "trackType",
+            COALESCE(BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(DATA_OWNER_LEADER, '') AS "dataOwnerLeader",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_BUSINESS_DOMAIN
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        根据ID查询业务域详情
+        说明：根据主键ID查询单个业务域的详细信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            PARENT_ID       AS "parentId",
+            COALESCE(OWNER_USER, '') AS "ownerUser",
+            SORT_ORDER      AS "sortOrder",
+            NODE_TYPE       AS "nodeType",
+            TRACK_TYPE      AS "trackType",
+            COALESCE(BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(DATA_OWNER_LEADER, '') AS "dataOwnerLeader",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_BUSINESS_DOMAIN
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        根据父ID查询子业务域列表
+        说明：查询指定父业务域下的所有直接子业务域，
+              按排序号和ID升序排列，用于构建树形结构。
+    -->
+    <select id="findByParentId" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            PARENT_ID       AS "parentId",
+            COALESCE(OWNER_USER, '') AS "ownerUser",
+            SORT_ORDER      AS "sortOrder",
+            NODE_TYPE       AS "nodeType",
+            TRACK_TYPE      AS "trackType",
+            COALESCE(BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(DATA_OWNER_LEADER, '') AS "dataOwnerLeader",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_BUSINESS_DOMAIN
+        WHERE PARENT_ID = #{parentId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        新增业务域
+        说明：使用序列 SEQ_DG_BUSINESS_DOMAIN 生成主键 ID，
+              插入新的业务域记录，自动设置创建时间为系统当前时间。
+    -->
+    <insert id="insert" parameterType="map">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_BUSINESS_DOMAIN.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_BUSINESS_DOMAIN (
+            ID, DOMAIN_CODE, DOMAIN_NAME, DESCRIPTION,
+            PARENT_ID, OWNER_USER, SORT_ORDER,
+            NODE_TYPE, TRACK_TYPE,
+            BIZ_OWNER_DEPT, BIZ_OWNER_LEADER, BIZ_OWNER_USER,
+            IT_OWNER_DEPT, IT_OWNER_LEADER, IT_OWNER_USER,
+            DATA_OWNER_DEPT, DATA_OWNER_LEADER,
+            CREATE_TIME
+        ) VALUES (
+            #{ID}, #{domainCode}, #{domainName}, #{description,jdbcType=VARCHAR},
+            #{parentId,jdbcType=NUMERIC}, #{ownerUser,jdbcType=VARCHAR}, #{sortOrder,jdbcType=NUMERIC},
+            #{nodeType,jdbcType=VARCHAR}, #{trackType,jdbcType=VARCHAR},
+            #{bizOwnerDept,jdbcType=VARCHAR}, #{bizOwnerLeader,jdbcType=VARCHAR}, #{bizOwnerUser,jdbcType=VARCHAR},
+            #{itOwnerDept,jdbcType=VARCHAR}, #{itOwnerLeader,jdbcType=VARCHAR}, #{itOwnerUser,jdbcType=VARCHAR},
+            #{dataOwnerDept,jdbcType=VARCHAR}, #{dataOwnerLeader,jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!--
+        更新业务域信息
+        说明：根据主键ID更新业务域的基本信息，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="update" parameterType="map">
+        UPDATE DG_BUSINESS_DOMAIN
+        SET
+            DOMAIN_CODE     = #{domainCode},
+            DOMAIN_NAME     = #{domainName},
+            DESCRIPTION     = #{description,jdbcType=VARCHAR},
+            PARENT_ID       = #{parentId,jdbcType=NUMERIC},
+            OWNER_USER      = #{ownerUser,jdbcType=VARCHAR},
+            SORT_ORDER      = #{sortOrder,jdbcType=NUMERIC},
+            NODE_TYPE       = #{nodeType,jdbcType=VARCHAR},
+            TRACK_TYPE      = #{trackType,jdbcType=VARCHAR},
+            <!-- V5.7 权责划分：条件更新，未传（null）时保持原值，避免其他入口把已填内容清空 -->
+            <if test="bizOwnerDept != null">BIZ_OWNER_DEPT = #{bizOwnerDept,jdbcType=VARCHAR},</if>
+            <if test="bizOwnerLeader != null">BIZ_OWNER_LEADER = #{bizOwnerLeader,jdbcType=VARCHAR},</if>
+            <if test="bizOwnerUser != null">BIZ_OWNER_USER = #{bizOwnerUser,jdbcType=VARCHAR},</if>
+            <if test="itOwnerDept != null">IT_OWNER_DEPT = #{itOwnerDept,jdbcType=VARCHAR},</if>
+            <if test="itOwnerLeader != null">IT_OWNER_LEADER = #{itOwnerLeader,jdbcType=VARCHAR},</if>
+            <if test="itOwnerUser != null">IT_OWNER_USER = #{itOwnerUser,jdbcType=VARCHAR},</if>
+            <if test="dataOwnerDept != null">DATA_OWNER_DEPT = #{dataOwnerDept,jdbcType=VARCHAR},</if>
+            <if test="dataOwnerLeader != null">DATA_OWNER_LEADER = #{dataOwnerLeader,jdbcType=VARCHAR},</if>
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        删除业务域
+        说明：根据主键ID删除业务域记录。
+              注意：删除前需确保没有子业务域和关联数据。
+    -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_BUSINESS_DOMAIN WHERE ID = #{id}
+    </delete>
+
+    <!--
+        查询业务域树形结构
+        说明：H2 不支持 Oracle CONNECT BY，改为扁平查询 + Java 层 buildTree() 构建。
+              按 PARENT_ID, SORT_ORDER, ID 排序保证层级顺序。
+    -->
+    <select id="findTree" resultType="avicit.form.datagovernance.entity.BusinessDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            PARENT_ID       AS "parentId",
+            COALESCE(OWNER_USER, '') AS "ownerUser",
+            SORT_ORDER      AS "sortOrder",
+            NODE_TYPE       AS "nodeType",
+            TRACK_TYPE      AS "trackType",
+            COALESCE(BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(DATA_OWNER_LEADER, '') AS "dataOwnerLeader",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_BUSINESS_DOMAIN
+        ORDER BY COALESCE(PARENT_ID, 0) ASC, SORT_ORDER ASC, ID ASC
+    </select>
+
+</mapper>

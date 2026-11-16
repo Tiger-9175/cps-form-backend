@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    MdmSourceViewMapper - MDM 数据接入层 Mapper
+    功能说明：
+        管理源视图定义、字段映射、同步日志，
+        并执行管理员编写的采集 SQL（预览 + 全量抽取）。
+    所属表：DG_MDM_SOURCE_VIEW / DG_MDM_FIELD_MAPPING / DG_MDM_SYNC_LOG
+    命名空间：avicit.form.datagovernance.mdm.dao.MdmSourceViewDao
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmSourceViewDao">
+
+    <!-- ======================== DG_MDM_SOURCE_VIEW 源视图 ======================== -->
+
+    <select id="findSourceViewById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        SELECT
+            ID                  AS "id",
+            DOMAIN_ID           AS "domainId",
+            VIEW_NAME           AS "viewName",
+            SOURCE_SQL          AS "sourceSql",
+            COALESCE(DESCRIPTION, '') AS "description",
+            COALESCE(KEY_FIELD, '')   AS "keyField",
+            LAST_SYNC_TIME      AS "lastSyncTime",
+            LAST_SYNC_ROW_COUNT AS "lastSyncRowCount",
+            LAST_SYNC_STATUS    AS "lastSyncStatus",
+            LAST_SYNC_ERROR     AS "lastSyncError",
+            ENABLED             AS "enabled",
+            CREATE_TIME         AS "createTime",
+            UPDATE_TIME         AS "updateTime",
+            CREATE_BY           AS "createBy",
+            UPDATE_BY           AS "updateBy"
+        FROM DG_MDM_SOURCE_VIEW
+        WHERE ID = #{id}
+    </select>
+
+    <select id="findSourceViewByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        SELECT
+            ID                  AS "id",
+            DOMAIN_ID           AS "domainId",
+            VIEW_NAME           AS "viewName",
+            SOURCE_SQL          AS "sourceSql",
+            COALESCE(DESCRIPTION, '') AS "description",
+            COALESCE(KEY_FIELD, '')   AS "keyField",
+            LAST_SYNC_TIME      AS "lastSyncTime",
+            LAST_SYNC_ROW_COUNT AS "lastSyncRowCount",
+            LAST_SYNC_STATUS    AS "lastSyncStatus",
+            LAST_SYNC_ERROR     AS "lastSyncError",
+            ENABLED             AS "enabled",
+            CREATE_TIME         AS "createTime",
+            UPDATE_TIME         AS "updateTime",
+            CREATE_BY           AS "createBy",
+            UPDATE_BY           AS "updateBy"
+        FROM DG_MDM_SOURCE_VIEW
+        WHERE DOMAIN_ID = #{domainId}
+    </select>
+
+    <select id="findAllSourceViews" resultType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        SELECT
+            ID                  AS "id",
+            DOMAIN_ID           AS "domainId",
+            VIEW_NAME           AS "viewName",
+            SOURCE_SQL          AS "sourceSql",
+            COALESCE(DESCRIPTION, '') AS "description",
+            COALESCE(KEY_FIELD, '')   AS "keyField",
+            LAST_SYNC_TIME      AS "lastSyncTime",
+            LAST_SYNC_ROW_COUNT AS "lastSyncRowCount",
+            LAST_SYNC_STATUS    AS "lastSyncStatus",
+            LAST_SYNC_ERROR     AS "lastSyncError",
+            ENABLED             AS "enabled",
+            CREATE_TIME         AS "createTime",
+            UPDATE_TIME         AS "updateTime",
+            CREATE_BY           AS "createBy",
+            UPDATE_BY           AS "updateBy"
+        FROM DG_MDM_SOURCE_VIEW
+        ORDER BY DOMAIN_ID ASC
+    </select>
+
+    <insert id="insertSourceView" parameterType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        INSERT INTO DG_MDM_SOURCE_VIEW (
+            ID, DOMAIN_ID, VIEW_NAME, SOURCE_SQL, DESCRIPTION, KEY_FIELD,
+            ENABLED, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            SEQ_DG_MDM_SOURCE_VIEW.NEXTVAL, #{domainId}, #{viewName}, #{sourceSql, jdbcType=CLOB},
+            #{description, jdbcType=VARCHAR}, #{keyField, jdbcType=VARCHAR},
+            NVL(#{enabled, jdbcType=NUMERIC}, 1), SYSDATE, #{createBy, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateSourceView" parameterType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        UPDATE DG_MDM_SOURCE_VIEW
+        SET VIEW_NAME   = #{viewName},
+            SOURCE_SQL  = #{sourceSql, jdbcType=CLOB},
+            DESCRIPTION = #{description, jdbcType=VARCHAR},
+            KEY_FIELD   = #{keyField, jdbcType=VARCHAR},
+            ENABLED     = #{enabled, jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY   = #{updateBy, jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteSourceView" parameterType="long">
+        DELETE FROM DG_MDM_SOURCE_VIEW WHERE ID = #{id}
+    </delete>
+
+    <update id="updateSyncStatus" parameterType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
+        UPDATE DG_MDM_SOURCE_VIEW
+        SET LAST_SYNC_TIME      = #{lastSyncTime, jdbcType=TIMESTAMP},
+            LAST_SYNC_ROW_COUNT = #{lastSyncRowCount, jdbcType=NUMERIC},
+            LAST_SYNC_STATUS    = #{lastSyncStatus, jdbcType=VARCHAR},
+            LAST_SYNC_ERROR     = #{lastSyncError, jdbcType=VARCHAR},
+            UPDATE_TIME         = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- ======================== DG_MDM_FIELD_MAPPING 字段映射 ======================== -->
+
+    <select id="findMappingsByViewId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmFieldMapping">
+        SELECT
+            ID              AS "id",
+            SOURCE_VIEW_ID  AS "sourceViewId",
+            SOURCE_FIELD    AS "sourceField",
+            ATTR_ID         AS "attrId",
+            ATTR_CODE       AS "attrCode",
+            IS_KEY_FIELD    AS "isKeyField",
+            TRANSFORM_EXPR  AS "transformExpr",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_FIELD_MAPPING
+        WHERE SOURCE_VIEW_ID = #{sourceViewId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <delete id="deleteMappingsByViewId" parameterType="long">
+        DELETE FROM DG_MDM_FIELD_MAPPING WHERE SOURCE_VIEW_ID = #{sourceViewId}
+    </delete>
+
+    <insert id="insertMapping" parameterType="avicit.form.datagovernance.mdm.entity.MdmFieldMapping">
+        INSERT INTO DG_MDM_FIELD_MAPPING (
+            ID, SOURCE_VIEW_ID, SOURCE_FIELD, ATTR_ID, ATTR_CODE,
+            IS_KEY_FIELD, TRANSFORM_EXPR, SORT_ORDER, CREATE_TIME
+        ) VALUES (
+            SEQ_DG_MDM_FIELD_MAPPING.NEXTVAL, #{sourceViewId}, #{sourceField}, #{attrId, jdbcType=NUMERIC}, #{attrCode, jdbcType=VARCHAR},
+            NVL(#{isKeyField, jdbcType=NUMERIC}, 0), #{transformExpr, jdbcType=VARCHAR}, NVL(#{sortOrder, jdbcType=NUMERIC}, 0), SYSDATE
+        )
+    </insert>
+
+    <!-- ======================== DG_MDM_SYNC_LOG 同步日志 ======================== -->
+
+    <insert id="insertSyncLog" parameterType="avicit.form.datagovernance.mdm.entity.MdmSyncLog">
+        INSERT INTO DG_MDM_SYNC_LOG (
+            ID, SOURCE_VIEW_ID, DOMAIN_ID, SYNC_TYPE,
+            TOTAL_ROWS, INSERTED_ROWS, UPDATED_ROWS, SKIPPED_ROWS, FAILED_ROWS,
+            STATUS, ERROR_MSG, START_TIME, END_TIME, OPERATOR
+        ) VALUES (
+            SEQ_DG_MDM_SYNC_LOG.NEXTVAL, #{sourceViewId, jdbcType=NUMERIC}, #{domainId, jdbcType=NUMERIC}, #{syncType, jdbcType=VARCHAR},
+            #{totalRows, jdbcType=NUMERIC}, #{insertedRows, jdbcType=NUMERIC}, #{updatedRows, jdbcType=NUMERIC}, #{skippedRows, jdbcType=NUMERIC}, #{failedRows, jdbcType=NUMERIC},
+            #{status, jdbcType=VARCHAR}, #{errorMsg, jdbcType=CLOB}, #{startTime, jdbcType=TIMESTAMP}, #{endTime, jdbcType=TIMESTAMP}, #{operator, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <select id="findSyncLogsByViewId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmSyncLog">
+        SELECT
+            ID              AS "id",
+            SOURCE_VIEW_ID  AS "sourceViewId",
+            DOMAIN_ID       AS "domainId",
+            SYNC_TYPE       AS "syncType",
+            TOTAL_ROWS      AS "totalRows",
+            INSERTED_ROWS   AS "insertedRows",
+            UPDATED_ROWS    AS "updatedRows",
+            SKIPPED_ROWS    AS "skippedRows",
+            FAILED_ROWS     AS "failedRows",
+            STATUS          AS "status",
+            ERROR_MSG       AS "errorMsg",
+            START_TIME      AS "startTime",
+            END_TIME        AS "endTime",
+            OPERATOR        AS "operator"
+        FROM DG_MDM_SYNC_LOG
+        WHERE SOURCE_VIEW_ID = #{sourceViewId}
+        ORDER BY START_TIME DESC
+        FETCH FIRST 20 ROWS ONLY
+    </select>
+
+    <!-- ======================== 执行采集 SQL ======================== -->
+
+    <!-- 预览：限制前 N 行 -->
+    <select id="executeQueryLimited" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            ${sql}
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <!-- 全量抽取 -->
+    <select id="executeQuery" resultType="java.util.LinkedHashMap">
+        ${sql}
+    </select>
+
+</mapper>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.DataPropertyRightLogMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        RIGHT_ID                    AS "rightId",
+        COALESCE(CHANGE_TYPE, '')   AS "changeType",
+        OLD_VALUE                   AS "oldValue",
+        NEW_VALUE                   AS "newValue",
+        COALESCE(CHANGE_REASON, '') AS "changeReason",
+        COALESCE(CHANGE_BY, '')     AS "changeBy",
+        NVL(TO_CHAR(CHANGE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "changeTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataPropertyRightLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_PROPERTY_RIGHT_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_PROPERTY_RIGHT_LOG (
+            ID, RIGHT_ID, CHANGE_TYPE, OLD_VALUE, NEW_VALUE, CHANGE_REASON, CHANGE_BY, CHANGE_TIME
+        ) VALUES (
+            #{id}, #{rightId}, #{changeType}, #{oldValue,jdbcType=CLOB}, #{newValue,jdbcType=CLOB},
+            #{changeReason}, #{changeBy}, #{changeTime}
+        )
+    </insert>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DATA_PROPERTY_RIGHT_LOG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataPropertyRightLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT_LOG
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.DataPropertyRightLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT_LOG
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.DataPropertyRightLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT_LOG
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DATA_PROPERTY_RIGHT_LOG
+    </select>
+
+</mapper>

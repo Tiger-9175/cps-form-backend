@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    SamplingRuleMapper - 抽样规则 Mapper
+    所属表：DG_SAMPLING_RULE
+    命名空间：avicit.form.datagovernance.dao.SamplingRuleDao
+
+    P0 修复说明（2026-07-29）：
+        依据权威 DDL（数据库/00-init-all.sql）全面修正列名引用：
+        1. SAMPLE_SIZE → SAMPLE_COUNT（DDL 列名）
+        2. 移除 OPERATOR 列引用（DDL 无此列）
+        3. 移除 DESCRIPTION 列引用（DDL 无此列）
+        4. 移除 UPDATE_TIME 列引用（DDL 无此列，仅有 CREATE_TIME）
+        5. 新增 FREQUENCY_CRON / CONFIDENCE_GRADE 列映射（DDL 有此两列）
+        6. INSERT 不再写入 UPDATE_TIME / OPERATOR / DESCRIPTION
+        7. UPDATE 不再设置 UPDATE_TIME / OPERATOR / DESCRIPTION
+        8. 时间字段统一使用 TO_CHAR 格式化，可空字段使用 COALESCE
+        9. 提取公共 baseColumns SQL 片段，避免列名散落多处
+-->
+<mapper namespace="avicit.form.datagovernance.dao.SamplingRuleDao">
+
+    <!-- 公共列映射（完全对齐权威 DDL：DG_SAMPLING_RULE 表） -->
+    <sql id="baseColumns">
+        ID                              AS "id",
+        COALESCE(RULE_NAME, '')         AS "ruleName",
+        COALESCE(SCOPE_TYPE, '')        AS "scopeType",
+        COALESCE(SCOPE_CONFIG, '')      AS "scopeConfig",
+        COALESCE(FREQUENCY, '')         AS "frequency",
+        COALESCE(FREQUENCY_CRON, '')    AS "frequencyCron",
+        COALESCE(CONFIDENCE_GRADE, 'ALL') AS "confidenceGrade",
+        COALESCE(SAMPLE_COUNT, 10)      AS "sampleCount",
+        ENABLED                         AS "enabled",
+        TO_CHAR(LAST_RUN_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "lastRunTime",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.SamplingRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_SAMPLING_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_SAMPLING_RULE (
+            ID, RULE_NAME, SCOPE_TYPE, SCOPE_CONFIG,
+            FREQUENCY, FREQUENCY_CRON, CONFIDENCE_GRADE, SAMPLE_COUNT,
+            ENABLED, CREATE_TIME
+        ) VALUES (
+            #{ID}, #{ruleName}, #{scopeType}, #{scopeConfig},
+            #{frequency},
+            <choose>
+                <when test="frequencyCron != null">#{frequencyCron}</when>
+                <otherwise>NULL</otherwise>
+            </choose>,
+            <choose>
+                <when test="confidenceGrade != null and confidenceGrade != ''">#{confidenceGrade}</when>
+                <otherwise>'ALL'</otherwise>
+            </choose>,
+            <choose>
+                <when test="sampleCount != null">#{sampleCount}</when>
+                <otherwise>10</otherwise>
+            </choose>,
+            <choose>
+                <when test="enabled != null">#{enabled}</when>
+                <otherwise>1</otherwise>
+            </choose>,
+            SYSDATE
+        )
+    </insert>
+
+    <!--
+        按主键更新
+        说明：DDL 中无 UPDATE_TIME 列，因此不更新时间戳。
+              LAST_RUN_TIME 由独立的 updateLastRunTime 方法维护。
+    -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.SamplingRule">
+        UPDATE DG_SAMPLING_RULE SET
+            RULE_NAME       = #{ruleName},
+            SCOPE_TYPE      = #{scopeType},
+            SCOPE_CONFIG    = #{scopeConfig},
+            FREQUENCY       = #{frequency},
+            FREQUENCY_CRON  = #{frequencyCron},
+            CONFIDENCE_GRADE = #{confidenceGrade},
+            SAMPLE_COUNT    = #{sampleCount},
+            ENABLED         = #{enabled}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_SAMPLING_RULE WHERE ID = #{id}
+    </delete>
+
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.SamplingRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_SAMPLING_RULE WHERE ID = #{id}
+    </select>
+
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.SamplingRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_SAMPLING_RULE
+        ORDER BY ID
+    </select>
+
+    <select id="findAllEnabled" resultType="avicit.form.datagovernance.entity.SamplingRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_SAMPLING_RULE
+        WHERE ENABLED = 1
+        ORDER BY ID
+    </select>
+
+    <update id="updateLastRunTime" parameterType="long">
+        UPDATE DG_SAMPLING_RULE SET LAST_RUN_TIME = SYSDATE WHERE ID = #{id}
+    </update>
+
+</mapper>

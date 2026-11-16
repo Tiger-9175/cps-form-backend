@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ComplianceRequirementMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(REGULATION, '')        AS "regulation",
+        COALESCE(ARTICLE_NO, '')        AS "articleNo",
+        COALESCE(ARTICLE_TITLE, '')     AS "articleTitle",
+        REQUIREMENT_TEXT                AS "requirementText",
+        COALESCE(CATEGORY, '')          AS "category",
+        COALESCE(SEVERITY, '')          AS "severity",
+        COALESCE(TO_CHAR(EFFECTIVE_DATE, 'YYYY-MM-DD HH24:MI:SS'), '')    AS "effectiveDate",
+        COALESCE(STATUS, '')            AS "status",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')         AS "createBy",
+        COALESCE(UPDATE_BY, '')         AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ComplianceRequirement">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_COMPLIANCE_REQUIREMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_COMPLIANCE_REQUIREMENT (ID, REGULATION, ARTICLE_NO, ARTICLE_TITLE, REQUIREMENT_TEXT, CATEGORY, SEVERITY, EFFECTIVE_DATE, STATUS, CREATE_TIME, CREATE_BY)
+        VALUES (#{id}, #{regulation}, #{articleNo}, #{articleTitle}, #{requirementText, jdbcType=CLOB}, #{category}, #{severity}, TO_DATE(#{effectiveDate, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{status}, SYSDATE, #{createBy})
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ComplianceRequirement">
+        UPDATE DG_COMPLIANCE_REQUIREMENT
+        <set>
+            <if test="regulation != null">REGULATION = #{regulation},</if>
+            <if test="articleNo != null">ARTICLE_NO = #{articleNo},</if>
+            <if test="articleTitle != null">ARTICLE_TITLE = #{articleTitle},</if>
+            <if test="requirementText != null">REQUIREMENT_TEXT = #{requirementText, jdbcType=CLOB},</if>
+            <if test="category != null">CATEGORY = #{category},</if>
+            <if test="severity != null">SEVERITY = #{severity},</if>
+            <if test="effectiveDate != null">EFFECTIVE_DATE = TO_DATE(#{effectiveDate}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_COMPLIANCE_REQUIREMENT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ComplianceRequirement">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_REQUIREMENT WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ComplianceRequirement">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_REQUIREMENT ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ComplianceRequirement">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_REQUIREMENT ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_COMPLIANCE_REQUIREMENT
+    </select>
+</mapper>

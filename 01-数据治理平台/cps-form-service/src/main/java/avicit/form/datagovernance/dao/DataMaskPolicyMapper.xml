@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    DataMaskPolicyMapper - 数据脱敏策略 Mapper
+    所属表：DG_DATA_MASK_POLICY
+    命名空间：avicit.form.datagovernance.dao.DataMaskPolicyDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.DataMaskPolicyDao">
+
+    <!-- 查询所有策略 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.DataMaskPolicy">
+        SELECT
+            ID            AS "id",
+            POLICY_NAME   AS "policyName",
+            GRADE_CODE    AS "gradeCode",
+            MASK_TYPE     AS "maskType",
+            MASK_CONFIG   AS "maskConfig",
+            SCOPE         AS "scope",
+            ENABLED       AS "enabled",
+            SORT_ORDER    AS "sortOrder",
+            DESCRIPTION   AS "description",
+            CREATE_TIME   AS "createTime",
+            UPDATE_TIME   AS "updateTime"
+        FROM DG_DATA_MASK_POLICY
+        ORDER BY SORT_ORDER ASC
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataMaskPolicy">
+        SELECT
+            ID            AS "id",
+            POLICY_NAME   AS "policyName",
+            GRADE_CODE    AS "gradeCode",
+            MASK_TYPE     AS "maskType",
+            MASK_CONFIG   AS "maskConfig",
+            SCOPE         AS "scope",
+            ENABLED       AS "enabled",
+            SORT_ORDER    AS "sortOrder",
+            DESCRIPTION   AS "description",
+            CREATE_TIME   AS "createTime",
+            UPDATE_TIME   AS "updateTime"
+        FROM DG_DATA_MASK_POLICY
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据分级编码查询 -->
+    <select id="findByGradeCode" parameterType="string" resultType="avicit.form.datagovernance.entity.DataMaskPolicy">
+        SELECT
+            ID            AS "id",
+            POLICY_NAME   AS "policyName",
+            GRADE_CODE    AS "gradeCode",
+            MASK_TYPE     AS "maskType",
+            MASK_CONFIG   AS "maskConfig",
+            SCOPE         AS "scope",
+            ENABLED       AS "enabled",
+            SORT_ORDER    AS "sortOrder",
+            DESCRIPTION   AS "description",
+            CREATE_TIME   AS "createTime",
+            UPDATE_TIME   AS "updateTime"
+        FROM DG_DATA_MASK_POLICY
+        WHERE GRADE_CODE = #{gradeCode} AND ENABLED = 'Y'
+    </select>
+
+    <!-- 新增 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataMaskPolicy">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_MASK_POLICY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_MASK_POLICY (
+            ID, POLICY_NAME, GRADE_CODE, MASK_TYPE, MASK_CONFIG,
+            SCOPE, ENABLED, SORT_ORDER, DESCRIPTION, CREATE_TIME
+        ) VALUES (
+            #{id}, #{policyName}, #{gradeCode}, #{maskType}, #{maskConfig},
+            #{scope}, #{enabled}, #{sortOrder}, #{description}, CURRENT_TIMESTAMP
+        )
+    </insert>
+
+    <!-- 更新 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.DataMaskPolicy">
+        UPDATE DG_DATA_MASK_POLICY
+        SET
+            POLICY_NAME   = #{policyName},
+            GRADE_CODE    = #{gradeCode},
+            MASK_TYPE     = #{maskType},
+            MASK_CONFIG   = #{maskConfig},
+            SCOPE         = #{scope},
+            ENABLED       = #{enabled},
+            SORT_ORDER    = #{sortOrder},
+            DESCRIPTION   = #{description},
+            UPDATE_TIME   = CURRENT_TIMESTAMP
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_DATA_MASK_POLICY WHERE ID = #{id}
+    </delete>
+
+</mapper>

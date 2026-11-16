@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.SysMappingConfigDao">
+
+    <resultMap id="SysMappingConfigMap" type="avicit.form.datagovernance.entity.SysMappingConfig">
+        <id column="ID" property="id"/>
+        <result column="LOCAL_TABLE" property="localTable"/>
+        <result column="LOCAL_COLUMN" property="localColumn"/>
+        <result column="EXT_SYSTEM" property="extSystem"/>
+        <result column="EXT_TABLE" property="extTable"/>
+        <result column="EXT_COLUMN" property="extColumn"/>
+        <result column="SYNC_DIRECTION" property="syncDirection"/>
+        <result column="SYNC_FREQUENCY" property="syncFrequency"/>
+        <result column="SYNC_PRIORITY" property="syncPriority"/>
+        <result column="LAST_SYNC_TIME" property="lastSyncTime"/>
+        <result column="LAST_SYNC_STATUS" property="lastSyncStatus"/>
+        <result column="STATUS" property="status"/>
+        <result column="CREATE_TIME" property="createTime"/>
+        <result column="UPDATE_TIME" property="updateTime"/>
+        <result column="REMARK" property="remark"/>
+    </resultMap>
+
+    <select id="findById" resultMap="SysMappingConfigMap">
+        SELECT * FROM DG_SYS_MAPPING_CONFIG WHERE ID = #{id}
+    </select>
+
+    <select id="findByLocalTable" resultMap="SysMappingConfigMap">
+        SELECT * FROM DG_SYS_MAPPING_CONFIG WHERE LOCAL_TABLE = #{localTable} ORDER BY SYNC_PRIORITY
+    </select>
+
+    <select id="findByExtSystem" resultMap="SysMappingConfigMap">
+        SELECT * FROM DG_SYS_MAPPING_CONFIG WHERE EXT_SYSTEM = #{extSystem} ORDER BY SYNC_PRIORITY
+    </select>
+
+    <select id="findAll" resultMap="SysMappingConfigMap">
+        SELECT * FROM DG_SYS_MAPPING_CONFIG
+        <where>
+            <if test="status != null and status != ''">
+                STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY SYNC_PRIORITY
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.SysMappingConfig">
+        INSERT INTO DG_SYS_MAPPING_CONFIG (ID, LOCAL_TABLE, LOCAL_COLUMN, EXT_SYSTEM, EXT_TABLE,
+            EXT_COLUMN, SYNC_DIRECTION, SYNC_FREQUENCY, SYNC_PRIORITY,
+            LAST_SYNC_TIME, LAST_SYNC_STATUS, STATUS, CREATE_TIME, UPDATE_TIME, REMARK)
+        VALUES (#{id}, #{localTable}, #{localColumn}, #{extSystem}, #{extTable},
+            #{extColumn}, #{syncDirection}, #{syncFrequency}, #{syncPriority},
+            #{lastSyncTime}, #{lastSyncStatus}, #{status}, #{createTime}, #{updateTime}, #{remark})
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.SysMappingConfig">
+        UPDATE DG_SYS_MAPPING_CONFIG SET
+            EXT_TABLE = #{extTable}, EXT_COLUMN = #{extColumn},
+            SYNC_DIRECTION = #{syncDirection}, SYNC_FREQUENCY = #{syncFrequency},
+            SYNC_PRIORITY = #{syncPriority}, STATUS = #{status},
+            UPDATE_TIME = #{updateTime}, REMARK = #{remark}
+        WHERE ID = #{id}
+    </update>
+
+    <update id="updateSyncStatus">
+        UPDATE DG_SYS_MAPPING_CONFIG SET
+            LAST_SYNC_TIME = #{lastSyncTime}, LAST_SYNC_STATUS = #{lastSyncStatus}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM DG_SYS_MAPPING_CONFIG WHERE ID = #{id}
+    </delete>
+
+</mapper>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ConceptRelationMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        MODEL_ID    AS "modelId",
+        SOURCE_ENTITY_ID                 AS "sourceEntityId",
+        COALESCE(SOURCE_ENTITY_NAME, '') AS "sourceEntityName",
+        TARGET_ENTITY_ID                 AS "targetEntityId",
+        COALESCE(TARGET_ENTITY_NAME, '') AS "targetEntityName",
+        COALESCE(RELATION_TYPE, '')      AS "relationType",
+        COALESCE(RELATION_NAME, '')      AS "relationName",
+        COALESCE(CARDINALITY, '')        AS "cardinality",
+        COALESCE(TO_CHAR(DESCRIPTION), '') AS "description",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')          AS "createBy",
+        COALESCE(UPDATE_BY, '')          AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ConceptRelation">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_CONCEPT_RELATION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_CONCEPT_RELATION (ID, MODEL_ID, SOURCE_ENTITY_ID, SOURCE_ENTITY_NAME, TARGET_ENTITY_ID, TARGET_ENTITY_NAME, RELATION_TYPE, RELATION_NAME, CARDINALITY, DESCRIPTION, CREATE_TIME, CREATE_BY)
+        VALUES (
+            #{id},
+            #{modelId,jdbcType=NUMERIC},
+            #{sourceEntityId,jdbcType=NUMERIC},
+            #{sourceEntityName,jdbcType=VARCHAR},
+            #{targetEntityId,jdbcType=NUMERIC},
+            #{targetEntityName,jdbcType=VARCHAR},
+            #{relationType,jdbcType=VARCHAR},
+            #{relationName,jdbcType=VARCHAR},
+            #{cardinality,jdbcType=VARCHAR},
+            #{description,jdbcType=CLOB},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ConceptRelation">
+        UPDATE DG_DM_CONCEPT_RELATION SET
+            MODEL_ID = #{modelId,jdbcType=NUMERIC}, SOURCE_ENTITY_ID = #{sourceEntityId,jdbcType=NUMERIC}, SOURCE_ENTITY_NAME = #{sourceEntityName,jdbcType=VARCHAR},
+            TARGET_ENTITY_ID = #{targetEntityId,jdbcType=NUMERIC}, TARGET_ENTITY_NAME = #{targetEntityName,jdbcType=VARCHAR},
+            RELATION_TYPE = #{relationType,jdbcType=VARCHAR}, RELATION_NAME = #{relationName,jdbcType=VARCHAR},
+            CARDINALITY = #{cardinality,jdbcType=VARCHAR}, DESCRIPTION = #{description,jdbcType=CLOB},
+            UPDATE_TIME = SYSDATE, UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_CONCEPT_RELATION WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ConceptRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_RELATION WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ConceptRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_RELATION ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ConceptRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_RELATION ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_CONCEPT_RELATION
+    </select>
+
+    <select id="findByModelId" parameterType="long" resultType="avicit.form.datagovernance.entity.ConceptRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_RELATION WHERE MODEL_ID = #{modelId}
+    </select>
+
+    <delete id="deleteByModelId" parameterType="long">
+        DELETE FROM DG_DM_CONCEPT_RELATION WHERE MODEL_ID = #{modelId}
+    </delete>
+</mapper>

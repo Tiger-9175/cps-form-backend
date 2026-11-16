@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ColumnInfoMapper - 字段信息 Mapper
+    所属表：DG_COLUMN_INFO
+    命名空间：avicit.form.datagovernance.dao.ColumnInfoMapper
+    通用方法：insert / updateById / deleteById / selectById / selectList / selectPage / selectCount
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ColumnInfoMapper">
+
+    <!-- 公共列映射 -->
+    <sql id="baseColumns">
+        ID          AS "id",
+        TABLE_ID    AS "tableId",
+        COALESCE(TABLE_NAME, '')  AS "tableName",
+        COALESCE(COLUMN_NAME, '')  AS "columnName",
+        COALESCE(DATA_TYPE, '')  AS "dataType",
+        COALESCE(NULLABLE, '')  AS "nullable",
+        COALESCE(IS_PK, '')  AS "isPk",
+        COALESCE(COMMENT_TEXT, '')  AS "comment",
+        ORDINAL_POSITION AS "ordinalPosition",
+        DATA_LENGTH AS "dataLength",
+        CREATE_TIME  AS "createTime",
+        UPDATE_TIME  AS "updateTime",
+        CREATE_BY    AS "createBy",
+        UPDATE_BY    AS "updateBy"
+    </sql>
+
+    <!-- 新增（selectKey 通过 Oracle 序列 SEQ_DG_COLUMN_INFO 回填主键） -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ColumnInfo">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_COLUMN_INFO.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_COLUMN_INFO (
+            ID, TABLE_ID, TABLE_NAME, COLUMN_NAME, DATA_TYPE, NULLABLE, IS_PK, COMMENT_TEXT, ORDINAL_POSITION, DATA_LENGTH, CREATE_TIME
+        ) VALUES (
+            #{id}, #{tableId}, #{tableName}, #{columnName}, #{dataType}, #{nullable}, #{isPk}, #{comment}, #{ordinalPosition}, #{dataLength}, SYSDATE
+        )
+    </insert>
+
+    <!-- 按主键更新 -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ColumnInfo">
+        UPDATE DG_COLUMN_INFO
+        SET
+            TABLE_ID             = #{tableId},
+            TABLE_NAME           = #{tableName},
+            COLUMN_NAME          = #{columnName},
+            DATA_TYPE            = #{dataType},
+            NULLABLE             = #{nullable},
+            IS_PK                = #{isPk},
+            COMMENT_TEXT              = #{comment},
+            ORDINAL_POSITION     = #{ordinalPosition},
+            DATA_LENGTH          = #{dataLength},
+            UPDATE_TIME          = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键删除 -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_COLUMN_INFO WHERE ID = #{id}
+    </delete>
+
+    <!-- 按主键查询 -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ColumnInfo">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_COLUMN_INFO
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 全量查询（按 ID 倒序） -->
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ColumnInfo">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_COLUMN_INFO
+        ORDER BY ID DESC
+    </select>
+
+    <!-- 分页查询（Oracle 12c+ OFFSET FETCH 语法） -->
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ColumnInfo">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_COLUMN_INFO
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <!-- 总数统计 -->
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_COLUMN_INFO
+    </select>
+
+</mapper>

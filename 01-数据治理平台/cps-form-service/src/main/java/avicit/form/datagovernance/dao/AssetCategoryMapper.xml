@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.AssetCategoryDao">
+
+    <sql id="columns">
+        ID AS "id",
+        CODE AS "code",
+        NAME AS "name",
+        PARENT_ID AS "parentId",
+        LEVEL_NUM AS "levelNum",
+        COALESCE(CATEGORY_TYPE, 'TABLE') AS "categoryType",
+        COALESCE(DESCRIPTION, '') AS "description",
+        SORT_ORDER AS "sortOrder",
+        ENABLED AS "enabled",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.AssetCategory">
+        SELECT <include refid="columns"/>
+        FROM DG_ASSET_CATEGORY
+        ORDER BY SORT_ORDER
+    </select>
+
+    <select id="findAllEnabled" resultType="avicit.form.datagovernance.entity.AssetCategory">
+        SELECT <include refid="columns"/>
+        FROM DG_ASSET_CATEGORY
+        WHERE ENABLED = 1
+        ORDER BY SORT_ORDER
+    </select>
+
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetCategory">
+        SELECT <include refid="columns"/>
+        FROM DG_ASSET_CATEGORY
+        WHERE ID = #{id}
+    </select>
+
+    <select id="findByCode" parameterType="string" resultType="avicit.form.datagovernance.entity.AssetCategory">
+        SELECT <include refid="columns"/>
+        FROM DG_ASSET_CATEGORY
+        WHERE CODE = #{code}
+    </select>
+
+    <select id="findByParentId" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetCategory">
+        SELECT <include refid="columns"/>
+        FROM DG_ASSET_CATEGORY
+        WHERE PARENT_ID = #{parentId}
+        ORDER BY SORT_ORDER
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.AssetCategory">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_CATEGORY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_CATEGORY (ID, CODE, NAME, PARENT_ID, LEVEL_NUM, CATEGORY_TYPE, DESCRIPTION, SORT_ORDER, ENABLED, CREATE_TIME)
+        VALUES (#{id}, #{code}, #{name}, #{parentId,jdbcType=NUMERIC}, #{levelNum,jdbcType=NUMERIC}, #{categoryType,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, #{sortOrder,jdbcType=NUMERIC}, #{enabled,jdbcType=NUMERIC}, SYSDATE)
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.AssetCategory">
+        UPDATE DG_ASSET_CATEGORY
+        SET CODE = #{code},
+            NAME = #{name},
+            PARENT_ID = #{parentId,jdbcType=NUMERIC},
+            LEVEL_NUM = #{levelNum,jdbcType=NUMERIC},
+            CATEGORY_TYPE = #{categoryType,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            SORT_ORDER = #{sortOrder,jdbcType=NUMERIC},
+            ENABLED = #{enabled,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_ASSET_CATEGORY WHERE ID = #{id}
+    </delete>
+
+    <select id="countChildren" parameterType="long" resultType="int">
+        SELECT COUNT(*) FROM DG_ASSET_CATEGORY WHERE PARENT_ID = #{parentId}
+    </select>
+</mapper>

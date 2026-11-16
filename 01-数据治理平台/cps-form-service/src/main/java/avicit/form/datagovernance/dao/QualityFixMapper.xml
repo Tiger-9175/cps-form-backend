@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityFixMapper - 整改闭环 Mapper（P2）
+    涉及表：DG_QUALITY_ISSUE_LOG / DG_QUALITY_FIX_SCRIPT / DG_QUALITY_FIX_ORDER / DG_QUALITY_OWNER_DEPT_MAP
+    命名空间：avicit.form.datagovernance.dao.QualityFixDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityFixDao">
+
+    <!-- ==================== 一、流转日志 ==================== -->
+
+    <insert id="insertLog" parameterType="avicit.form.datagovernance.entity.QualityIssueLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_ISSUE_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_ISSUE_LOG (
+            ID, ISSUE_ID, ISSUE_GROUP_ID, ROOT_CAUSE_KEY, ACTION_TYPE,
+            FROM_STATUS, TO_STATUS, OPERATOR, REMARK, CREATE_TIME
+        ) VALUES (
+            #{id}, #{issueId,jdbcType=NUMERIC}, #{issueGroupId,jdbcType=VARCHAR},
+            #{rootCauseKey,jdbcType=VARCHAR}, #{actionType,jdbcType=VARCHAR},
+            #{fromStatus,jdbcType=VARCHAR}, #{toStatus,jdbcType=VARCHAR},
+            #{operator,jdbcType=VARCHAR}, #{remark,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <sql id="logColumns">
+        ID              AS "id",
+        ISSUE_ID        AS "issueId",
+        ISSUE_GROUP_ID  AS "issueGroupId",
+        ROOT_CAUSE_KEY  AS "rootCauseKey",
+        ACTION_TYPE     AS "actionType",
+        COALESCE(FROM_STATUS, '') AS "fromStatus",
+        COALESCE(TO_STATUS, '')   AS "toStatus",
+        COALESCE(OPERATOR, '')    AS "operator",
+        COALESCE(REMARK, '')      AS "remark",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <select id="findLogsByIssueId" resultType="avicit.form.datagovernance.entity.QualityIssueLog">
+        SELECT * FROM (
+            SELECT <include refid="logColumns"/>
+            FROM DG_QUALITY_ISSUE_LOG
+            WHERE ISSUE_ID = #{issueId}
+            ORDER BY CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findLogsByGroup" resultType="avicit.form.datagovernance.entity.QualityIssueLog">
+        SELECT * FROM (
+            SELECT <include refid="logColumns"/>
+            FROM DG_QUALITY_ISSUE_LOG
+            WHERE ISSUE_GROUP_ID = #{issueGroupId}
+            ORDER BY CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <!-- ==================== 二、责任人解析（派单兜底） ==================== -->
+
+    <!--
+        三层兜底解析责任人
+        优先级：DG_TABLE_BUSINESS_META（按表名，最精确）→ DG_QUALITY_OWNER_DEPT_MAP（按库，兜底）
+        注：DG_ASSET_OWNERSHIP 因缺少"表→业务对象"映射且当前为空，暂未纳入；作为后续扩展层保留。
+            返回空列表表示解析不到，由 Service 标记为 UNASSIGNED（人工指派）。
+    -->
+    <select id="resolveAssignee" resultType="java.util.Map">
+        <!--
+            注意：最外层 SELECT 的别名必须加双引号，否则 Oracle 会将未加引号的标识符
+            折叠为大写（SOUND/DEPTNAME/ASSIGNEE），导致 MyBatis 以 "deptName" 取值时得到 null。
+        -->
+        SELECT source AS "source", deptName AS "deptName", assignee AS "assignee" FROM (
+            SELECT source, deptName, assignee, pri FROM (
+                SELECT 'BUSINESS_META' AS source,
+                       m.OWNER_DEPT    AS deptName,
+                       m.OWNER_USER    AS assignee,
+                       1               AS pri
+                FROM DG_TABLE_BUSINESS_META m
+                WHERE m.TABLE_NAME = #{tableName,jdbcType=VARCHAR}
+                  AND (m.OWNER_DEPT IS NOT NULL OR m.OWNER_USER IS NOT NULL)
+                UNION ALL
+                SELECT 'OWNER_MAP'      AS source,
+                       o.DEPT_NAME      AS deptName,
+                       o.ASSIGNEE       AS assignee,
+                       2                AS pri
+                FROM DG_QUALITY_OWNER_DEPT_MAP o
+                WHERE o.OWNER_NAME = #{ownerName,jdbcType=VARCHAR}
+                  AND NVL(o.ENABLED, 1) = 1
+            ) ORDER BY pri
+        ) WHERE ROWNUM = 1
+    </select>
+
+    <select id="findOwnerDeptMaps" resultType="avicit.form.datagovernance.entity.QualityOwnerDeptMap">
+        SELECT
+            ID          AS "id",
+            OWNER_NAME  AS "ownerName",
+            COALESCE(DEPT_NAME, '') AS "deptName",
+            COALESCE(ASSIGNEE, '')  AS "assignee",
+            COALESCE(CONTACT, '')   AS "contact",
+            NVL(ENABLED, 1)         AS "enabled",
+            COALESCE(REMARK, '')    AS "remark",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_QUALITY_OWNER_DEPT_MAP
+        <where>
+            <if test="enabledOnly">
+                AND NVL(ENABLED, 1) = 1
+            </if>
+        </where>
+        ORDER BY OWNER_NAME
+    </select>
+
+    <update id="updateOwnerDeptMap" parameterType="avicit.form.datagovernance.entity.QualityOwnerDeptMap">
+        UPDATE DG_QUALITY_OWNER_DEPT_MAP
+        SET DEPT_NAME   = #{deptName,jdbcType=VARCHAR},
+            ASSIGNEE    = #{assignee,jdbcType=VARCHAR},
+            CONTACT     = #{contact,jdbcType=VARCHAR},
+            ENABLED     = NVL(#{enabled,jdbcType=NUMERIC}, 1),
+            REMARK      = #{remark,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- ==================== 三、L0 自动定级 ==================== -->
+
+    <!-- 待定级问题族：仅取仍有 OPEN 问题的族，避免重复处理 -->
+    <select id="findTriageTargets" resultType="java.util.Map">
+        SELECT
+            ISSUE_GROUP_ID        AS "issueGroupId",
+            ROOT_CAUSE_KEY        AS "rootCauseKey",
+            MAX(TABLE_OWNER)      AS "tableOwner",
+            MAX(ISSUE_TYPE)       AS "issueType",
+            COUNT(*)              AS "cnt"
+        FROM DG_QUALITY_ISSUE
+        WHERE STATUS = 'OPEN'
+          AND ISSUE_GROUP_ID IS NOT NULL
+        GROUP BY ISSUE_GROUP_ID, ROOT_CAUSE_KEY
+        ORDER BY ISSUE_GROUP_ID
+    </select>
+
+    <!-- 仅推进仍为 OPEN 的问题，避免覆盖已处理状态 -->
+    <update id="updateGroupStatusIfOpen">
+        UPDATE DG_QUALITY_ISSUE
+        SET STATUS = #{status}, UPDATE_TIME = SYSDATE
+        WHERE ISSUE_GROUP_ID = #{issueGroupId} AND STATUS = 'OPEN'
+    </update>
+
+    <update id="updateGroupAssignee">
+        UPDATE DG_QUALITY_ISSUE
+        SET OWNER_DEPT = #{ownerDept,jdbcType=VARCHAR},
+            ASSIGNEE   = #{assignee,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ISSUE_GROUP_ID = #{issueGroupId}
+    </update>
+
+    <!-- ==================== 四、L1 脚本 ==================== -->
+
+    <insert id="insertScript" parameterType="avicit.form.datagovernance.entity.QualityFixScript">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_FIX_SCRIPT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_FIX_SCRIPT (
+            ID, ISSUE_ID, ISSUE_GROUP_ID, SCRIPT_TYPE, TABLE_OWNER, TABLE_NAME, COLUMN_NAME,
+            SCRIPT_CONTENT, RISK_LEVEL, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{issueId,jdbcType=NUMERIC}, #{issueGroupId,jdbcType=VARCHAR},
+            #{scriptType,jdbcType=VARCHAR}, #{tableOwner,jdbcType=VARCHAR},
+            #{tableName,jdbcType=VARCHAR}, #{columnName,jdbcType=VARCHAR},
+            #{scriptContent,jdbcType=VARCHAR}, #{riskLevel,jdbcType=VARCHAR},
+            'PENDING', #{createBy,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <sql id="scriptColumns">
+        ID              AS "id",
+        ISSUE_ID        AS "issueId",
+        COALESCE(ISSUE_GROUP_ID, '') AS "issueGroupId",
+        SCRIPT_TYPE     AS "scriptType",
+        COALESCE(TABLE_OWNER, '')    AS "tableOwner",
+        TABLE_NAME      AS "tableName",
+        COALESCE(COLUMN_NAME, '')    AS "columnName",
+        SCRIPT_CONTENT  AS "scriptContent",
+        COALESCE(RISK_LEVEL, 'LOW')  AS "riskLevel",
+        STATUS          AS "status",
+        COALESCE(APPROVER, '')       AS "approver",
+        TO_CHAR(APPROVE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "approveTime",
+        COALESCE(APPROVE_REMARK, '') AS "approveRemark",
+        COALESCE(EXECUTOR, '')       AS "executor",
+        TO_CHAR(EXECUTE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "executeTime",
+        COALESCE(EXECUTE_RESULT, '') AS "executeResult",
+        COALESCE(CREATE_BY, '')      AS "createBy",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="selectScriptPage" parameterType="avicit.form.datagovernance.entity.QualityFixScript"
+            resultType="avicit.form.datagovernance.entity.QualityFixScript">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM AS RN FROM (
+                SELECT <include refid="scriptColumns"/>
+                FROM DG_QUALITY_FIX_SCRIPT
+                <where>
+                    <if test="status != null and status != '' and status != 'ALL'">
+                        AND STATUS = #{status}
+                    </if>
+                    <if test="scriptType != null and scriptType != ''">
+                        AND SCRIPT_TYPE = #{scriptType}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (TABLE_NAME LIKE '%' || #{keyword} || '%'
+                             OR COLUMN_NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                </where>
+                ORDER BY CREATE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{pageNum} * #{pageSize}
+        )
+        WHERE RN &gt; (#{pageNum} - 1) * #{pageSize}
+    </select>
+
+    <select id="countScript" parameterType="avicit.form.datagovernance.entity.QualityFixScript"
+            resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_FIX_SCRIPT
+        <where>
+            <if test="status != null and status != '' and status != 'ALL'">
+                AND STATUS = #{status}
+            </if>
+            <if test="scriptType != null and scriptType != ''">
+                AND SCRIPT_TYPE = #{scriptType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TABLE_NAME LIKE '%' || #{keyword} || '%'
+                     OR COLUMN_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="findScriptById" parameterType="long"
+            resultType="avicit.form.datagovernance.entity.QualityFixScript">
+        SELECT <include refid="scriptColumns"/> FROM DG_QUALITY_FIX_SCRIPT WHERE ID = #{id}
+    </select>
+
+    <update id="approveScript">
+        UPDATE DG_QUALITY_FIX_SCRIPT
+        SET STATUS = #{status},
+            APPROVER = #{approver},
+            APPROVE_TIME = SYSDATE,
+            APPROVE_REMARK = #{remark,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <update id="finishScriptExecution">
+        UPDATE DG_QUALITY_FIX_SCRIPT
+        SET STATUS = #{status},
+            EXECUTOR = #{executor},
+            EXECUTE_TIME = SYSDATE,
+            EXECUTE_RESULT = #{result,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <select id="countScriptByStatus" resultType="java.util.Map">
+        SELECT STATUS AS "status", COUNT(*) AS "cnt"
+        FROM DG_QUALITY_FIX_SCRIPT
+        GROUP BY STATUS
+    </select>
+
+    <!-- ==================== 五、L2 工单 ==================== -->
+
+    <insert id="insertOrder" parameterType="avicit.form.datagovernance.entity.QualityFixOrder">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_FIX_ORDER.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_FIX_ORDER (
+            ID, ISSUE_ID, ISSUE_GROUP_ID, TITLE, TABLE_OWNER, TABLE_NAME, COLUMN_NAME,
+            ISSUE_TYPE, FIX_MODE, ASSIGNEE_DEPT, ASSIGNEE, ASSIGN_SOURCE, STATUS,
+            DUE_DATE, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{issueId,jdbcType=NUMERIC}, #{issueGroupId,jdbcType=VARCHAR},
+            #{title,jdbcType=VARCHAR}, #{tableOwner,jdbcType=VARCHAR},
+            #{tableName,jdbcType=VARCHAR}, #{columnName,jdbcType=VARCHAR},
+            #{issueType,jdbcType=VARCHAR}, #{fixMode,jdbcType=VARCHAR},
+            #{assigneeDept,jdbcType=VARCHAR}, #{assignee,jdbcType=VARCHAR},
+            #{assignSource,jdbcType=VARCHAR}, 'ASSIGNED',
+            TO_DATE(#{dueDate,jdbcType=VARCHAR}, 'YYYY-MM-DD'),
+            #{createBy,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <sql id="orderColumns">
+        ID              AS "id",
+        ISSUE_ID        AS "issueId",
+        COALESCE(ISSUE_GROUP_ID, '') AS "issueGroupId",
+        TITLE           AS "title",
+        COALESCE(TABLE_OWNER, '')    AS "tableOwner",
+        COALESCE(TABLE_NAME, '')     AS "tableName",
+        COALESCE(COLUMN_NAME, '')    AS "columnName",
+        COALESCE(ISSUE_TYPE, '')     AS "issueType",
+        COALESCE(FIX_MODE, '')       AS "fixMode",
+        COALESCE(ASSIGNEE_DEPT, '')  AS "assigneeDept",
+        COALESCE(ASSIGNEE, '')       AS "assignee",
+        COALESCE(ASSIGN_SOURCE, '')  AS "assignSource",
+        STATUS          AS "status",
+        TO_CHAR(DUE_DATE, 'YYYY-MM-DD') AS "dueDate",
+        COALESCE(FEEDBACK, '')       AS "feedback",
+        COALESCE(FEEDBACK_BY, '')    AS "feedbackBy",
+        TO_CHAR(FEEDBACK_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "feedbackTime",
+        COALESCE(VERIFY_RESULT, '')  AS "verifyResult",
+        COALESCE(VERIFY_BY, '')      AS "verifyBy",
+        TO_CHAR(VERIFY_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "verifyTime",
+        COALESCE(CREATE_BY, '')      AS "createBy",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="selectOrderPage" parameterType="avicit.form.datagovernance.entity.QualityFixOrder"
+            resultType="avicit.form.datagovernance.entity.QualityFixOrder">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM AS RN FROM (
+                SELECT <include refid="orderColumns"/>
+                FROM DG_QUALITY_FIX_ORDER
+                <where>
+                    <if test="status != null and status != '' and status != 'ALL'">
+                        AND STATUS = #{status}
+                    </if>
+                    <if test="tableOwner != null and tableOwner != ''">
+                        AND TABLE_OWNER = #{tableOwner}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (TITLE LIKE '%' || #{keyword} || '%'
+                             OR TABLE_NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                    <!-- 超期筛选：未闭环 且 已过整改期限 -->
+                    <if test="dueFilter != null and dueFilter == 'OVERDUE'">
+                        AND STATUS NOT IN ('CLOSED', 'CANCELLED')
+                        AND DUE_DATE IS NOT NULL
+                        AND DUE_DATE &lt; TRUNC(SYSDATE)
+                    </if>
+                </where>
+                ORDER BY CREATE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{pageNum} * #{pageSize}
+        )
+        WHERE RN &gt; (#{pageNum} - 1) * #{pageSize}
+    </select>
+
+    <select id="countOrder" parameterType="avicit.form.datagovernance.entity.QualityFixOrder"
+            resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_FIX_ORDER
+        <where>
+            <if test="status != null and status != '' and status != 'ALL'">
+                AND STATUS = #{status}
+            </if>
+            <if test="tableOwner != null and tableOwner != ''">
+                AND TABLE_OWNER = #{tableOwner}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TITLE LIKE '%' || #{keyword} || '%'
+                     OR TABLE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="dueFilter != null and dueFilter == 'OVERDUE'">
+                AND STATUS NOT IN ('CLOSED', 'CANCELLED')
+                AND DUE_DATE IS NOT NULL
+                AND DUE_DATE &lt; TRUNC(SYSDATE)
+            </if>
+        </where>
+    </select>
+
+    <select id="findOrderById" parameterType="long"
+            resultType="avicit.form.datagovernance.entity.QualityFixOrder">
+        SELECT <include refid="orderColumns"/> FROM DG_QUALITY_FIX_ORDER WHERE ID = #{id}
+    </select>
+
+    <update id="feedbackOrder">
+        UPDATE DG_QUALITY_FIX_ORDER
+        SET FEEDBACK = #{feedback,jdbcType=VARCHAR},
+            FEEDBACK_BY = #{feedbackBy},
+            FEEDBACK_TIME = SYSDATE,
+            STATUS = 'VERIFYING',
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <update id="verifyOrder">
+        UPDATE DG_QUALITY_FIX_ORDER
+        SET STATUS = #{status},
+            VERIFY_RESULT = #{verifyResult,jdbcType=VARCHAR},
+            VERIFY_BY = #{verifyBy},
+            VERIFY_TIME = SYSDATE,
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <select id="countOrderByStatus" resultType="java.util.Map">
+        SELECT
+            STATUS AS "status",
+            COUNT(*) AS "cnt",
+            SUM(CASE WHEN STATUS NOT IN ('CLOSED', 'CANCELLED')
+                      AND DUE_DATE IS NOT NULL AND DUE_DATE &lt; TRUNC(SYSDATE)
+                     THEN 1 ELSE 0 END) AS "overdue"
+        FROM DG_QUALITY_FIX_ORDER
+        GROUP BY STATUS
+    </select>
+
+    <!-- ==================== 六、问题联动 ==================== -->
+
+    <!--
+        按问题族键查询族内「未闭环」问题 ID（C2：问题族一键整改）
+        说明：排除终态（已关闭/已忽略/误报/接受风险），避免对已处理问题重复生成脚本或重复派单。
+    -->
+    <select id="findIssueIdsByFamilyKey" resultType="long">
+        SELECT ID
+        FROM DG_QUALITY_ISSUE
+        WHERE ROOT_CAUSE_KEY = #{familyKey}
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        ORDER BY ID
+    </select>
+
+    <select id="findIssuesByIds" resultType="java.util.Map">
+        SELECT
+            ID              AS "id",
+            COALESCE(TABLE_OWNER, '') AS "tableOwner",
+            TABLE_NAME      AS "tableName",
+            COALESCE(COLUMN_NAME, '') AS "columnName",
+            ISSUE_TYPE      AS "issueType",
+            COALESCE(ISSUE_GROUP_ID, '') AS "issueGroupId",
+            COALESCE(STATUS, '')   AS "status",
+            COALESCE(FIX_MODE, '') AS "fixMode",
+            COALESCE(SEVERITY, '') AS "severity"
+        FROM DG_QUALITY_ISSUE
+        WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="findIssueForRecheck" resultType="java.util.Map">
+        SELECT
+            ID              AS "id",
+            COALESCE(TABLE_OWNER, '') AS "tableOwner",
+            TABLE_NAME      AS "tableName",
+            COALESCE(COLUMN_NAME, '') AS "columnName",
+            ISSUE_TYPE      AS "issueType",
+            COALESCE(STATUS, '')   AS "status",
+            COALESCE(ISSUE_GROUP_ID, '') AS "issueGroupId"
+        FROM DG_QUALITY_ISSUE
+        WHERE ID = #{issueId}
+    </select>
+
+    <update id="updateIssue">
+        UPDATE DG_QUALITY_ISSUE
+        SET UPDATE_TIME = SYSDATE
+        <if test="status != null and status != ''">, STATUS = #{status}</if>
+        <if test="assignee != null and assignee != ''">, ASSIGNEE = #{assignee}</if>
+        <if test="ownerDept != null and ownerDept != ''">, OWNER_DEPT = #{ownerDept}</if>
+        WHERE ID = #{issueId}
+    </update>
+
+</mapper>

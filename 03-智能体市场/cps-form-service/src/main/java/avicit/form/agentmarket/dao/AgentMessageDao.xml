@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentMessageDao - 人机交互消息 Mapper
+    所属表：DG_AGENT_MESSAGE
+    命名空间：avicit.form.agentmarket.dao.AgentMessageDao
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentMessageDao">
+
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.AgentMessage">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_MESSAGE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_MESSAGE (
+            ID, CONVERSATION_ID, AGENT_ID, USER_ID, ROLE, CONTENT,
+            STATUS, COST_MS, ERROR_MSG, DEL_FLAG, CREATE_TIME
+        ) VALUES (
+            #{id}, #{conversationId}, #{agentId, jdbcType=NUMERIC}, #{userId, jdbcType=VARCHAR},
+            #{role}, #{content, jdbcType=CLOB},
+            #{status, jdbcType=VARCHAR}, #{costMs, jdbcType=NUMERIC}, #{errorMsg, jdbcType=VARCHAR},
+            '0', SYSDATE
+        )
+    </insert>
+
+    <select id="findByConversation" resultType="avicit.form.agentmarket.entity.AgentMessage">
+        SELECT
+            m.ID              AS "id",
+            m.CONVERSATION_ID AS "conversationId",
+            m.AGENT_ID        AS "agentId",
+            m.USER_ID         AS "userId",
+            m.ROLE            AS "role",
+            m.CONTENT         AS "content",
+            m.STATUS          AS "status",
+            m.COST_MS         AS "costMs",
+            m.ERROR_MSG       AS "errorMsg",
+            m.DEL_FLAG        AS "delFlag",
+            TO_CHAR(m.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_AGENT_MESSAGE m
+        WHERE m.CONVERSATION_ID = #{conversationId}
+          AND m.DEL_FLAG = '0'
+        ORDER BY m.ID ASC
+    </select>
+
+    <update id="softDeleteByConversation">
+        UPDATE DG_AGENT_MESSAGE
+        SET DEL_FLAG = '1'
+        WHERE CONVERSATION_ID = #{conversationId}
+          AND DEL_FLAG = '0'
+    </update>
+
+    <select id="countByConversation" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_AGENT_MESSAGE
+        WHERE CONVERSATION_ID = #{conversationId}
+          AND DEL_FLAG = '0'
+    </select>
+
+</mapper>

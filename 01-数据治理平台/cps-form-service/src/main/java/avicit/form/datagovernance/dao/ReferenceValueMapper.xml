@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ReferenceValueDao">
+
+    <!-- 根据 ID 查询码值详情 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ReferenceValue">
+        SELECT
+            ID             AS "id",
+            DICT_ID        AS "dictId",
+            CODE           AS "code",
+            NAME           AS "name",
+            EN_NAME        AS "enName",
+            DESCRIPTION    AS "description",
+            STATUS         AS "status",
+            SORT_ORDER     AS "sortOrder",
+            EFFECTIVE_DATE AS "effectiveDate",
+            EXPIRE_DATE    AS "expireDate"
+        FROM DG_REFERENCE_VALUE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据码表 ID 查询码值列表 -->
+    <select id="findByDictId" parameterType="long" resultType="avicit.form.datagovernance.entity.ReferenceValue">
+        SELECT
+            ID             AS "id",
+            DICT_ID        AS "dictId",
+            CODE           AS "code",
+            NAME           AS "name",
+            EN_NAME        AS "enName",
+            DESCRIPTION    AS "description",
+            STATUS         AS "status",
+            SORT_ORDER     AS "sortOrder",
+            EFFECTIVE_DATE AS "effectiveDate",
+            EXPIRE_DATE    AS "expireDate"
+        FROM DG_REFERENCE_VALUE
+        WHERE DICT_ID = #{dictId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!-- 新增码值 -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_REFERENCE_VALUE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_REFERENCE_VALUE (
+            ID, DICT_ID, CODE, NAME, EN_NAME, DESCRIPTION,
+            STATUS, SORT_ORDER, EFFECTIVE_DATE, EXPIRE_DATE
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{dictId,jdbcType=NUMERIC}, #{code,jdbcType=VARCHAR}, #{name,jdbcType=VARCHAR},
+            #{enName,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR},
+            #{status,jdbcType=NUMERIC}, #{sortOrder,jdbcType=NUMERIC},
+            #{effectiveDate,jdbcType=VARCHAR}, #{expireDate,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!-- 更新码值 -->
+    <update id="update" parameterType="map">
+        UPDATE DG_REFERENCE_VALUE
+        SET
+            CODE           = #{code, jdbcType=VARCHAR},
+            NAME           = #{name, jdbcType=VARCHAR},
+            EN_NAME        = #{enName, jdbcType=VARCHAR},
+            DESCRIPTION    = #{description, jdbcType=VARCHAR},
+            STATUS         = #{status, jdbcType=NUMERIC},
+            SORT_ORDER     = #{sortOrder, jdbcType=NUMERIC},
+            EFFECTIVE_DATE = #{effectiveDate, jdbcType=VARCHAR},
+            EXPIRE_DATE    = #{expireDate, jdbcType=VARCHAR}
+        WHERE ID = #{id, jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除码值 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_REFERENCE_VALUE WHERE ID = #{id}
+    </delete>
+
+    <!-- 按码表 ID 级联删除码值 -->
+    <delete id="deleteByDictId" parameterType="long">
+        DELETE FROM DG_REFERENCE_VALUE WHERE DICT_ID = #{dictId}
+    </delete>
+
+</mapper>

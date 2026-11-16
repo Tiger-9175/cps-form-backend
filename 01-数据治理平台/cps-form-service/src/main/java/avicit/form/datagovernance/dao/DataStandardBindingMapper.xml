@@ -1,0 +1,622 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    DataStandardBindingMapper - 数据标准绑定 Mapper
+    所属表：DG_DATA_STANDARD_BINDING
+    命名空间：avicit.form.datagovernance.dao.DataStandardBindingDao
+
+    P0 修复说明（2026-07-29）：
+        1. 移除 DDL 中不存在的 BINDING_STATUS 列引用（4 处：countTablesWithActiveBinding /
+           countCompliantBindingsByTables / countTotalBindingsByTables / findUncheckedBindings）
+           DDL 中 DG_DATA_STANDARD_BINDING 表无 BINDING_STATUS 列，"活跃绑定" 语义等价于
+           "表已绑定标准条目"（即 TABLE_NAME IS NOT NULL，绑定即生效，无软删除机制）。
+        2. batchInsert 的 SELECT 子句补充 FROM DUAL（Oracle 要求 SELECT 必须有 FROM 子句）。
+        3. CURRENT_TIMESTAMP 替换为 SYSDATE（Oracle 原生 DATE 函数，与 DDL DATE 类型一致）。
+-->
+<mapper namespace="avicit.form.datagovernance.dao.DataStandardBindingDao">
+
+    <sql id="Base_Column_List">
+        ID, ITEM_ID, TABLE_NAME, COLUMN_NAME, TABLESPACE_NAME, IS_COMPLIANT,
+        CHECK_TIME, CHECK_RESULT, BIND_REASON, CREATE_TIME, UPDATE_TIME
+    </sql>
+
+    <select id="selectByItemId" resultType="java.util.HashMap">
+        SELECT
+               B.ID               AS "ID",
+               B.ITEM_ID          AS "ITEM_ID",
+               B.TABLE_NAME       AS "TABLE_NAME",
+               B.COLUMN_NAME      AS "COLUMN_NAME",
+               B.TABLESPACE_NAME  AS "TABLESPACE_NAME",
+               B.IS_COMPLIANT     AS "IS_COMPLIANT",
+               B.CHECK_TIME       AS "CHECK_TIME",
+               B.CHECK_RESULT     AS "CHECK_RESULT",
+               B.BIND_REASON      AS "BIND_REASON",
+               B.CREATE_TIME      AS "CREATE_TIME",
+               B.UPDATE_TIME      AS "UPDATE_TIME",
+               CASE WHEN B.TABLESPACE_NAME IS NULL THEN B.TABLE_NAME || '.' || B.COLUMN_NAME
+                    ELSE B.TABLESPACE_NAME || '::' || B.TABLE_NAME || '.' || B.COLUMN_NAME
+               END AS "ANCHOR_KEY",
+               I.ITEM_NAME        AS "ITEM_NAME",
+               I.STANDARD_TYPE    AS "STANDARD_TYPE"
+        FROM DG_DATA_STANDARD_BINDING B
+        LEFT JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        WHERE B.ITEM_ID = #{itemId}
+          AND B.BIND_TYPE = 'STANDARD'
+        ORDER BY B.TABLE_NAME ASC, B.COLUMN_NAME ASC
+    </select>
+
+    <select id="selectByPage" resultType="java.util.HashMap">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                       B.ID               AS "ID",
+                       B.ITEM_ID          AS "ITEM_ID",
+                       B.TABLE_NAME       AS "TABLE_NAME",
+                       B.COLUMN_NAME      AS "COLUMN_NAME",
+                       B.TABLESPACE_NAME  AS "TABLESPACE_NAME",
+                       B.IS_COMPLIANT     AS "IS_COMPLIANT",
+                       B.CHECK_TIME       AS "CHECK_TIME",
+                       B.CHECK_RESULT     AS "CHECK_RESULT",
+                       B.BIND_REASON      AS "BIND_REASON",
+                       B.CREATE_TIME      AS "CREATE_TIME",
+                       B.UPDATE_TIME      AS "UPDATE_TIME",
+                       CASE WHEN B.TABLESPACE_NAME IS NULL THEN B.TABLE_NAME || '.' || B.COLUMN_NAME
+                            ELSE B.TABLESPACE_NAME || '::' || B.TABLE_NAME || '.' || B.COLUMN_NAME
+                       END AS "ANCHOR_KEY",
+                       I.ITEM_NAME        AS "ITEM_NAME",
+                       I.STANDARD_TYPE    AS "STANDARD_TYPE"
+                FROM DG_DATA_STANDARD_BINDING B
+                LEFT JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+                <where>
+                    <!-- M1：绑定表已含数据元/术语锚点，标准绑定列表必须按类型隔离 -->
+                    AND B.BIND_TYPE = 'STANDARD'
+                    <if test="itemId != null">
+                        AND B.ITEM_ID = #{itemId}
+                    </if>
+                    <if test="catalogId != null">
+                        AND I.CATALOG_ID = #{catalogId}
+                    </if>
+                    <if test="tableName != null and tableName != ''">
+                        AND B.TABLE_NAME LIKE '%' || #{tableName} || '%'
+                    </if>
+                    <if test="isCompliant != null">
+                        AND B.IS_COMPLIANT = #{isCompliant}
+                    </if>
+                </where>
+                ORDER BY B.TABLE_NAME ASC, B.COLUMN_NAME ASC
+            ) T
+            <if test="limit != null and limit &gt; 0">
+                <![CDATA[ WHERE ROWNUM <= #{offset} + #{limit} ]]>
+            </if>
+        )
+        <if test="limit != null and limit &gt; 0">
+            <![CDATA[ WHERE "rn" > #{offset} ]]>
+        </if>
+    </select>
+
+    <select id="countByPage" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_BINDING B
+        INNER JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        <where>
+            <!-- M1：显式限定标准锚点（INNER JOIN 虽已天然排除，仍写明避免后续数据变化失效） -->
+            AND B.BIND_TYPE = 'STANDARD'
+            <if test="itemId != null">
+                AND B.ITEM_ID = #{itemId}
+            </if>
+            <if test="catalogId != null">
+                AND I.CATALOG_ID = #{catalogId}
+            </if>
+            <if test="tableName != null and tableName != ''">
+                AND B.TABLE_NAME LIKE '%' || #{tableName} || '%'
+            </if>
+            <if test="isCompliant != null">
+                AND B.IS_COMPLIANT = #{isCompliant}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="java.util.HashMap">
+        SELECT <include refid="Base_Column_List" />,
+               CASE WHEN TABLESPACE_NAME IS NULL THEN TABLE_NAME || '.' || COLUMN_NAME
+                    ELSE TABLESPACE_NAME || '::' || TABLE_NAME || '.' || COLUMN_NAME
+               END AS "ANCHOR_KEY"
+        FROM DG_DATA_STANDARD_BINDING WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="java.util.Map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_STANDARD_BINDING.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_STANDARD_BINDING (
+            ID, ITEM_ID, TABLE_NAME, COLUMN_NAME, TABLESPACE_NAME, IS_COMPLIANT,
+            CHECK_RESULT, BIND_REASON, CREATE_TIME
+        ) VALUES (
+            #{id, jdbcType=BIGINT},
+            #{itemId, jdbcType=BIGINT},
+            #{tableName, jdbcType=VARCHAR},
+            #{columnName, jdbcType=VARCHAR},
+            #{tablespaceName, jdbcType=VARCHAR},
+            COALESCE(#{isCompliant, jdbcType=INTEGER}, 0),
+            #{checkResult, jdbcType=VARCHAR},
+            #{bindReason, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateCompliant">
+        UPDATE DG_DATA_STANDARD_BINDING
+        SET IS_COMPLIANT = #{isCompliant},
+            CHECK_TIME = SYSDATE,
+            CHECK_RESULT = #{checkResult, jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM DG_DATA_STANDARD_BINDING WHERE ID = #{id}
+    </delete>
+
+    <delete id="deleteByItemId">
+        DELETE FROM DG_DATA_STANDARD_BINDING WHERE ITEM_ID = #{itemId}
+    </delete>
+
+    <select id="selectAll" resultType="java.util.HashMap">
+        SELECT B.ID, B.ITEM_ID, B.TABLE_NAME, B.COLUMN_NAME, B.TABLESPACE_NAME, B.IS_COMPLIANT,
+               B.CHECK_TIME, B.CHECK_RESULT, B.BIND_REASON, B.CREATE_TIME, B.UPDATE_TIME,
+               CASE WHEN B.TABLESPACE_NAME IS NULL THEN B.TABLE_NAME || '.' || B.COLUMN_NAME
+                    ELSE B.TABLESPACE_NAME || '::' || B.TABLE_NAME || '.' || B.COLUMN_NAME
+               END AS "ANCHOR_KEY",
+               I.ITEM_CODE AS "ITEM_CODE",
+               I.ITEM_NAME AS "ITEM_NAME",
+               I.STANDARD_TYPE AS "STANDARD_TYPE",
+               I.CATALOG_ID AS "CATALOG_ID",
+               C.CATALOG_NAME AS "CATALOG_NAME"
+        FROM DG_DATA_STANDARD_BINDING B
+        LEFT JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON I.CATALOG_ID = C.ID
+        <!-- M1：落标检查装配按「标准锚点」口径，数据元/术语锚点不得混入 -->
+        WHERE B.BIND_TYPE = 'STANDARD'
+        ORDER BY B.TABLE_NAME ASC, B.COLUMN_NAME ASC
+    </select>
+
+    <select id="selectAllByCatalog" resultType="java.util.HashMap">
+        SELECT B.ID, B.ITEM_ID, B.TABLE_NAME, B.COLUMN_NAME, B.TABLESPACE_NAME, B.IS_COMPLIANT,
+               B.CHECK_TIME, B.CHECK_RESULT, B.BIND_REASON, B.CREATE_TIME, B.UPDATE_TIME,
+               CASE WHEN B.TABLESPACE_NAME IS NULL THEN B.TABLE_NAME || '.' || B.COLUMN_NAME
+                    ELSE B.TABLESPACE_NAME || '::' || B.TABLE_NAME || '.' || B.COLUMN_NAME
+               END AS "ANCHOR_KEY",
+               I.ITEM_CODE AS "ITEM_CODE",
+               I.ITEM_NAME AS "ITEM_NAME",
+               I.STANDARD_TYPE AS "STANDARD_TYPE",
+               I.CATALOG_ID AS "CATALOG_ID",
+               C.CATALOG_NAME AS "CATALOG_NAME"
+        FROM DG_DATA_STANDARD_BINDING B
+        INNER JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON I.CATALOG_ID = C.ID
+        WHERE I.CATALOG_ID = #{catalogId}
+        ORDER BY B.TABLE_NAME ASC, B.COLUMN_NAME ASC
+    </select>
+
+    <!--
+        [锚点联动] 按锚点（表名+列名+可选表空间）反向查询已绑定的数据标准。
+        JOIN DG_DATA_STANDARD_ITEM 返回标准定义，供逻辑建模页锚点联动展示。
+        tablespaceName 为空时按逻辑锚点 tableName.columnName 模糊匹配（跨表空间），
+        非空时精确匹配物理锚点 tablespace::tableName.columnName。
+    -->
+    <select id="findBindingsByAnchor" resultType="java.util.HashMap">
+        SELECT
+            B.ID            AS "ID",
+            B.ITEM_ID       AS "ITEM_ID",
+            B.TABLE_NAME    AS "TABLE_NAME",
+            B.COLUMN_NAME   AS "COLUMN_NAME",
+            B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+            B.IS_COMPLIANT  AS "IS_COMPLIANT",
+            B.CHECK_RESULT  AS "CHECK_RESULT",
+            B.BIND_REASON   AS "BIND_REASON",
+            I.ITEM_CODE     AS "ITEM_CODE",
+            I.ITEM_NAME     AS "ITEM_NAME",
+            I.STANDARD_TYPE AS "STANDARD_TYPE",
+            I.STANDARD_VALUE AS "STANDARD_VALUE",
+            I.VALUE_TYPE    AS "VALUE_TYPE",
+            I.REGEX_PATTERN AS "REGEX_PATTERN",
+            I.SEVERITY      AS "SEVERITY"
+        FROM DG_DATA_STANDARD_BINDING B
+        INNER JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        WHERE B.TABLE_NAME = #{tableName}
+          AND B.COLUMN_NAME = #{columnName}
+        <if test="tablespaceName != null and tablespaceName != ''">
+            AND B.TABLESPACE_NAME = #{tablespaceName}
+        </if>
+        ORDER BY B.ID ASC
+    </select>
+
+    <select id="complianceStats" resultType="java.util.HashMap">
+        SELECT
+            IS_COMPLIANT AS "isCompliant",
+            COUNT(*) AS "cnt"
+        FROM DG_DATA_STANDARD_BINDING
+        <!-- M1：合规率只统计标准锚点，否则数据元/术语（IS_COMPLIANT 为 NULL）会拉低合规率 -->
+        WHERE BIND_TYPE = 'STANDARD'
+        GROUP BY IS_COMPLIANT
+    </select>
+
+    <select id="complianceStatsByCatalog" resultType="java.util.HashMap">
+        SELECT
+            B.IS_COMPLIANT AS "isCompliant",
+            COUNT(*) AS "cnt"
+        FROM DG_DATA_STANDARD_BINDING B
+        INNER JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        WHERE I.CATALOG_ID = #{catalogId}
+        GROUP BY B.IS_COMPLIANT
+    </select>
+
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!--
+        统计有标准绑定的表数量
+        【P0 修复 2026-07-29】原 SQL 引用 BINDING_STATUS 列不存在（DDL 中 DG_DATA_STANDARD_BINDING 无该列），
+              Oracle 报 ORA-00904: "BINDING_STATUS": invalid identifier。
+              DDL 中绑定即生效（无软删除机制），故移除 BINDING_STATUS = 'ACTIVE' 条件，
+              仅保留 TABLE_NAME IS NOT NULL 过滤无效记录。
+    -->
+    <select id="countTablesWithActiveBinding" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME) FROM DG_DATA_STANDARD_BINDING
+        WHERE TABLE_NAME IS NOT NULL
+          AND BIND_TYPE = 'STANDARD'
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!--
+        统计合规绑定数
+        【P0 修复 2026-07-29】移除 BINDING_STATUS = 'ACTIVE' 条件（列不存在），保留 IS_COMPLIANT = 1 过滤合规绑定。
+    -->
+    <select id="countCompliantBindingsByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_BINDING
+        WHERE IS_COMPLIANT = 1
+          AND BIND_TYPE = 'STANDARD'
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!--
+        统计绑定总数
+        【P0 修复 2026-07-29】移除 BINDING_STATUS = 'ACTIVE' 条件（列不存在），绑定即生效。
+    -->
+    <select id="countTotalBindingsByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_BINDING
+        WHERE TABLE_NAME IS NOT NULL
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- ======================== [Phase2] 标准落标检查引擎 ======================== -->
+
+    <!--
+        查询待合规检查的绑定（JOIN DG_DATA_STANDARD_ITEM 获取标准定义）
+        【P0 修复 2026-07-29】移除 B.BINDING_STATUS = 'ACTIVE' 条件（列不存在）。
+              DDL 中绑定即生效，故仅过滤未检查或检查时间为空的记录。
+    -->
+    <select id="findUncheckedBindings" resultType="map">
+        SELECT
+            B.ID               AS "ID",
+            B.ITEM_ID          AS "ITEM_ID",
+            B.TABLE_NAME       AS "TABLE_NAME",
+            B.COLUMN_NAME      AS "COLUMN_NAME",
+            B.TABLESPACE_NAME  AS "TABLESPACE_NAME",
+            I.VALUE_TYPE       AS "VALUE_TYPE",
+            I.STANDARD_VALUE   AS "STANDARD_VALUE",
+            I.MIN_VALUE        AS "MIN_VALUE",
+            I.MAX_VALUE        AS "MAX_VALUE",
+            I.ENUM_VALUES      AS "ENUM_VALUES",
+            I.REGEX_PATTERN    AS "REGEX_PATTERN",
+            I.SEVERITY         AS "SEVERITY"
+        FROM DG_DATA_STANDARD_BINDING B
+        INNER JOIN DG_DATA_STANDARD_ITEM I ON B.ITEM_ID = I.ID
+        WHERE (B.IS_COMPLIANT IS NULL OR B.IS_COMPLIANT = 0 OR B.CHECK_TIME IS NULL)
+          AND B.BIND_TYPE = 'STANDARD'
+          AND I.STATUS = 'EFFECTIVE'
+        <if test="tables != null and tables.size() > 0">
+            AND B.TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+        ORDER BY B.ID ASC
+    </select>
+
+    <!-- 批量更新合规状态（CASE WHEN 方式，单条 SQL） -->
+    <update id="batchUpdateCompliance">
+        UPDATE DG_DATA_STANDARD_BINDING
+        SET
+            IS_COMPLIANT = CASE
+                <foreach collection="list" item="item">
+                    WHEN ID = #{item.id} THEN #{item.isCompliant}
+                </foreach>
+            END,
+            CHECK_TIME = SYSDATE,
+            CHECK_RESULT = CASE
+                <foreach collection="list" item="item">
+                    WHEN ID = #{item.id} THEN #{item.checkResult, jdbcType=VARCHAR}
+                </foreach>
+            END
+        WHERE ID IN
+        <foreach collection="list" item="item" open="(" separator="," close=")">
+            #{item.id}
+        </foreach>
+    </update>
+
+    <!--
+        按字段反查「全部类型」的锚点（M1 统一绑定模型，2026-11-09）
+        ============================================================
+        覆盖 STANDARD / DATA_ELEMENT / TERM 三类锚点，一个字段一次查全。
+        旧方法 findBindingsByAnchor 是 INNER JOIN 标准条目表，只能覆盖标准，
+        数据元与术语的绑定查不出来。
+    -->
+    <select id="findAllAnchorsByField" resultType="java.util.HashMap">
+        SELECT
+            B.ID              AS "ID",
+            B.BIND_TYPE       AS "BIND_TYPE",
+            B.BIND_ITEM_ID    AS "BIND_ITEM_ID",
+            B.TABLE_NAME      AS "TABLE_NAME",
+            B.COLUMN_NAME     AS "COLUMN_NAME",
+            B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+            B.IS_COMPLIANT    AS "IS_COMPLIANT",
+            B.CHECK_RESULT    AS "CHECK_RESULT",
+            B.BIND_REASON     AS "BIND_REASON",
+            CASE B.BIND_TYPE
+                WHEN 'STANDARD'     THEN I.ITEM_CODE
+                WHEN 'DATA_ELEMENT' THEN E.ELEMENT_CODE
+                WHEN 'TERM'         THEN T.TERM_CODE
+            END AS "ANCHOR_CODE",
+            CASE B.BIND_TYPE
+                WHEN 'STANDARD'     THEN I.ITEM_NAME
+                WHEN 'DATA_ELEMENT' THEN E.CH_NAME
+                WHEN 'TERM'         THEN T.TERM_NAME
+            END AS "ANCHOR_NAME"
+        FROM DG_DATA_STANDARD_BINDING B
+        LEFT JOIN DG_DATA_STANDARD_ITEM I ON B.BIND_TYPE = 'STANDARD'     AND I.ID = B.BIND_ITEM_ID
+        LEFT JOIN DG_DATA_ELEMENT       E ON B.BIND_TYPE = 'DATA_ELEMENT' AND E.ID = B.BIND_ITEM_ID
+        LEFT JOIN DG_BUSINESS_TERM      T ON B.BIND_TYPE = 'TERM'         AND T.ID = B.BIND_ITEM_ID
+        WHERE B.TABLE_NAME = #{tableName}
+          AND B.COLUMN_NAME = #{columnName}
+        <if test="tablespaceName != null and tablespaceName != ''">
+            AND B.TABLESPACE_NAME = #{tablespaceName}
+        </if>
+        ORDER BY B.BIND_TYPE, B.ID
+    </select>
+
+    <!--
+        规则覆盖率明细（P0-2 度量出口，2026-11-09）
+        ============================================================
+        对每个「数据元 → 表.字段」锚点，判断：
+          ① 该锚点**应该**生成哪类规则（NEED_TYPE：FORMAT / VALUE_RANGE / NULL）
+             NULL 表示数据元缺少格式与值域定义，无法生成规则 —— 属治理缺口而非规则缺口
+          ② 是否已有对应的派生规则（RULE_CNT > 0）
+        覆盖率 = 已有规则的可生成锚点 / 可生成锚点数；
+        完备率 = 可生成锚点 / 全部锚点（反映数据元定义完整度）。
+    -->
+    <select id="findAnchorCoverage" resultType="java.util.HashMap">
+        SELECT B.TABLE_NAME       AS "TABLE_NAME",
+               B.COLUMN_NAME      AS "COLUMN_NAME",
+               B.TABLESPACE_NAME  AS "TABLESPACE_NAME",
+               E.ELEMENT_CODE     AS "ELEMENT_CODE",
+               E.CH_NAME          AS "ELEMENT_NAME",
+               E.DATA_FORMAT      AS "DATA_FORMAT",
+               E.VALUE_DOMAIN     AS "VALUE_DOMAIN",
+               CASE
+                   WHEN E.DATA_FORMAT LIKE '^%' OR E.DATA_FORMAT LIKE '%长度%' THEN 'FORMAT'
+                   WHEN UPPER(E.DATA_FORMAT) LIKE 'NUMBER(%' THEN 'VALUE_RANGE'
+                   WHEN EXISTS (
+                         SELECT 1 FROM DG_REFERENCE_VALUE V
+                           INNER JOIN DG_REFERENCE_DICT D ON D.ID = V.DICT_ID
+                          WHERE D.CODE = E.VALUE_DOMAIN AND V.STATUS = 1
+                   ) THEN 'VALUE_RANGE'
+                   ELSE NULL
+               END AS "NEED_TYPE",
+               (SELECT COUNT(*)
+                  FROM DG_QUALITY_CHECK_RULE R
+                 WHERE R.SOURCE_TYPE = 'DERIVED'
+                   AND R.TABLE_FILTER = B.TABLE_NAME
+                   AND R.COLUMN_PATTERN = B.COLUMN_NAME) AS "RULE_CNT"
+          FROM DG_DATA_STANDARD_BINDING B
+          INNER JOIN DG_DATA_ELEMENT E ON E.ID = B.BIND_ITEM_ID
+         WHERE B.BIND_TYPE = 'DATA_ELEMENT'
+           AND B.BIND_ITEM_ID IS NOT NULL
+         ORDER BY B.TABLE_NAME, B.COLUMN_NAME
+    </select>
+
+    <!--
+        该字段是否已声明某检查项的监控条目（P0-2，2026-11-09）
+        ============================================================
+        检查引擎有 A1 开关（monitor-item-driven=true）：规则执行前先看
+        DG_QUALITY_MONITOR_ITEM.CHECK_ITEMS 是否声明了该检查项，没声明就跳过。
+        因此生成规则时必须同步补齐条目，否则规则「存在但不执行」。
+    -->
+    <select id="countMonitorItemByCheckItem" resultType="int">
+        SELECT COUNT(*)
+          FROM DG_QUALITY_MONITOR_ITEM
+         WHERE TABLE_NAME = #{tableName}
+           AND COLUMN_NAME = #{columnName}
+           AND CHECK_ITEMS LIKE '%' || #{checkItem} || '%'
+    </select>
+
+    <!--
+        补齐监控条目（P0-2）：
+        SOURCE_TYPE='DERIVED_RULE' 与既有 'STANDARD_FIELD' 区分，便于回溯是谁补的；
+        AUTO_GENERATED=1 沿用表内既有语义（自动生成，非人工录入）。
+    -->
+    <insert id="insertMonitorItemForCheck">
+        INSERT INTO DG_QUALITY_MONITOR_ITEM (
+            ID, ITEM_CODE, SCOPE_LEVEL, TABLE_NAME, COLUMN_NAME, TABLESPACE_NAME,
+            CHECK_ITEMS, STATUS, SOURCE_TYPE, AUTO_GENERATED, CREATE_TIME
+        ) VALUES (
+            SEQ_DG_QUALITY_MONITOR_ITEM.NEXTVAL,
+            #{itemCode,jdbcType=VARCHAR},
+            'COLUMN',
+            #{tableName,jdbcType=VARCHAR},
+            #{columnName,jdbcType=VARCHAR},
+            #{tablespaceName,jdbcType=VARCHAR},
+            #{checkItem,jdbcType=VARCHAR},
+            'ENABLED',
+            'DERIVED_RULE',
+            1,
+            SYSDATE
+        )
+    </insert>
+
+    <!--
+        按码表编码取有效码值（P0-2 值域规则，2026-11-09）
+        ============================================================
+        数据元的 VALUE_DOMAIN 存的是码表编码（如 REF_ITEM_TYPE），
+        而质量执行器的 VALUE_RANGE 需要具体枚举值列表，故在此展开。
+        只取 STATUS=1（有效）的码值，停用值不应纳入校验白名单。
+    -->
+    <select id="findReferenceCodesByDictCode" resultType="java.lang.String">
+        SELECT v.CODE
+          FROM DG_REFERENCE_VALUE v
+          INNER JOIN DG_REFERENCE_DICT d ON d.ID = v.DICT_ID
+         WHERE d.CODE = #{dictCode}
+           AND v.STATUS = 1
+         ORDER BY v.SORT_ORDER
+    </select>
+
+    <!--
+        数据元锚点对（P0-2，2026-11-09）
+        ============================================================
+        取出所有「数据元 → 表.字段」的绑定，作为「标准驱动质量规则」的生成依据：
+        一个数据元绑到哪些字段，就为那些字段生成对应类型的校验规则。
+    -->
+    <select id="findElementAnchorPairs" resultType="java.util.HashMap">
+        SELECT B.BIND_ITEM_ID    AS "ELEMENT_ID",
+               B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+               B.TABLE_NAME      AS "TABLE_NAME",
+               B.COLUMN_NAME     AS "COLUMN_NAME"
+          FROM DG_DATA_STANDARD_BINDING B
+         WHERE B.BIND_TYPE = 'DATA_ELEMENT'
+           AND B.BIND_ITEM_ID IS NOT NULL
+        <if test="tableName != null and tableName != ''">
+            AND B.TABLE_NAME = #{tableName}
+        </if>
+         ORDER BY B.BIND_ITEM_ID, B.TABLE_NAME, B.COLUMN_NAME
+    </select>
+
+    <!--
+        落标缺口清单（M1，2026-11-09）
+        ============================================================
+        找出「已挂数据元/术语、但没有对应数据标准」的字段。
+        这是统一绑定表最直接的治理价值：以前的落标检查只看标准绑定，
+        根本发现不了“有语义锚点却无标准约束”的字段。
+    -->
+    <select id="findGapsWithoutStandard" resultType="java.util.HashMap">
+        <!--
+            注意：Oracle 的 LISTAGG 不支持 DISTINCT（ORA-30482），
+            这里改为按类型分别计数，由前端拼装展示文案。
+        -->
+        SELECT B.TABLE_NAME   AS "TABLE_NAME",
+               B.COLUMN_NAME  AS "COLUMN_NAME",
+               B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+               SUM(CASE WHEN B.BIND_TYPE = 'DATA_ELEMENT' THEN 1 ELSE 0 END) AS "DE_CNT",
+               SUM(CASE WHEN B.BIND_TYPE = 'TERM'         THEN 1 ELSE 0 END) AS "TERM_CNT",
+               COUNT(DISTINCT B.BIND_ITEM_ID) AS "ANCHOR_CNT"
+          FROM DG_DATA_STANDARD_BINDING B
+         WHERE B.BIND_TYPE IN ('DATA_ELEMENT', 'TERM')
+           AND NOT EXISTS (
+                 SELECT 1
+                   FROM DG_DATA_STANDARD_BINDING S
+                  WHERE S.BIND_TYPE = 'STANDARD'
+                    AND S.TABLE_NAME = B.TABLE_NAME
+                    AND S.COLUMN_NAME = B.COLUMN_NAME
+           )
+        <if test="tableName != null and tableName != ''">
+            AND B.TABLE_NAME = #{tableName}
+        </if>
+         GROUP BY B.TABLE_NAME, B.COLUMN_NAME, B.TABLESPACE_NAME
+         ORDER BY COUNT(DISTINCT B.BIND_ITEM_ID) DESC, B.TABLE_NAME, B.COLUMN_NAME
+    </select>
+
+    <!--
+        按「表」批量反查全部锚点（M1 统一绑定模型，2026-11-09）
+        ============================================================
+        元数据工作台的「字段结构」需要一次拿到整张表所有字段的锚点，
+        逐字段调用 findAllAnchorsByField 会造成 N+1（一张表几十个字段）。
+        本方法一次返回全部，前端按 COLUMN_NAME 分组。
+    -->
+    <select id="findAnchorsByTable" resultType="java.util.HashMap">
+        SELECT
+            B.BIND_TYPE       AS "BIND_TYPE",
+            B.BIND_ITEM_ID    AS "BIND_ITEM_ID",
+            B.TABLE_NAME      AS "TABLE_NAME",
+            B.COLUMN_NAME     AS "COLUMN_NAME",
+            B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+            B.IS_COMPLIANT    AS "IS_COMPLIANT",
+            CASE B.BIND_TYPE
+                WHEN 'STANDARD'     THEN I.ITEM_CODE
+                WHEN 'DATA_ELEMENT' THEN E.ELEMENT_CODE
+                WHEN 'TERM'         THEN T.TERM_CODE
+            END AS "ANCHOR_CODE",
+            CASE B.BIND_TYPE
+                WHEN 'STANDARD'     THEN I.ITEM_NAME
+                WHEN 'DATA_ELEMENT' THEN E.CH_NAME
+                WHEN 'TERM'         THEN T.TERM_NAME
+            END AS "ANCHOR_NAME"
+        FROM DG_DATA_STANDARD_BINDING B
+        LEFT JOIN DG_DATA_STANDARD_ITEM I ON B.BIND_TYPE = 'STANDARD'     AND I.ID = B.BIND_ITEM_ID
+        LEFT JOIN DG_DATA_ELEMENT       E ON B.BIND_TYPE = 'DATA_ELEMENT' AND E.ID = B.BIND_ITEM_ID
+        LEFT JOIN DG_BUSINESS_TERM      T ON B.BIND_TYPE = 'TERM'         AND T.ID = B.BIND_ITEM_ID
+        WHERE B.TABLE_NAME = #{tableName}
+        <if test="tablespaceName != null and tablespaceName != ''">
+            AND B.TABLESPACE_NAME = #{tablespaceName}
+        </if>
+        ORDER BY B.COLUMN_NAME, B.BIND_TYPE
+    </select>
+
+    <!--
+        按术语反查已映射的字段（BIND_TYPE='TERM'，M1 统一绑定模型）
+        术语页「字段映射」tab 的右侧数据源之一。
+    -->
+    <select id="findBindingsByTermId" resultType="java.util.HashMap">
+        SELECT B.ID              AS "ID",
+               B.BIND_ITEM_ID    AS "BIND_ITEM_ID",
+               B.TABLESPACE_NAME AS "TABLESPACE_NAME",
+               B.TABLE_NAME      AS "TABLE_NAME",
+               B.COLUMN_NAME     AS "COLUMN_NAME",
+               B.BIND_REASON     AS "BIND_REASON",
+               B.CREATE_TIME     AS "CREATE_TIME"
+          FROM DG_DATA_STANDARD_BINDING B
+         WHERE B.BIND_TYPE = 'TERM'
+           AND B.BIND_ITEM_ID = #{termId}
+         ORDER BY B.TABLE_NAME, B.COLUMN_NAME
+    </select>
+
+    <!--
+        新增术语-字段映射（幂等：同术语 + 同字段已存在则不再插入，返回 0）
+        走序列 SEQ_DG_DATA_STANDARD_BINDING，与标准绑定共用主键空间。
+    -->
+    <insert id="insertTermBinding">
+        INSERT INTO DG_DATA_STANDARD_BINDING (
+            ID, BIND_TYPE, BIND_ITEM_ID, ITEM_ID,
+            TABLESPACE_NAME, TABLE_NAME, COLUMN_NAME, BIND_REASON, CREATE_TIME
+        )
+        SELECT SEQ_DG_DATA_STANDARD_BINDING.NEXTVAL,
+               'TERM',
+               #{termId, jdbcType=BIGINT},
+               NULL,
+               #{tablespaceName, jdbcType=VARCHAR},
+               #{tableName, jdbcType=VARCHAR},
+               #{columnName, jdbcType=VARCHAR},
+               #{bindReason, jdbcType=VARCHAR},
+               SYSDATE
+          FROM DUAL
+         WHERE NOT EXISTS (
+               SELECT 1 FROM DG_DATA_STANDARD_BINDING
+                WHERE BIND_TYPE = 'TERM'
+                  AND BIND_ITEM_ID = #{termId, jdbcType=BIGINT}
+                  AND TABLE_NAME = #{tableName, jdbcType=VARCHAR}
+                  AND COLUMN_NAME = #{columnName, jdbcType=VARCHAR}
+         )
+    </insert>
+</mapper>

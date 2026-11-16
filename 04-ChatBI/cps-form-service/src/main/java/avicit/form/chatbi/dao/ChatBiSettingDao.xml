@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.chatbi.dao.ChatBiSettingDao">
+
+    <select id="findAll" resultType="avicit.form.chatbi.entity.ChatBiSetting">
+        SELECT s.SETTING_KEY   AS "settingKey",
+               s.SETTING_VALUE AS "settingValue",
+               s.UPDATE_BY     AS "updateBy",
+               TO_CHAR(s.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+          FROM CHATBI_SETTING s
+         ORDER BY s.SETTING_KEY
+    </select>
+
+    <update id="upsert" parameterType="avicit.form.chatbi.entity.ChatBiSetting">
+        MERGE INTO CHATBI_SETTING t
+        USING (SELECT #{settingKey} AS SETTING_KEY FROM DUAL) s
+           ON (t.SETTING_KEY = s.SETTING_KEY)
+        WHEN MATCHED THEN
+            UPDATE SET t.SETTING_VALUE = #{settingValue, jdbcType=VARCHAR},
+                       t.UPDATE_BY     = #{updateBy, jdbcType=VARCHAR},
+                       t.UPDATE_TIME   = SYSDATE
+        WHEN NOT MATCHED THEN
+            INSERT (SETTING_KEY, SETTING_VALUE, UPDATE_BY, UPDATE_TIME)
+            VALUES (#{settingKey}, #{settingValue, jdbcType=VARCHAR},
+                    #{updateBy, jdbcType=VARCHAR}, SYSDATE)
+    </update>
+</mapper>

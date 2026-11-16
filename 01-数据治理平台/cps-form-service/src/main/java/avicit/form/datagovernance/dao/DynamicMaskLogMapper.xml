@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.DynamicMaskLogMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        RULE_ID     AS "ruleId",
+        COALESCE(TABLE_NAME, '')     AS "tableName",
+        COALESCE(COLUMN_NAME, '')    AS "columnName",
+        COALESCE(MASK_TYPE, '')      AS "maskType",
+        COALESCE(ORIGINAL_VALUE, '') AS "originalValue",
+        COALESCE(MASKED_VALUE, '')   AS "maskedValue",
+        COALESCE(USER_ID, '')        AS "userId",
+        COALESCE(ROLE_CODE, '')      AS "roleCode",
+        COALESCE(TO_CHAR(ACCESS_TIME, 'YYYY-MM-DD HH24:MI:SS'), '')    AS "accessTime",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DYNAMIC_MASK_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DYNAMIC_MASK_LOG (ID, RULE_ID, TABLE_NAME, COLUMN_NAME, MASK_TYPE, ORIGINAL_VALUE, MASKED_VALUE, USER_ID, ROLE_CODE, ACCESS_TIME, CREATE_TIME)
+        VALUES (#{id}, #{ruleId}, #{tableName}, #{columnName}, #{maskType}, #{originalValue}, #{maskedValue}, #{userId}, #{roleCode}, TO_DATE(#{accessTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), SYSDATE)
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        UPDATE DG_DYNAMIC_MASK_LOG
+        <set>
+            <if test="ruleId != null">RULE_ID = #{ruleId},</if>
+            <if test="tableName != null">TABLE_NAME = #{tableName},</if>
+            <if test="columnName != null">COLUMN_NAME = #{columnName},</if>
+            <if test="maskType != null">MASK_TYPE = #{maskType},</if>
+            <if test="originalValue != null">ORIGINAL_VALUE = #{originalValue},</if>
+            <if test="maskedValue != null">MASKED_VALUE = #{maskedValue},</if>
+            <if test="userId != null">USER_ID = #{userId},</if>
+            <if test="roleCode != null">ROLE_CODE = #{roleCode},</if>
+            <if test="accessTime != null">ACCESS_TIME = TO_DATE(#{accessTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            ID = #{id}
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DYNAMIC_MASK_LOG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        SELECT <include refid="baseColumns"/> FROM DG_DYNAMIC_MASK_LOG WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        SELECT <include refid="baseColumns"/> FROM DG_DYNAMIC_MASK_LOG ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        SELECT <include refid="baseColumns"/> FROM DG_DYNAMIC_MASK_LOG ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DYNAMIC_MASK_LOG
+    </select>
+
+
+        <select id="selectByRuleId" resultType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        SELECT <include refid="baseColumns"/> FROM DG_DYNAMIC_MASK_LOG
+        WHERE RULE_ID = #{ruleId}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByRuleId" resultType="long">
+        SELECT COUNT(*) FROM DG_DYNAMIC_MASK_LOG WHERE RULE_ID = #{ruleId}
+    </select>
+
+        <select id="selectByTimeRange" resultType="avicit.form.datagovernance.entity.DynamicMaskLog">
+        SELECT <include refid="baseColumns"/> FROM DG_DYNAMIC_MASK_LOG
+        WHERE TO_CHAR(ACCESS_TIME, 'YYYY-MM-DD HH24:MI:SS') &gt;= #{startTime}
+               AND TO_CHAR(ACCESS_TIME, 'YYYY-MM-DD HH24:MI:SS') &lt;= #{endTime}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByTimeRange" resultType="long">
+        SELECT COUNT(*) FROM DG_DYNAMIC_MASK_LOG WHERE TO_CHAR(ACCESS_TIME, 'YYYY-MM-DD HH24:MI:SS') &gt;= #{startTime}
+               AND TO_CHAR(ACCESS_TIME, 'YYYY-MM-DD HH24:MI:SS') &lt;= #{endTime}
+    </select>
+</mapper>

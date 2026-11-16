@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultSyncConfigDao.xml —— 表 RS_SYNC_CONFIG
+    namespace 指向 dao.ResultSyncConfigDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultSyncConfigDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CATEGORY_ID AS "categoryId",
+        SOURCE_SQL AS "sourceSql",
+        PK_EXPR AS "pkExpr",
+        WATERMARK_COLUMN AS "watermarkColumn",
+        LAST_WATERMARK AS "lastWatermark",
+        LAST_EXTERNAL_ID AS "lastExternalId",
+        RECORD_STATUS AS "recordStatus",
+        MAX_ROWS AS "maxRows",
+        NVL(SYNC_INTERVAL_MIN,0) AS "syncIntervalMin",
+        NVL(FULL_CHECK_INTERVAL_MIN,0) AS "fullCheckIntervalMin",
+        TO_CHAR(LAST_FULL_CHECK_TIME,'YYYY-MM-DD HH24:MI:SS') AS "lastFullCheckTime",
+        STATUS AS "status",
+        LAST_RUN_TIME AS "lastRunTime",
+        LAST_RESULT AS "lastResult",
+        REMARK AS "remark",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime",
+        CREATE_BY AS "createBy",
+        UPDATE_BY AS "updateBy"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultSyncConfig">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_CONFIG
+         WHERE ID = #{id}
+    </select>
+
+    <!-- 按成果类型取配置（UNIQUE(CATEGORY_ID) 保证最多一条） -->
+    <select id="selectByCategoryId" resultType="avicit.form.resultshare.entity.ResultSyncConfig">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_CONFIG
+         WHERE CATEGORY_ID = #{categoryId}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultSyncConfig">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_CONFIG
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultSyncConfig">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_CONFIG
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_SYNC_CONFIG
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_SYNC_CONFIG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_SYNC_CONFIG (
+            ID, CATEGORY_ID, SOURCE_SQL, PK_EXPR, WATERMARK_COLUMN, LAST_WATERMARK, LAST_EXTERNAL_ID,
+            RECORD_STATUS, MAX_ROWS, SYNC_INTERVAL_MIN, FULL_CHECK_INTERVAL_MIN,
+            STATUS, LAST_RUN_TIME, LAST_RESULT, REMARK,
+            CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{sourceSql,jdbcType=CLOB},
+            #{pkExpr,jdbcType=VARCHAR},
+            #{watermarkColumn,jdbcType=VARCHAR},
+            #{lastWatermark,jdbcType=VARCHAR},
+            #{lastExternalId,jdbcType=VARCHAR},
+            #{recordStatus,jdbcType=VARCHAR},
+            #{maxRows,jdbcType=NUMERIC},
+            NVL(#{syncIntervalMin,jdbcType=NUMERIC},0),
+            NVL(#{fullCheckIntervalMin,jdbcType=NUMERIC},0),
+            #{status,jdbcType=VARCHAR},
+            <!-- ★ LAST_RUN_TIME 是 DATE 列：字符串必须显式 TO_DATE，按 VARCHAR 直绑会 ORA-01861 -->
+            CASE WHEN #{lastRunTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                 WHEN LENGTH(#{lastRunTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{lastRunTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{lastRunTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            #{lastResult,jdbcType=VARCHAR},
+            #{remark,jdbcType=VARCHAR},
+            SYSDATE,
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR},
+            #{updateBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_SYNC_CONFIG
+           SET
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            SOURCE_SQL = #{sourceSql,jdbcType=CLOB},
+            PK_EXPR = #{pkExpr,jdbcType=VARCHAR},
+            WATERMARK_COLUMN = #{watermarkColumn,jdbcType=VARCHAR},
+            LAST_WATERMARK = #{lastWatermark,jdbcType=VARCHAR},
+            LAST_EXTERNAL_ID = #{lastExternalId,jdbcType=VARCHAR},
+            RECORD_STATUS = #{recordStatus,jdbcType=VARCHAR},
+            MAX_ROWS = #{maxRows,jdbcType=NUMERIC},
+            SYNC_INTERVAL_MIN = NVL(#{syncIntervalMin,jdbcType=NUMERIC},0),
+            FULL_CHECK_INTERVAL_MIN = NVL(#{fullCheckIntervalMin,jdbcType=NUMERIC},0),
+            STATUS = #{status,jdbcType=VARCHAR},
+            LAST_RUN_TIME = CASE WHEN #{lastRunTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                                 WHEN LENGTH(#{lastRunTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{lastRunTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                                 ELSE TO_DATE(#{lastRunTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            LAST_RESULT = #{lastResult,jdbcType=VARCHAR},
+            REMARK = #{remark,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_SYNC_CONFIG WHERE ID = #{id}
+    </delete>
+
+    <!-- 推进增量水位（同步事务内调用，随事务提交/回滚） -->
+    <update id="updateWatermark">
+        UPDATE RS_SYNC_CONFIG
+           SET LAST_WATERMARK = #{lastWatermark,jdbcType=VARCHAR},
+               LAST_EXTERNAL_ID = #{lastExternalId,jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!-- 最近执行信息（失败时在事务外单独提交，保证失败也留痕） -->
+    <update id="updateLastRun">
+        UPDATE RS_SYNC_CONFIG
+           SET LAST_RUN_TIME = SYSDATE,
+               LAST_RESULT = #{lastResult,jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!-- ==================== 定时调度 ==================== -->
+
+    <!-- 到期自动同步：间隔 > 0，且从未执行过或已超间隔 -->
+    <select id="selectDueSyncCategoryIds" resultType="long">
+        SELECT CATEGORY_ID
+          FROM RS_SYNC_CONFIG
+         WHERE STATUS = 'ENABLED'
+           AND NVL(SYNC_INTERVAL_MIN, 0) &gt; 0
+           AND (LAST_RUN_TIME IS NULL
+                OR LAST_RUN_TIME &lt;= SYSDATE - NVL(SYNC_INTERVAL_MIN, 0) / 1440)
+         ORDER BY LAST_RUN_TIME NULLS FIRST
+    </select>
+
+    <!-- 到期全量对账：间隔 > 0，且从没对账过或已超间隔 -->
+    <select id="selectDueReconcileCategoryIds" resultType="long">
+        SELECT CATEGORY_ID
+          FROM RS_SYNC_CONFIG
+         WHERE STATUS = 'ENABLED'
+           AND NVL(FULL_CHECK_INTERVAL_MIN, 0) &gt; 0
+           AND (LAST_FULL_CHECK_TIME IS NULL
+                OR LAST_FULL_CHECK_TIME &lt;= SYSDATE - NVL(FULL_CHECK_INTERVAL_MIN, 0) / 1440)
+         ORDER BY LAST_FULL_CHECK_TIME NULLS FIRST
+    </select>
+
+    <update id="updateLastFullCheck">
+        UPDATE RS_SYNC_CONFIG
+           SET LAST_FULL_CHECK_TIME = SYSDATE,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+</mapper>

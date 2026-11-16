@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetTagRelationMapper - 资产标签关联 Mapper
+    功能说明：
+        管理业务对象与资产标签的多对多标注关系，含标注人与标注时间。
+        支持按业务对象ID查询标签、按标签ID查询业务对象、单条/批量打标、
+        按业务对象ID清除全部标签关联。
+    所属表：DG_ASSET_TAG_RELATION
+    主键序列：SEQ_DG_ASSET_TAG_RELATION
+    命名空间：avicit.form.datagovernance.dao.AssetTagRelationDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetTagRelationDao">
+
+    <!-- 复用：标签关联查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetTagRelationColumns">
+        ID                  AS "id",
+        BUSINESS_OBJECT_ID  AS "businessObjectId",
+        TAG_ID              AS "tagId",
+        COALESCE(TAGGED_BY, '')   AS "taggedBy",
+        NVL(TO_CHAR(TAGGED_TIME,'YYYY-MM-DD HH24:MI:SS'),'') AS "taggedTime",
+        CREATE_TIME         AS "createTime"
+    </sql>
+
+    <!--
+        根据业务对象ID查询其关联的标签列表
+        说明：按 ID 升序排列。
+    -->
+    <select id="findByBusinessObjectId" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetTagRelation">
+        SELECT <include refid="assetTagRelationColumns"/>
+        FROM DG_ASSET_TAG_RELATION
+        WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        按业务对象ID批量查询标签关联（2026-11-07 新增）
+        用途：表元数据列表批量富化标签，一次 IN 查询替代逐行查询。
+    -->
+    <select id="findByBusinessObjectIds" resultType="avicit.form.datagovernance.entity.AssetTagRelation">
+        SELECT <include refid="assetTagRelationColumns"/>
+        FROM DG_ASSET_TAG_RELATION
+        WHERE BUSINESS_OBJECT_ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        根据标签ID查询其关联的业务对象列表
+        说明：按 ID 升序排列。
+    -->
+    <select id="findByTagId" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetTagRelation">
+        SELECT <include refid="assetTagRelationColumns"/>
+        FROM DG_ASSET_TAG_RELATION
+        WHERE TAG_ID = #{tagId}
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        新增标签关联（打标）
+        说明：使用序列 SEQ_DG_ASSET_TAG_RELATION 在 INSERT 之前生成主键并回写到 params.id，
+              标注时间与创建时间统一置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_TAG_RELATION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_TAG_RELATION (
+            ID, BUSINESS_OBJECT_ID, TAG_ID, TAGGED_BY, TAGGED_TIME, CREATE_TIME
+        ) VALUES (
+            #{id}, #{businessObjectId}, #{tagId}, #{taggedBy}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <!--
+        根据业务对象ID删除其所有标签关联
+        说明：业务对象重新打标时先清除旧关联，再批量插入新关联。
+    -->
+    <delete id="deleteByBusinessObjectId" parameterType="long">
+        DELETE FROM DG_ASSET_TAG_RELATION WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+    </delete>
+
+    <!--
+        批量新增标签关联（批量打标）
+        说明：使用 Oracle 单语句批量 INSERT（SELECT SEQ.NEXTVAL, t.* FROM (UNION ALL 子查询)），
+              为每行生成独立序列主键，避免多次往返；标注时间与创建时间统一置为 SYSDATE。
+              当 list 为空时 foreach 不生成任何 SQL，调用方应自行判空。
+    -->
+    <insert id="batchInsert" parameterType="map">
+        INSERT INTO DG_ASSET_TAG_RELATION (
+            ID, BUSINESS_OBJECT_ID, TAG_ID, TAGGED_BY, TAGGED_TIME, CREATE_TIME
+        )
+        SELECT SEQ_DG_ASSET_TAG_RELATION.NEXTVAL, t.* FROM (
+            <foreach collection="list" item="item" separator="UNION ALL">
+                SELECT
+                    #{item.businessObjectId}    AS BUSINESS_OBJECT_ID,
+                    #{item.tagId}               AS TAG_ID,
+                    #{item.taggedBy}            AS TAGGED_BY
+                FROM DUAL
+            </foreach>
+        ) t
+    </insert>
+
+</mapper>

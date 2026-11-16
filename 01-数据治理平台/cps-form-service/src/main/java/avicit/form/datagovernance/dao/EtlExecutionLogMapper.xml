@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.EtlExecutionLogMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        PIPELINE_ID                 AS "pipelineId",
+        COALESCE(EXECUTION_ID, '')  AS "executionId",
+        COALESCE(TRIGGER_TYPE, '')  AS "triggerType",
+        COALESCE(TO_CHAR(START_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "startTime",
+        COALESCE(TO_CHAR(END_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "endTime",
+        DURATION_MS                 AS "durationMs",
+        COALESCE(STATUS, '')        AS "status",
+        RECORDS_READ                AS "recordsRead",
+        RECORDS_WRITTEN             AS "recordsWritten",
+        RECORDS_FAILED              AS "recordsFailed",
+        COALESCE(GATE_STATUS, '')   AS "gateStatus",
+        COALESCE(GATE_SUMMARY, '')  AS "gateSummary",
+        ERROR_MSG                   AS "errorMsg",
+        DETAIL_LOG                  AS "detailLog",
+        COALESCE(TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.EtlExecutionLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ETL_EXECUTION_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ETL_EXECUTION_LOG (
+            ID, PIPELINE_ID, EXECUTION_ID, TRIGGER_TYPE, START_TIME, END_TIME, DURATION_MS,
+            STATUS, RECORDS_READ, RECORDS_WRITTEN, RECORDS_FAILED, GATE_STATUS, GATE_SUMMARY,
+            ERROR_MSG, DETAIL_LOG, CREATE_TIME
+        ) VALUES (
+            #{id}, #{pipelineId}, #{executionId,jdbcType=VARCHAR}, #{triggerType,jdbcType=VARCHAR},
+            TO_DATE(#{startTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            TO_DATE(#{endTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{durationMs}, #{status,jdbcType=VARCHAR}, #{recordsRead}, #{recordsWritten}, #{recordsFailed},
+            #{gateStatus,jdbcType=VARCHAR}, #{gateSummary,jdbcType=VARCHAR},
+            #{errorMsg,jdbcType=CLOB}, #{detailLog,jdbcType=CLOB},
+            TO_DATE(#{createTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS')
+        )
+    </insert>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ETL_EXECUTION_LOG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.EtlExecutionLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_EXECUTION_LOG
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.EtlExecutionLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_EXECUTION_LOG
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.EtlExecutionLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_EXECUTION_LOG
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectByPipelineId" resultType="avicit.form.datagovernance.entity.EtlExecutionLog">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_EXECUTION_LOG
+        WHERE PIPELINE_ID = #{pipelineId}
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_ETL_EXECUTION_LOG
+    </select>
+
+</mapper>

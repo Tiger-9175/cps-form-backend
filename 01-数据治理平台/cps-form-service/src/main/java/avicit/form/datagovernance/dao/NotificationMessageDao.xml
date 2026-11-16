@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    NotificationMessageMapper - 通知消息 Mapper
+    功能说明：
+        管理系统通知消息的增删改查操作，
+        包括消息列表查询、未读统计、标记已读、
+        批量标记已读、删除消息等功能。
+        支持按已读状态筛选和分页查询。
+    所属表：DG_NOTIFICATION_MESSAGE
+    命名空间：avicit.form.datagovernance.dao.NotificationMessageDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.NotificationMessageDao">
+
+    <!--
+        分页查询接收人的通知消息
+        说明：使用 Oracle ROWNUM 实现分页查询，
+              查询指定接收人的所有通知消息，
+              按创建时间倒序排列，最新的消息在前。
+    -->
+    <select id="findByRecipient" resultType="avicit.form.datagovernance.entity.NotificationMessage">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM AS RN
+            FROM (
+                SELECT
+                    ID              AS "id",
+                    RECIPIENT       AS "recipient",
+                    TITLE           AS "title",
+                    COALESCE(CONTENT, EMPTY_CLOB()) AS "content",
+                    MSG_TYPE        AS "msgType",
+                    IS_READ         AS "isRead",
+                    CREATE_TIME AS "createTime"
+                FROM DG_NOTIFICATION_MESSAGE
+                WHERE (#{recipient,jdbcType=VARCHAR} IS NULL OR RECIPIENT = #{recipient,jdbcType=VARCHAR})
+                ORDER BY CREATE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        )
+        WHERE RN &gt; #{offset}
+    </select>
+
+    <!--
+        统计未读消息数量
+        说明：统计指定接收人的未读消息总数，
+              用于消息提醒和未读数显示。
+    -->
+    <select id="countUnread" parameterType="string" resultType="long">
+        SELECT COUNT(*) FROM DG_NOTIFICATION_MESSAGE
+        WHERE RECIPIENT = #{recipient,jdbcType=VARCHAR}
+          AND IS_READ = 0
+    </select>
+
+    <!--
+        插入通知消息
+        说明：使用序列 SEQ_DG_NOTIFICATION_MESSAGE 生成主键 ID，
+              创建新的通知消息，默认未读状态（IS_READ = 0）。
+    -->
+    <insert id="insert" parameterType="map">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_NOTIFICATION_MESSAGE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_NOTIFICATION_MESSAGE (
+            ID, RECIPIENT, TITLE, CONTENT,
+            MSG_TYPE, IS_READ, CREATE_TIME
+        ) VALUES (
+            #{ID}, #{recipient,jdbcType=VARCHAR}, #{title,jdbcType=VARCHAR}, #{content,jdbcType=VARCHAR},
+            #{msgType,jdbcType=VARCHAR}, 0, SYSDATE
+        )
+    </insert>
+
+    <!-- 批量插入通知消息（性能优化：替代循环逐条 insert） -->
+    <insert id="batchInsertMessages" parameterType="list">
+        INSERT INTO DG_NOTIFICATION_MESSAGE (ID, RECIPIENT, TITLE, CONTENT, MSG_TYPE, IS_READ, CREATE_TIME)
+        SELECT SEQ_DG_NOTIFICATION_MESSAGE.NEXTVAL, t.recipient, t.title, t.content, t.msgType, 0, SYSDATE
+        FROM (
+        <foreach collection="list" item="msg" separator="UNION ALL">
+            SELECT #{msg.recipient,jdbcType=VARCHAR} AS recipient, #{msg.title,jdbcType=VARCHAR} AS title, #{msg.content,jdbcType=VARCHAR} AS content, #{msg.msgType,jdbcType=VARCHAR} AS msgType FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+    <!--
+        标记单条消息为已读
+        说明：根据消息ID将单条消息标记为已读状态。
+    -->
+    <update id="markAsRead" parameterType="long">
+        UPDATE DG_NOTIFICATION_MESSAGE
+        SET
+            IS_READ     = 1
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        标记所有消息为已读
+        说明：将指定接收人的所有未读消息批量标记为已读。
+    -->
+    <update id="markAllAsRead" parameterType="string">
+        UPDATE DG_NOTIFICATION_MESSAGE
+        SET
+            IS_READ     = 1
+        WHERE RECIPIENT = #{recipient,jdbcType=VARCHAR}
+          AND IS_READ = 0
+    </update>
+
+    <!--
+        删除通知消息
+        说明：根据主键ID删除单条通知消息。
+    -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_NOTIFICATION_MESSAGE WHERE ID = #{id}
+    </delete>
+
+    <!--
+        按已读状态分页查询通知消息
+        说明：根据接收人和已读状态分页查询消息，
+              使用动态 SQL 条件，isRead 为 null 时查询全部。
+              按创建时间倒序排列。
+    -->
+    <select id="findByRecipientAndRead" resultType="avicit.form.datagovernance.entity.NotificationMessage">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM AS RN
+            FROM (
+                SELECT
+                    ID              AS "id",
+                    RECIPIENT       AS "recipient",
+                    TITLE           AS "title",
+                    COALESCE(CONTENT, EMPTY_CLOB()) AS "content",
+                    MSG_TYPE        AS "msgType",
+                    IS_READ         AS "isRead",
+                    CREATE_TIME AS "createTime"
+                FROM DG_NOTIFICATION_MESSAGE
+                WHERE (#{recipient,jdbcType=VARCHAR} IS NULL OR RECIPIENT = #{recipient,jdbcType=VARCHAR})
+                  <if test="isRead != null">
+                      AND IS_READ = #{isRead}
+                  </if>
+                ORDER BY CREATE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        )
+        WHERE RN &gt; #{offset}
+    </select>
+
+    <!--
+        统计接收人的消息总数
+        说明：统计指定接收人的所有消息总数，
+              用于分页查询的总记录数计算。
+    -->
+    <select id="countByRecipient" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM DG_NOTIFICATION_MESSAGE
+        WHERE (#{recipient,jdbcType=VARCHAR} IS NULL OR RECIPIENT = #{recipient,jdbcType=VARCHAR})
+    </select>
+
+</mapper>

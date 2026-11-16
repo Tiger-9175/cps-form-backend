@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultSyncMappingDao.xml —— 表 RS_SYNC_MAPPING
+    namespace 指向 dao.ResultSyncMappingDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultSyncMappingDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CONFIG_ID AS "configId",
+        SOURCE_COLUMN AS "sourceColumn",
+        FIELD_KEY AS "fieldKey",
+        IS_PK AS "isPk",
+        SEMANTIC_ROLE AS "semanticRole",
+        SORT_NO AS "sortNo",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultSyncMapping">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_MAPPING
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultSyncMapping">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_MAPPING
+         ORDER BY CONFIG_ID, SORT_NO, ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultSyncMapping">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_MAPPING
+         ORDER BY CONFIG_ID, SORT_NO, ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_SYNC_MAPPING
+    </select>
+
+    <!-- 按配置取全部映射（保存校验、SQL 生成、字段加锁/解锁均依赖此查询） -->
+    <select id="selectByConfigId" resultType="avicit.form.resultshare.entity.ResultSyncMapping">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_MAPPING
+         WHERE CONFIG_ID = #{configId}
+         ORDER BY SORT_NO, ID
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_SYNC_MAPPING.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_SYNC_MAPPING (
+            ID, CONFIG_ID, SOURCE_COLUMN, FIELD_KEY, IS_PK, SEMANTIC_ROLE, SORT_NO, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{configId,jdbcType=NUMERIC},
+            #{sourceColumn,jdbcType=VARCHAR},
+            #{fieldKey,jdbcType=VARCHAR},
+            #{isPk,jdbcType=CHAR},
+            #{semanticRole,jdbcType=VARCHAR},
+            #{sortNo,jdbcType=NUMERIC},
+            SYSDATE,
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_SYNC_MAPPING
+           SET
+            CONFIG_ID = #{configId,jdbcType=NUMERIC},
+            SOURCE_COLUMN = #{sourceColumn,jdbcType=VARCHAR},
+            FIELD_KEY = #{fieldKey,jdbcType=VARCHAR},
+            IS_PK = #{isPk,jdbcType=CHAR},
+            SEMANTIC_ROLE = #{semanticRole,jdbcType=VARCHAR},
+            SORT_NO = #{sortNo,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_SYNC_MAPPING WHERE ID = #{id}
+    </delete>
+
+    <delete id="deleteByConfigId">
+        DELETE FROM RS_SYNC_MAPPING WHERE CONFIG_ID = #{configId}
+    </delete>
+
+</mapper>

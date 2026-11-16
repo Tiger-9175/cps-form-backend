@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiAlertRuleDao">
+
+    <sql id="cols">
+        ID, USER_ID, METRIC_CODE, METRIC_NAME, COLUMN_NAME, OPERATOR, THRESHOLD,
+        QUESTION, ENABLED, LAST_TRIGGER_TIME, CREATE_TIME, UPDATE_TIME
+    </sql>
+
+    <select id="findByUser" resultType="avicit.form.chatbi.entity.ChatBiAlertRule">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_ALERT_RULE
+         WHERE USER_ID = #{userId}
+         ORDER BY ID DESC
+    </select>
+
+    <select id="findEnabled" resultType="avicit.form.chatbi.entity.ChatBiAlertRule">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_ALERT_RULE
+         WHERE USER_ID = #{userId}
+           AND ENABLED = '1'
+           AND METRIC_CODE = #{metricCode}
+    </select>
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiAlertRule">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_ALERT_RULE
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiAlertRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_ALERT_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_ALERT_RULE (
+            ID, USER_ID, METRIC_CODE, METRIC_NAME, COLUMN_NAME, OPERATOR,
+            THRESHOLD, QUESTION, ENABLED, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{userId}, #{metricCode, jdbcType=VARCHAR}, #{metricName, jdbcType=VARCHAR},
+            #{columnName, jdbcType=VARCHAR}, #{operator, jdbcType=VARCHAR},
+            #{threshold, jdbcType=NUMERIC}, #{question, jdbcType=VARCHAR},
+            #{enabled, jdbcType=VARCHAR}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.chatbi.entity.ChatBiAlertRule">
+        UPDATE CHATBI_ALERT_RULE
+           SET METRIC_CODE = #{metricCode, jdbcType=VARCHAR},
+               METRIC_NAME = #{metricName, jdbcType=VARCHAR},
+               COLUMN_NAME = #{columnName, jdbcType=VARCHAR},
+               OPERATOR = #{operator, jdbcType=VARCHAR},
+               THRESHOLD = #{threshold, jdbcType=NUMERIC},
+               QUESTION = #{question, jdbcType=VARCHAR},
+               ENABLED = #{enabled, jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND USER_ID = #{userId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM CHATBI_ALERT_RULE WHERE ID = #{id} AND USER_ID = #{userId}
+    </delete>
+
+    <update id="touchTrigger">
+        UPDATE CHATBI_ALERT_RULE SET LAST_TRIGGER_TIME = SYSDATE WHERE ID = #{id}
+    </update>
+
+</mapper>

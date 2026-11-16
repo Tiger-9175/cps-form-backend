@@ -1,0 +1,220 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    DataSubscriptionMapper - 数据订阅管理 Mapper
+    功能说明：
+        管理数据订阅（Data Subscription）的增删改查操作，
+        支持按订阅人查询、按表和类型查询、状态更新等功能。
+        用户可订阅表的变更事件，系统通过指定渠道通知用户。
+    所属表：DG_DATA_SUBSCRIPTION
+    命名空间：avicit.form.datagovernance.dao.DataSubscriptionDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.DataSubscriptionDao">
+
+    <!--
+        根据订阅人查询订阅列表
+        说明：查询指定用户的所有数据订阅，
+              按创建时间倒序排列，最新订阅的在前。
+    -->
+    <select id="findBySubscriber" parameterType="string" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE SUBSCRIBER = #{subscriber}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        根据订阅人查询订阅列表（带过滤条件）
+        说明：在 findBySubscriber 基础上支持关键字（表名模糊）、订阅类型、状态过滤，
+              过滤在 DB 层完成，避免 Controller 内存过滤无法分页的问题。
+    -->
+    <select id="findBySubscriberWithFilter" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        <where>
+            SUBSCRIBER = #{subscriber}
+            <if test="keyword != null and keyword != ''">
+                AND TABLE_NAME LIKE '%' || #{keyword} || '%'
+            </if>
+            <if test="type != null and type != ''">
+                AND SUB_TYPE = #{type}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        根据表名、订阅类型和订阅人查询订阅
+        说明：精确查询指定条件的订阅记录，
+              用于判断用户是否已订阅某表的某类事件。
+    -->
+    <select id="findByTableAndType" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE TABLE_NAME = #{tableName}
+          AND SUB_TYPE = #{subType}
+          AND SUBSCRIBER = #{subscriber}
+    </select>
+
+    <!--
+        新增数据订阅
+        说明：使用序列 SEQ_DG_DATA_SUBSCRIPTION 生成主键 ID，
+              创建新的数据订阅记录。
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataSubscription">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_SUBSCRIPTION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_SUBSCRIPTION (
+            ID, SUBSCRIBER, TABLE_NAME, SUB_TYPE,
+            STATUS, NOTIFY_CHANNEL, CREATE_TIME
+        ) VALUES (
+            #{id}, #{subscriber}, #{tableName}, #{subType},
+            #{status}, #{notifyChannel}, SYSDATE
+        )
+    </insert>
+
+    <!--
+        删除数据订阅
+        说明：根据主键ID删除订阅记录。
+    -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_DATA_SUBSCRIPTION WHERE ID = #{id}
+    </delete>
+
+    <!--
+        更新订阅状态
+        说明：根据ID更新订阅的状态（启用/禁用），
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="updateStatus">
+        UPDATE DG_DATA_SUBSCRIPTION
+        SET
+            STATUS          = #{status},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        根据表名和订阅类型查询活跃订阅
+        说明：查询指定表和指定类型的所有 ACTIVE 状态订阅，
+              按创建时间倒序排列，用于特定类型事件的通知。
+    -->
+    <select id="findByTableAndSubType" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE TABLE_NAME = #{tableName}
+          AND SUB_TYPE = #{subType}
+          AND STATUS = 'ACTIVE'
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        根据ID查询订阅详情
+        说明：根据主键ID查询单个订阅的详细信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        根据表名查询所有活跃订阅
+        说明：查询指定表的所有 ACTIVE 状态订阅，
+              用于变更通知时查询受影响表的订阅者。
+    -->
+    <select id="findByTableName" parameterType="string" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID              AS "id",
+            SUBSCRIBER      AS "subscriber",
+            TABLE_NAME      AS "tableName",
+            SUB_TYPE        AS "subType",
+            STATUS          AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE TABLE_NAME = #{tableName}
+          AND STATUS = 'ACTIVE'
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 批量根据表名查询订阅（性能优化：替代循环逐表查询 N+1） -->
+    <select id="findByTableNames" parameterType="list" resultType="avicit.form.datagovernance.entity.DataSubscription">
+        SELECT
+            ID AS "id", SUBSCRIBER AS "subscriber", TABLE_NAME AS "tableName",
+            SUB_TYPE AS "subType", STATUS AS "status",
+            COALESCE(NOTIFY_CHANNEL, '') AS "notifyChannel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_SUBSCRIPTION
+        WHERE TABLE_NAME IN
+        <foreach collection="tableNames" item="tableName" open="(" separator="," close=")">
+            #{tableName}
+        </foreach>
+        AND STATUS = 'ACTIVE'
+        ORDER BY TABLE_NAME ASC
+    </select>
+
+    <!--
+        统计用户订阅数量
+        说明：统计指定用户的订阅总数
+    -->
+    <select id="countByUser" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_SUBSCRIPTION WHERE SUBSCRIBER = #{subscriber}
+    </select>
+
+    <!-- 精确检查用户是否订阅了指定表（性能优化：SQL 级过滤替代全量加载遍历） -->
+    <select id="countBySubscriberAndTable" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_SUBSCRIPTION
+        WHERE SUBSCRIBER = #{subscriber}
+          AND TABLE_NAME = #{tableName}
+          AND STATUS = 'ACTIVE'
+    </select>
+
+</mapper>

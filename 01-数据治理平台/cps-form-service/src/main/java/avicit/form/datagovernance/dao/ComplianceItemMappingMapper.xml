@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ComplianceItemMappingMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        REQUIREMENT_ID  AS "requirementId",
+        COALESCE(ITEM_TYPE, '')         AS "itemType",
+        ITEM_ID     AS "itemId",
+        COALESCE(COVERAGE_STATUS, '')   AS "coverageStatus",
+        COALESCE(GAP_DESCRIPTION, '')   AS "gapDescription",
+        COALESCE(REMEDIATION_PLAN, '')  AS "remediationPlan",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_COMPLIANCE_ITEM_MAPPING.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_COMPLIANCE_ITEM_MAPPING (ID, REQUIREMENT_ID, ITEM_TYPE, ITEM_ID, COVERAGE_STATUS, GAP_DESCRIPTION, REMEDIATION_PLAN, CREATE_TIME)
+        VALUES (#{id}, #{requirementId}, #{itemType}, #{itemId}, #{coverageStatus}, #{gapDescription}, #{remediationPlan}, SYSDATE)
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        UPDATE DG_COMPLIANCE_ITEM_MAPPING
+        <set>
+            <if test="requirementId != null">REQUIREMENT_ID = #{requirementId},</if>
+            <if test="itemType != null">ITEM_TYPE = #{itemType},</if>
+            <if test="itemId != null">ITEM_ID = #{itemId},</if>
+            <if test="coverageStatus != null">COVERAGE_STATUS = #{coverageStatus},</if>
+            <if test="gapDescription != null">GAP_DESCRIPTION = #{gapDescription},</if>
+            <if test="remediationPlan != null">REMEDIATION_PLAN = #{remediationPlan},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_COMPLIANCE_ITEM_MAPPING WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_ITEM_MAPPING WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_ITEM_MAPPING ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_ITEM_MAPPING ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_COMPLIANCE_ITEM_MAPPING
+    </select>
+
+
+        <select id="selectByRequirementId" resultType="avicit.form.datagovernance.entity.ComplianceItemMapping">
+        SELECT <include refid="baseColumns"/> FROM DG_COMPLIANCE_ITEM_MAPPING
+        WHERE REQUIREMENT_ID = #{requirementId}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByRequirementId" resultType="long">
+        SELECT COUNT(*) FROM DG_COMPLIANCE_ITEM_MAPPING WHERE REQUIREMENT_ID = #{requirementId}
+    </select>
+
+        <insert id="batchInsert" parameterType="java.util.List">
+        INSERT ALL
+        <foreach collection="list" item="item">
+            INTO DG_COMPLIANCE_ITEM_MAPPING (ID, REQUIREMENT_ID, ITEM_TYPE, ITEM_ID, COVERAGE_STATUS, GAP_DESCRIPTION, REMEDIATION_PLAN)
+            VALUES (SEQ_DG_COMPLIANCE_ITEM_MAPPING.NEXTVAL, #{item.requirementId}, #{item.itemType}, #{item.itemId},
+                    #{item.coverageStatus}, #{item.gapDescription}, #{item.remediationPlan})
+        </foreach>
+        SELECT 1 FROM DUAL
+    </insert>
+</mapper>

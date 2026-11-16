@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ModelTableTagMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        TABLE_ID                    AS "tableId",
+        COALESCE(TAG_TYPE, '')      AS "tagType",
+        COALESCE(TAG_CODE, '')      AS "tagCode",
+        COALESCE(TAG_NAME, '')      AS "tagName",
+        COALESCE(TAG_COLOR, '')     AS "tagColor",
+        SORT_ORDER                  AS "sortOrder",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ModelTableTag">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_MODEL_TAG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_MODEL_TAG (
+            ID, TABLE_ID, TAG_TYPE, TAG_CODE, TAG_NAME, TAG_COLOR, SORT_ORDER, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{tableId}, #{tagType}, #{tagCode}, #{tagName}, #{tagColor}, #{sortOrder}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ModelTableTag">
+        UPDATE DG_DM_MODEL_TAG SET
+            TABLE_ID = #{tableId},
+            TAG_TYPE = #{tagType},
+            TAG_CODE = #{tagCode},
+            TAG_NAME = #{tagName},
+            TAG_COLOR = #{tagColor},
+            SORT_ORDER = #{sortOrder},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_MODEL_TAG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ModelTableTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_MODEL_TAG WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ModelTableTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_MODEL_TAG ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ModelTableTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_MODEL_TAG ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_MODEL_TAG
+    </select>
+
+    <select id="findByTableId" parameterType="long" resultType="avicit.form.datagovernance.entity.ModelTableTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_MODEL_TAG
+        WHERE TABLE_ID = #{tableId}
+        ORDER BY SORT_ORDER ASC
+    </select>
+
+    <delete id="deleteByTableId" parameterType="long">
+        DELETE FROM DG_DM_MODEL_TAG WHERE TABLE_ID = #{tableId}
+    </delete>
+
+    <!--
+        批量新增标签
+        说明：使用 Oracle 单语句批量 INSERT（SELECT SEQ.NEXTVAL, t.* FROM (UNION ALL 子查询)），
+              为每行生成独立序列主键，避免多次往返；创建时间统一置为 SYSDATE。
+              当 list 为空时 foreach 不生成任何 SQL，调用方应自行判空。
+        注意：collection 必须使用 @Param("tags") 指定的名称 "tags"，
+              使用 "list" 在带 @Param 注解时会抛 BindingException。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO DG_DM_MODEL_TAG (
+            ID, TABLE_ID, TAG_TYPE, TAG_CODE, TAG_NAME, TAG_COLOR, SORT_ORDER, CREATE_TIME, CREATE_BY
+        )
+        SELECT SEQ_DG_DM_MODEL_TAG.NEXTVAL, t.* FROM (
+            <foreach collection="tags" item="item" separator="UNION ALL">
+                SELECT
+                    #{item.tableId}   AS TABLE_ID,
+                    #{item.tagType}   AS TAG_TYPE,
+                    #{item.tagCode}   AS TAG_CODE,
+                    #{item.tagName}   AS TAG_NAME,
+                    #{item.tagColor}  AS TAG_COLOR,
+                    #{item.sortOrder} AS SORT_ORDER,
+                    SYSDATE           AS CREATE_TIME,
+                    #{item.createBy}  AS CREATE_BY
+                FROM DUAL
+            </foreach>
+        ) t
+    </insert>
+
+</mapper>

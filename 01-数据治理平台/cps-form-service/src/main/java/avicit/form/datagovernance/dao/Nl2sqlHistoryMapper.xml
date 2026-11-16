@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    Nl2sqlHistoryMapper - NL2SQL 查询历史 Mapper
+    功能说明：
+        管理自然语言转 SQL（NL2SQL）的查询历史记录，
+        包括用户问题、生成的SQL、执行结果、执行时间、
+        收藏状态等信息的增删改查操作。
+        支持分页查询、收藏管理等功能。
+    所属表：DG_NL2SQL_HISTORY
+    命名空间：avicit.form.datagovernance.dao.Nl2sqlHistoryDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.Nl2sqlHistoryDao">
+
+    <!--
+        插入 NL2SQL 查询历史记录
+        说明：使用序列 SEQ_DG_NL2SQL_HISTORY 生成主键 ID，
+              记录用户的自然语言问题、生成的SQL、执行结果等信息。
+    -->
+    <insert id="insert" parameterType="map">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_NL2SQL_HISTORY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_NL2SQL_HISTORY (
+            ID, USER_ID, USER_QUESTION, GENERATED_SQL,
+            EXECUTE_SQL, RESULT_ROWS, EXECUTE_TIME_MS,
+            STATUS, ERROR_MSG, FAVORITED, FAVORITE_NAME, CREATE_TIME
+        ) VALUES (
+            #{ID}, #{userId}, #{question}, #{generatedSql},
+            #{executedSql}, #{resultCount}, #{executionTime},
+            #{status}, #{errorMessage}, #{isFavorite}, #{favoriteName}, SYSDATE
+        )
+    </insert>
+
+    <!--
+        分页查询用户的 NL2SQL 历史记录
+        说明：使用 Oracle ROWNUM 三层嵌套实现正确分页。
+              【P1 修复 2026-07-29】原 SQL 使用二层嵌套：ROWNUM 与 ORDER BY 在同一子查询中，
+              Oracle 在 ORDER BY 之前分配 ROWNUM，导致行号与实际排序不一致，分页结果错误（R6 根因）。
+              修复：改为三层嵌套：内层 ORDER BY → 中层 ROWNUM + ROWNUM <= 限制 → 外层 RN 过滤。
+              按创建时间倒序排列，最新的在前。
+    -->
+    <select id="selectHistoryList" resultType="avicit.form.datagovernance.entity.Nl2sqlHistory">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM AS rn FROM (
+                SELECT
+                    A.ID              AS "id",
+                    A.USER_ID         AS "userId",
+                    A.USER_QUESTION   AS "question",
+                    COALESCE(A.GENERATED_SQL, '') AS "generatedSql",
+                    COALESCE(A.EXECUTE_SQL, '')   AS "executedSql",
+                    A.RESULT_ROWS     AS "resultCount",
+                    A.EXECUTE_TIME_MS AS "executionTime",
+                    A.STATUS          AS "status",
+                    COALESCE(A.ERROR_MSG, '')     AS "errorMessage",
+                    A.FAVORITED       AS "isFavorite",
+                    COALESCE(A.FAVORITE_NAME, '') AS "favoriteName",
+                    A.CREATE_TIME AS "createTime"
+                FROM DG_NL2SQL_HISTORY A
+                WHERE A.USER_ID = #{userId}
+                ORDER BY A.CREATE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        )
+        WHERE rn <![CDATA[>]]> #{offset}
+    </select>
+
+    <!--
+        统计用户的 NL2SQL 历史记录总数
+        说明：统计指定用户的查询历史总记录数，
+              用于分页查询的总记录数计算。
+    -->
+    <select id="countHistory" resultType="int">
+        SELECT COUNT(*) FROM DG_NL2SQL_HISTORY WHERE USER_ID = #{userId}
+    </select>
+
+    <!--
+        根据ID查询 NL2SQL 历史详情
+        说明：根据主键ID查询单条查询历史的详细信息。
+    -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.Nl2sqlHistory">
+        SELECT
+            ID              AS "id",
+            USER_ID         AS "userId",
+            USER_QUESTION   AS "question",
+            COALESCE(GENERATED_SQL, '') AS "generatedSql",
+            COALESCE(EXECUTE_SQL, '')   AS "executedSql",
+            RESULT_ROWS     AS "resultCount",
+            EXECUTE_TIME_MS AS "executionTime",
+            STATUS          AS "status",
+            COALESCE(ERROR_MSG, '')     AS "errorMessage",
+            FAVORITED       AS "isFavorite",
+            COALESCE(FAVORITE_NAME, '') AS "favoriteName",
+            CREATE_TIME AS "createTime"
+        FROM DG_NL2SQL_HISTORY
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        更新收藏状态
+        说明：根据ID和用户ID更新查询历史的收藏状态，
+              支持收藏和取消收藏操作。
+    -->
+    <update id="updateFavorite">
+        UPDATE DG_NL2SQL_HISTORY
+        SET FAVORITED = #{favorite}
+        WHERE ID = #{id}
+          AND USER_ID = #{userId}
+    </update>
+
+    <!--
+        查询用户的收藏列表
+        说明：查询指定用户收藏的所有 NL2SQL 查询历史，
+              按创建时间倒序排列，最新收藏的在前。
+    -->
+    <select id="selectFavorites" parameterType="string" resultType="avicit.form.datagovernance.entity.Nl2sqlHistory">
+        SELECT
+            ID              AS "id",
+            USER_ID         AS "userId",
+            USER_QUESTION   AS "question",
+            COALESCE(GENERATED_SQL, '') AS "generatedSql",
+            COALESCE(EXECUTE_SQL, '')   AS "executedSql",
+            RESULT_ROWS     AS "resultCount",
+            EXECUTE_TIME_MS AS "executionTime",
+            STATUS          AS "status",
+            COALESCE(ERROR_MSG, '')     AS "errorMessage",
+            FAVORITED       AS "isFavorite",
+            COALESCE(FAVORITE_NAME, '') AS "favoriteName",
+            CREATE_TIME AS "createTime"
+        FROM DG_NL2SQL_HISTORY
+        WHERE USER_ID = #{userId}
+          AND FAVORITED = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        更新收藏备注名称
+        说明：根据ID和用户ID更新收藏记录的备注名称。
+    -->
+    <update id="updateFavoriteName">
+        UPDATE DG_NL2SQL_HISTORY
+        SET FAVORITE_NAME = #{favoriteName}
+        WHERE ID = #{id}
+          AND USER_ID = #{userId}
+    </update>
+
+    <!--
+        取消收藏（逻辑删除）
+        说明：将 FAVORITED 置为 0，保留查询历史记录。
+    -->
+    <update id="deleteFavorite">
+        UPDATE DG_NL2SQL_HISTORY
+        SET FAVORITED = 0
+        WHERE ID = #{id}
+          AND USER_ID = #{userId}
+    </update>
+
+    <!--
+        统计用户收藏查询数量
+        说明：统计指定用户收藏的查询历史总记录数。
+    -->
+    <select id="countFavorites" resultType="int">
+        SELECT COUNT(*) FROM DG_NL2SQL_HISTORY WHERE USER_ID = #{userId} AND FAVORITED = 1
+    </select>
+
+</mapper>

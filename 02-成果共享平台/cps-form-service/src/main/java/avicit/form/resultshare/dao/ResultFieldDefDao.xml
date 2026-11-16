@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultFieldDefMapper.xml —— 表 RS_FIELD_DEF
+    namespace 指向 dao.ResultFieldDefDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultFieldDefDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CATEGORY_ID AS "categoryId",
+        FIELD_KEY AS "fieldKey",
+        FIELD_NAME AS "fieldName",
+        FIELD_TYPE AS "fieldType",
+        IS_REQUIRED AS "isRequired",
+        VALIDATE_RULE AS "validateRule",
+        VALIDATE_MESSAGE AS "validateMessage",
+        SHOW_IN_LIST AS "showInList",
+        SHOW_IN_FORM AS "showInForm",
+        SHOW_IN_DETAIL AS "showInDetail",
+        IS_FILTERABLE AS "isFilterable",
+        IS_SEARCHABLE AS "isSearchable",
+        LIST_WIDTH AS "listWidth",
+        SORT_NO AS "sortNo",
+        PLACEHOLDER AS "placeholder",
+        DEFAULT_VALUE AS "defaultValue",
+        OPTIONS_SOURCE AS "optionsSource",
+        DICT_CODE AS "dictCode",
+        IS_SENSITIVE AS "isSensitive",
+        STATUS AS "status",
+        IS_SYSTEM AS "isSystem",
+        SOURCE_TYPE AS "sourceType",
+        SYNC_CONFIG_ID AS "syncConfigId",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime",
+        CREATE_BY AS "createBy",
+        UPDATE_BY AS "updateBy"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultFieldDef">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_DEF
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultFieldDef">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_DEF
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultFieldDef">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_DEF
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_FIELD_DEF
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_FIELD_DEF.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_FIELD_DEF (
+            ID, CATEGORY_ID, FIELD_KEY, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, VALIDATE_RULE, VALIDATE_MESSAGE, SHOW_IN_LIST, SHOW_IN_FORM, SHOW_IN_DETAIL, IS_FILTERABLE, IS_SEARCHABLE, LIST_WIDTH, SORT_NO, PLACEHOLDER, DEFAULT_VALUE, OPTIONS_SOURCE, DICT_CODE, IS_SENSITIVE, STATUS, IS_SYSTEM, SOURCE_TYPE, SYNC_CONFIG_ID, CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{fieldKey,jdbcType=VARCHAR},
+            #{fieldName,jdbcType=VARCHAR},
+            #{fieldType,jdbcType=VARCHAR},
+            #{isRequired,jdbcType=CHAR},
+            #{validateRule,jdbcType=VARCHAR},
+            #{validateMessage,jdbcType=VARCHAR},
+            #{showInList,jdbcType=CHAR},
+            #{showInForm,jdbcType=CHAR},
+            #{showInDetail,jdbcType=CHAR},
+            #{isFilterable,jdbcType=CHAR},
+            #{isSearchable,jdbcType=CHAR},
+            #{listWidth,jdbcType=NUMERIC},
+            #{sortNo,jdbcType=NUMERIC},
+            #{placeholder,jdbcType=VARCHAR},
+            #{defaultValue,jdbcType=VARCHAR},
+            #{optionsSource,jdbcType=VARCHAR},
+            #{dictCode,jdbcType=VARCHAR},
+            #{isSensitive,jdbcType=CHAR},
+            #{status,jdbcType=VARCHAR},
+            #{isSystem,jdbcType=CHAR},
+            NVL(#{sourceType,jdbcType=CHAR},'0'),
+            #{syncConfigId,jdbcType=NUMERIC},
+            SYSDATE,
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR},
+            #{updateBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_FIELD_DEF
+           SET
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            FIELD_KEY = #{fieldKey,jdbcType=VARCHAR},
+            FIELD_NAME = #{fieldName,jdbcType=VARCHAR},
+            FIELD_TYPE = #{fieldType,jdbcType=VARCHAR},
+            IS_REQUIRED = #{isRequired,jdbcType=CHAR},
+            VALIDATE_RULE = #{validateRule,jdbcType=VARCHAR},
+            VALIDATE_MESSAGE = #{validateMessage,jdbcType=VARCHAR},
+            SHOW_IN_LIST = #{showInList,jdbcType=CHAR},
+            SHOW_IN_FORM = #{showInForm,jdbcType=CHAR},
+            SHOW_IN_DETAIL = #{showInDetail,jdbcType=CHAR},
+            IS_FILTERABLE = #{isFilterable,jdbcType=CHAR},
+            IS_SEARCHABLE = #{isSearchable,jdbcType=CHAR},
+            LIST_WIDTH = #{listWidth,jdbcType=NUMERIC},
+            SORT_NO = #{sortNo,jdbcType=NUMERIC},
+            PLACEHOLDER = #{placeholder,jdbcType=VARCHAR},
+            DEFAULT_VALUE = #{defaultValue,jdbcType=VARCHAR},
+            OPTIONS_SOURCE = #{optionsSource,jdbcType=VARCHAR},
+            DICT_CODE = #{dictCode,jdbcType=VARCHAR},
+            IS_SENSITIVE = #{isSensitive,jdbcType=CHAR},
+            STATUS = #{status,jdbcType=VARCHAR},
+            IS_SYSTEM = #{isSystem,jdbcType=CHAR},
+            SOURCE_TYPE = #{sourceType,jdbcType=CHAR},
+            SYNC_CONFIG_ID = #{syncConfigId,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_FIELD_DEF WHERE ID = #{id}
+    </delete>
+
+    <!-- 按成果类型取全部字段定义（含停用），同步配置保存时校验 fieldKey 合法性用 -->
+    <select id="selectByCategoryId" resultType="avicit.form.resultshare.entity.ResultFieldDef">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_DEF
+         WHERE CATEGORY_ID = #{categoryId}
+         ORDER BY SORT_NO, ID
+    </select>
+
+    <!-- ★ 字段加锁：被同步映射选中的字段 → SOURCE_TYPE='1'，定义锁 + 值只读 -->
+    <update id="updateSyncFlag">
+        UPDATE RS_FIELD_DEF
+           SET SOURCE_TYPE = '1',
+               SYNC_CONFIG_ID = #{configId,jdbcType=NUMERIC},
+               UPDATE_TIME = SYSDATE
+         WHERE CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+           AND FIELD_KEY IN
+        <foreach collection="fieldKeys" item="k" open="(" separator="," close=")">
+            #{k}
+        </foreach>
+    </update>
+
+    <!-- ★ 字段解锁：解绑映射 → SOURCE_TYPE='0'、SYNC_CONFIG_ID 置空；RS_FIELD_VALUE 不动 -->
+    <update id="clearSyncFlag">
+        UPDATE RS_FIELD_DEF
+           SET SOURCE_TYPE = '0',
+               SYNC_CONFIG_ID = NULL,
+               UPDATE_TIME = SYSDATE
+         WHERE CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+           AND FIELD_KEY IN
+        <foreach collection="fieldKeys" item="k" open="(" separator="," close=")">
+            #{k}
+        </foreach>
+    </update>
+
+    <update id="clearSyncFlagByConfigId">
+        UPDATE RS_FIELD_DEF
+           SET SOURCE_TYPE = '0',
+               SYNC_CONFIG_ID = NULL,
+               UPDATE_TIME = SYSDATE
+         WHERE SYNC_CONFIG_ID = #{configId,jdbcType=NUMERIC}
+    </update>
+
+</mapper>

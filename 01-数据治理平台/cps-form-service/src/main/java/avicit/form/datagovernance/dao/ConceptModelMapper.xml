@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ConceptModelMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(MODEL_NAME, '')           AS "modelName",
+        COALESCE(SUBJECT_AREA, '')         AS "subjectArea",
+        BUSINESS_DOMAIN_ID                 AS "businessDomainId",
+        COALESCE(BUSINESS_DOMAIN_NAME, '') AS "businessDomainName",
+        COALESCE(TO_CHAR(DESCRIPTION), '') AS "description",
+        COALESCE(STATUS, '')               AS "status",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')            AS "createBy",
+        COALESCE(UPDATE_BY, '')            AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ConceptModel">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_CONCEPT_MODEL.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_CONCEPT_MODEL (ID, MODEL_NAME, SUBJECT_AREA, BUSINESS_DOMAIN_ID, BUSINESS_DOMAIN_NAME, DESCRIPTION, STATUS, CREATE_TIME, CREATE_BY)
+        VALUES (
+            #{id},
+            #{modelName,jdbcType=VARCHAR},
+            #{subjectArea,jdbcType=VARCHAR},
+            #{businessDomainId,jdbcType=NUMERIC},
+            #{businessDomainName,jdbcType=VARCHAR},
+            #{description,jdbcType=CLOB},
+            #{status,jdbcType=VARCHAR},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ConceptModel">
+        UPDATE DG_DM_CONCEPT_MODEL SET
+            MODEL_NAME = #{modelName,jdbcType=VARCHAR},
+            SUBJECT_AREA = #{subjectArea,jdbcType=VARCHAR},
+            BUSINESS_DOMAIN_ID = #{businessDomainId,jdbcType=NUMERIC},
+            BUSINESS_DOMAIN_NAME = #{businessDomainName,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=CLOB},
+            STATUS = #{status,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_CONCEPT_MODEL WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ConceptModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_MODEL WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ConceptModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_MODEL ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ConceptModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_MODEL ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_CONCEPT_MODEL
+    </select>
+
+    <select id="findByCondition" resultType="avicit.form.datagovernance.entity.ConceptModel">
+        SELECT
+            m.ID          AS "id",
+            COALESCE(m.MODEL_NAME, '')           AS "modelName",
+            COALESCE(m.SUBJECT_AREA, '')         AS "subjectArea",
+            m.BUSINESS_DOMAIN_ID                 AS "businessDomainId",
+            COALESCE(m.BUSINESS_DOMAIN_NAME, '') AS "businessDomainName",
+            COALESCE(TO_CHAR(m.DESCRIPTION), '') AS "description",
+            COALESCE(m.STATUS, '')               AS "status",
+            TO_CHAR(m.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(m.UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+            COALESCE(m.CREATE_BY, '')            AS "createBy",
+            COALESCE(m.UPDATE_BY, '')            AS "updateBy",
+            (SELECT COUNT(*) FROM DG_DM_CONCEPT_ENTITY e WHERE e.MODEL_ID = m.ID)   AS "entityCount",
+            (SELECT COUNT(*) FROM DG_DM_CONCEPT_RELATION r WHERE r.MODEL_ID = m.ID) AS "relationCount"
+        FROM DG_DM_CONCEPT_MODEL m
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND m.MODEL_NAME LIKE '%' || #{keyword} || '%'
+            </if>
+            <if test="subjectArea != null and subjectArea != ''">
+                AND m.SUBJECT_AREA = #{subjectArea}
+            </if>
+            <if test="status != null and status != ''">
+                AND m.STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY m.ID DESC
+    </select>
+
+    <select id="countByName" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM DG_DM_CONCEPT_MODEL WHERE LOWER(MODEL_NAME) = LOWER(#{modelName})
+    </select>
+</mapper>

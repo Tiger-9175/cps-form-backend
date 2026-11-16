@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.RelationOperationLogDao">
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_RELATION_OPERATION_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_RELATION_OPERATION_LOG (ID, OPERATION_TYPE, RELATION_ID, CHILD_TABLE, CHILD_COLUMN, CHILD_TABLESPACE, PARENT_TABLE, PARENT_COLUMN, PARENT_TABLESPACE, OLD_VALUE, NEW_VALUE, DESCRIPTION, OPERATOR)
+        VALUES (#{ID,jdbcType=NUMERIC}, #{operationType,jdbcType=VARCHAR}, #{relationId,jdbcType=NUMERIC}, #{childTable,jdbcType=VARCHAR}, #{childColumn,jdbcType=VARCHAR}, #{childTablespace,jdbcType=VARCHAR}, #{parentTable,jdbcType=VARCHAR}, #{parentColumn,jdbcType=VARCHAR}, #{parentTablespace,jdbcType=VARCHAR}, #{oldValue,jdbcType=VARCHAR}, #{newValue,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, #{operator,jdbcType=VARCHAR})
+    </insert>
+
+    <select id="selectByRelationId" parameterType="string" resultType="map">
+        SELECT
+            ID                      AS "id",
+            OPERATION_TYPE          AS "operationType",
+            RELATION_ID             AS "relationId",
+            CHILD_TABLE             AS "childTable",
+            CHILD_COLUMN            AS "childColumn",
+            CHILD_TABLESPACE        AS "childTablespace",
+            PARENT_TABLE            AS "parentTable",
+            PARENT_COLUMN           AS "parentColumn",
+            PARENT_TABLESPACE       AS "parentTablespace",
+            OLD_VALUE               AS "oldValue",
+            NEW_VALUE               AS "newValue",
+            DESCRIPTION             AS "description",
+            OPERATOR                AS "operator",
+            CREATE_TIME AS "createTime"
+        FROM DG_RELATION_OPERATION_LOG
+        WHERE RELATION_ID = #{relationId}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <select id="selectByPage" resultType="map">
+        SELECT * FROM (
+            SELECT t.*, ROWNUM AS RN FROM (
+                SELECT
+                    ID                      AS "id",
+                    OPERATION_TYPE          AS "operationType",
+                    RELATION_ID             AS "relationId",
+                    CHILD_TABLE             AS "childTable",
+                    CHILD_COLUMN            AS "childColumn",
+                    CHILD_TABLESPACE        AS "childTablespace",
+                    PARENT_TABLE            AS "parentTable",
+                    PARENT_COLUMN           AS "parentColumn",
+                    PARENT_TABLESPACE       AS "parentTablespace",
+                    OLD_VALUE               AS "oldValue",
+                    NEW_VALUE               AS "newValue",
+                    DESCRIPTION             AS "description",
+                    OPERATOR                AS "operator",
+                    CREATE_TIME AS "createTime"
+                FROM DG_RELATION_OPERATION_LOG
+                <where>
+                    <if test="operationType != null and operationType != ''">
+                        AND OPERATION_TYPE = #{operationType}
+                    </if>
+                    <if test="childTable != null and childTable != ''">
+                        AND CHILD_TABLE LIKE '%' || #{childTable} || '%'
+                    </if>
+                </where>
+                ORDER BY CREATE_TIME DESC
+            <![CDATA[) t WHERE ROWNUM <= #{endRow}
+        ) WHERE RN > #{startRow}]]>
+    </select>
+
+    <select id="selectCount" resultType="int">
+        SELECT COUNT(*) FROM DG_RELATION_OPERATION_LOG
+        <where>
+            <if test="operationType != null and operationType != ''">
+                AND OPERATION_TYPE = #{operationType}
+            </if>
+            <if test="childTable != null and childTable != ''">
+                AND CHILD_TABLE LIKE '%' || #{childTable} || '%'
+            </if>
+        </where>
+    </select>
+</mapper>

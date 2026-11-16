@@ -1,0 +1,81 @@
+-- =====================================================================
+-- 航枢平台 V5.0 列级元数据迁移到 GB/T 43697 安全分类分级标准
+-- 变更内容：
+--   1. DG_COLUMN_BUSINESS_META 表新增 SECURITY_CATEGORY / SECURITY_LEVEL 字段
+--   2. 添加 SECURITY_CATEGORY 检查约束（与 DG_TABLE_BUSINESS_META 一致）
+--   3. 从 SENSITIVE_LEVEL 历史数据回填新字段（基于中文级别映射）
+--   4. 防御性清理：若历史环境存在 CLASSIFICATION_CATEGORY_ID 列则删除
+-- 执行日期：2026-08-01
+-- 关联变更：
+--   - 实体 ColumnBusinessMeta.java：移除 classificationCategoryId，新增 securityCategory/securityLevel
+--   - Mapper BusinessMetaMapper.xml：getColumnBusinessMeta 增加新字段查询
+--   - 服务 DataPreviewService.java：列元数据合并输出新字段
+-- =====================================================================
+
+-- 1. 新增 GB/T 43697 安全分类字段
+ALTER TABLE DG_COLUMN_BUSINESS_META ADD (
+    SECURITY_CATEGORY VARCHAR2(50)
+);
+COMMENT ON COLUMN DG_COLUMN_BUSINESS_META.SECURITY_CATEGORY IS '安全分类（GB/T 43697：PERSONAL_INFO/ORG_BUSINESS/PUBLIC_DATA/LEGAL_CONTROL）';
+
+-- 2. 新增 GB/T 43697 安全级别字段
+ALTER TABLE DG_COLUMN_BUSINESS_META ADD (
+    SECURITY_LEVEL VARCHAR2(20)
+);
+COMMENT ON COLUMN DG_COLUMN_BUSINESS_META.SECURITY_LEVEL IS '安全级别（在对应安全分类下的级别，如 L1-一般 / L2-敏感 / L3-重要）';
+
+-- 3. 添加检查约束（与 DG_TABLE_BUSINESS_META.CK_TBM_SECURITY_CATEGORY 一致）
+ALTER TABLE DG_COLUMN_BUSINESS_META ADD CONSTRAINT CK_CBM_SECURITY_CATEGORY
+    CHECK (SECURITY_CATEGORY IN ('PERSONAL_INFO', 'ORG_BUSINESS', 'PUBLIC_DATA', 'LEGAL_CONTROL'));
+
+-- 4. 数据回填：从历史 SENSITIVE_LEVEL（中文）推断 GB/T 43697 安全分类与级别
+--    映射规则：
+--      公开   → PUBLIC_DATA    + L1-无条件开放
+--      内部   → ORG_BUSINESS   + L1-内部
+--      敏感   → PERSONAL_INFO  + L2-敏感
+--      机密   → ORG_BUSINESS   + L2-商业秘密
+--      绝密   → LEGAL_CONTROL  + L3-重点管控
+--    仅回填 SECURITY_CATEGORY / SECURITY_LEVEL 为空的记录，避免覆盖人工打标结果
+UPDATE DG_COLUMN_BUSINESS_META
+   SET SECURITY_CATEGORY = 'PUBLIC_DATA',
+       SECURITY_LEVEL    = 'L1-无条件开放'
+ WHERE SECURITY_CATEGORY IS NULL
+   AND SENSITIVE_LEVEL = '公开';
+
+UPDATE DG_COLUMN_BUSINESS_META
+   SET SECURITY_CATEGORY = 'ORG_BUSINESS',
+       SECURITY_LEVEL    = 'L1-内部'
+ WHERE SECURITY_CATEGORY IS NULL
+   AND SENSITIVE_LEVEL = '内部';
+
+UPDATE DG_COLUMN_BUSINESS_META
+   SET SECURITY_CATEGORY = 'PERSONAL_INFO',
+       SECURITY_LEVEL    = 'L2-敏感'
+ WHERE SECURITY_CATEGORY IS NULL
+   AND SENSITIVE_LEVEL = '敏感';
+
+UPDATE DG_COLUMN_BUSINESS_META
+   SET SECURITY_CATEGORY = 'ORG_BUSINESS',
+       SECURITY_LEVEL    = 'L2-商业秘密'
+ WHERE SECURITY_CATEGORY IS NULL
+   AND SENSITIVE_LEVEL = '机密';
+
+UPDATE DG_COLUMN_BUSINESS_META
+   SET SECURITY_CATEGORY = 'LEGAL_CONTROL',
+       SECURITY_LEVEL    = 'L3-重点管控'
+ WHERE SECURITY_CATEGORY IS NULL
+   AND SENSITIVE_LEVEL = '绝密';
+
+-- 5. 防御性清理：若历史环境存在 V3.3.0 计划但未落地的 CLASSIFICATION_CATEGORY_ID 列则删除
+--    （当前 00-init-all.sql DDL 中并未创建该列，此处仅作幂等清理）
+BEGIN
+    EXECUTE IMMEDIATE 'ALTER TABLE DG_COLUMN_BUSINESS_META DROP COLUMN CLASSIFICATION_CATEGORY_ID';
+EXCEPTION
+    WHEN OTHERS THEN
+        IF SQLCODE != -904 THEN  -- ORA-00904: invalid identifier (列不存在)
+            RAISE;
+        END IF;
+END;
+/
+
+COMMIT;

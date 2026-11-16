@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  指标字典 Mapper
+  约定：列别名加双引号保留 camelCase；时间 TO_CHAR 成字符串；参数可空处带 jdbcType。
+-->
+<mapper namespace="avicit.form.chatbi.dao.ChatBiSemMetricDao">
+
+    <sql id="cols">
+        m.METRIC_NAME      AS "metricName",
+        m.METRIC_CODE      AS "metricCode",
+        m.SYNONYMS         AS "synonyms",
+        m.SOURCE           AS "source",
+        m.EXPR             AS "expr",
+        m.DATASOURCE       AS "datasource",
+        m.ENDPOINT         AS "endpoint",
+        m.DOMAIN           AS "domain",
+        m.UNIT             AS "unit",
+        m.SAMPLE_QUESTIONS AS "sampleQuestions",
+        m.COLUMN_MAPPING   AS "columnMapping",
+        m.DESCRIPTION      AS "description",
+        m.DIMENSIONS       AS "dimensions",
+        m.TIME_FIELD       AS "timeField",
+        m.GRANULARITY      AS "granularity",
+        m.FILTERS          AS "filters",
+        m.PARAM_MAPPING    AS "paramMapping",
+        m.RESULT_ROLES     AS "resultRoles",
+        m.DEFAULTS         AS "defaults",
+        m.FRESHNESS        AS "freshness",
+        m.DATA_OWNER       AS "dataOwner",
+        TO_CHAR(m.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(m.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findAll" resultType="avicit.form.chatbi.entity.ChatBiSemMetric">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SEM_METRIC m
+         ORDER BY m.METRIC_CODE
+    </select>
+
+    <select id="findByCode" resultType="avicit.form.chatbi.entity.ChatBiSemMetric">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SEM_METRIC m
+         WHERE m.METRIC_CODE = #{metricCode}
+    </select>
+
+    <select id="findByName" resultType="avicit.form.chatbi.entity.ChatBiSemMetric">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SEM_METRIC m
+         WHERE m.METRIC_NAME = #{metricName}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiSemMetric">
+        INSERT INTO CHATBI_SEM_METRIC (
+            METRIC_NAME, METRIC_CODE, SYNONYMS, SOURCE, EXPR, DATASOURCE, ENDPOINT, DOMAIN, UNIT,
+            SAMPLE_QUESTIONS, COLUMN_MAPPING, DESCRIPTION, DIMENSIONS, TIME_FIELD, GRANULARITY,
+            FILTERS, PARAM_MAPPING, RESULT_ROLES, DEFAULTS, FRESHNESS, DATA_OWNER,
+            CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{metricName}, #{metricCode, jdbcType=VARCHAR}, #{synonyms, jdbcType=VARCHAR},
+            #{source, jdbcType=VARCHAR}, #{expr, jdbcType=VARCHAR}, #{datasource, jdbcType=VARCHAR},
+            #{endpoint, jdbcType=VARCHAR},
+            #{domain, jdbcType=VARCHAR}, #{unit, jdbcType=VARCHAR},
+            #{sampleQuestions, jdbcType=VARCHAR}, #{columnMapping, jdbcType=VARCHAR},
+            #{description, jdbcType=VARCHAR}, #{dimensions, jdbcType=VARCHAR},
+            #{timeField, jdbcType=VARCHAR}, #{granularity, jdbcType=VARCHAR},
+            #{filters, jdbcType=VARCHAR}, #{paramMapping, jdbcType=VARCHAR},
+            #{resultRoles, jdbcType=VARCHAR}, #{defaults, jdbcType=VARCHAR},
+            #{freshness, jdbcType=VARCHAR}, #{dataOwner, jdbcType=VARCHAR},
+            #{createBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.chatbi.entity.ChatBiSemMetric">
+        UPDATE CHATBI_SEM_METRIC
+           SET METRIC_NAME      = #{metricName},
+               METRIC_CODE      = #{metricCode, jdbcType=VARCHAR},
+               SYNONYMS         = #{synonyms, jdbcType=VARCHAR},
+               SOURCE           = #{source, jdbcType=VARCHAR},
+               EXPR             = #{expr, jdbcType=VARCHAR},
+               DATASOURCE       = #{datasource, jdbcType=VARCHAR},
+               ENDPOINT         = #{endpoint, jdbcType=VARCHAR},
+               DOMAIN           = #{domain, jdbcType=VARCHAR},
+               UNIT             = #{unit, jdbcType=VARCHAR},
+               SAMPLE_QUESTIONS = #{sampleQuestions, jdbcType=VARCHAR},
+               COLUMN_MAPPING   = #{columnMapping, jdbcType=VARCHAR},
+               DESCRIPTION      = #{description, jdbcType=VARCHAR},
+               DIMENSIONS       = #{dimensions, jdbcType=VARCHAR},
+               TIME_FIELD       = #{timeField, jdbcType=VARCHAR},
+               GRANULARITY      = #{granularity, jdbcType=VARCHAR},
+               FILTERS          = #{filters, jdbcType=VARCHAR},
+               PARAM_MAPPING    = #{paramMapping, jdbcType=VARCHAR},
+               RESULT_ROLES     = #{resultRoles, jdbcType=VARCHAR},
+               DEFAULTS         = #{defaults, jdbcType=VARCHAR},
+               FRESHNESS        = #{freshness, jdbcType=VARCHAR},
+               DATA_OWNER       = #{dataOwner, jdbcType=VARCHAR},
+               UPDATE_BY        = #{updateBy, jdbcType=VARCHAR},
+               UPDATE_TIME      = SYSDATE
+         WHERE METRIC_NAME = #{metricName}
+    </update>
+
+    <delete id="deleteByName">
+        DELETE FROM CHATBI_SEM_METRIC WHERE METRIC_NAME = #{metricName}
+    </delete>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_SEM_METRIC
+    </select>
+</mapper>

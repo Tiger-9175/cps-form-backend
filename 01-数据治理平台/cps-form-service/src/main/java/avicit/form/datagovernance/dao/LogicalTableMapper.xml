@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.LogicalTableMapper">
+
+    <sql id="baseColumns">
+        ID                              AS "id",
+        MODEL_ID                        AS "modelId",
+        SOURCE_ENTITY_ID                AS "sourceEntityId",
+        COALESCE(SOURCE_ENTITY_NAME, '') AS "sourceEntityName",
+        COALESCE(TABLE_NAME, '')        AS "tableName",
+        COALESCE(TABLE_ALIAS, '')       AS "tableAlias",
+        COALESCE(TO_CHAR(DESCRIPTION), '') AS "description",
+        SORT_ORDER                      AS "sortOrder",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')         AS "createBy",
+        COALESCE(UPDATE_BY, '')         AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.LogicalTable">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_LOGICAL_TABLE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_LOGICAL_TABLE (
+            ID, MODEL_ID, SOURCE_ENTITY_ID, SOURCE_ENTITY_NAME, TABLE_NAME, TABLE_ALIAS,
+            DESCRIPTION, SORT_ORDER, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id},
+            #{modelId,jdbcType=NUMERIC},
+            #{sourceEntityId,jdbcType=NUMERIC},
+            #{sourceEntityName,jdbcType=VARCHAR},
+            #{tableName,jdbcType=VARCHAR},
+            #{tableAlias,jdbcType=VARCHAR},
+            #{description,jdbcType=CLOB},
+            #{sortOrder,jdbcType=NUMERIC},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.LogicalTable">
+        UPDATE DG_DM_LOGICAL_TABLE SET
+            MODEL_ID = #{modelId,jdbcType=NUMERIC},
+            SOURCE_ENTITY_ID = #{sourceEntityId,jdbcType=NUMERIC},
+            SOURCE_ENTITY_NAME = #{sourceEntityName,jdbcType=VARCHAR},
+            TABLE_NAME = #{tableName,jdbcType=VARCHAR},
+            TABLE_ALIAS = #{tableAlias,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=CLOB},
+            SORT_ORDER = #{sortOrder,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_TABLE WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalTable">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_TABLE WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.LogicalTable">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_TABLE ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.LogicalTable">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_TABLE ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_LOGICAL_TABLE
+    </select>
+
+    <select id="findByModelId" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalTable">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_TABLE
+        WHERE MODEL_ID = #{modelId}
+        ORDER BY SORT_ORDER ASC
+    </select>
+
+    <delete id="deleteByModelId" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_TABLE WHERE MODEL_ID = #{modelId}
+    </delete>
+
+</mapper>

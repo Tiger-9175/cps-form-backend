@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.SensitiveDiscoveryTaskMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(TASK_NAME, '')     AS "taskName",
+        SCAN_SCOPE                  AS "scanScope",
+        COALESCE(SCAN_METHOD, '')   AS "scanMethod",
+        COALESCE(STATUS, '')        AS "status",
+        TOTAL_TABLES    AS "totalTables",
+        SCANNED_TABLES  AS "scannedTables",
+        FOUND_COLUMNS   AS "foundColumns",
+        COALESCE(TO_CHAR(START_TIME, 'YYYY-MM-DD HH24:MI:SS'), '')    AS "startTime",
+        COALESCE(TO_CHAR(END_TIME, 'YYYY-MM-DD HH24:MI:SS'), '')      AS "endTime",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.SensitiveDiscoveryTask">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_SENSITIVE_DISCOVERY_TASK.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_SENSITIVE_DISCOVERY_TASK (ID, TASK_NAME, SCAN_SCOPE, SCAN_METHOD, STATUS, TOTAL_TABLES, SCANNED_TABLES, FOUND_COLUMNS, START_TIME, END_TIME, CREATE_TIME, CREATE_BY)
+        VALUES (#{id}, #{taskName}, #{scanScope, jdbcType=CLOB}, #{scanMethod}, #{status}, #{totalTables}, #{scannedTables}, #{foundColumns}, TO_DATE(#{startTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), TO_DATE(#{endTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), SYSDATE, #{createBy})
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.SensitiveDiscoveryTask">
+        UPDATE DG_SENSITIVE_DISCOVERY_TASK
+        <set>
+            <if test="taskName != null">TASK_NAME = #{taskName},</if>
+            <if test="scanScope != null">SCAN_SCOPE = #{scanScope, jdbcType=CLOB},</if>
+            <if test="scanMethod != null">SCAN_METHOD = #{scanMethod},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="totalTables != null">TOTAL_TABLES = #{totalTables},</if>
+            <if test="scannedTables != null">SCANNED_TABLES = #{scannedTables},</if>
+            <if test="foundColumns != null">FOUND_COLUMNS = #{foundColumns},</if>
+            <if test="startTime != null">START_TIME = TO_DATE(#{startTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="endTime != null">END_TIME = TO_DATE(#{endTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_SENSITIVE_DISCOVERY_TASK WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryTask">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_TASK WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryTask">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_TASK ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryTask">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_TASK ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_SENSITIVE_DISCOVERY_TASK
+    </select>
+</mapper>

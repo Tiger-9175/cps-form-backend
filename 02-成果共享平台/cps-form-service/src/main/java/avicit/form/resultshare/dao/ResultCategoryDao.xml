@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultCategoryMapper.xml —— 表 RS_CATEGORY
+    namespace 指向 dao.ResultCategoryDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultCategoryDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CATEGORY_CODE AS "categoryCode",
+        CATEGORY_NAME AS "categoryName",
+        PARENT_ID AS "parentId",
+        LEVEL_NO AS "levelNo",
+        CAN_HOLD_DATA AS "canHoldData",
+        IS_SYSTEM AS "isSystem",
+        ALLOW_USER_UPLOAD AS "allowUserUpload",
+        ALLOW_USER_CREATE AS "allowUserCreate",
+        SORT_NO AS "sortNo",
+        STATUS AS "status",
+        REMARK AS "remark",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime",
+        CREATE_BY AS "createBy",
+        UPDATE_BY AS "updateBy"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultCategory">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_CATEGORY
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultCategory">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_CATEGORY
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultCategory">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_CATEGORY
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_CATEGORY
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_CATEGORY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_CATEGORY (
+            ID, CATEGORY_CODE, CATEGORY_NAME, PARENT_ID, LEVEL_NO, CAN_HOLD_DATA, IS_SYSTEM, ALLOW_USER_UPLOAD, ALLOW_USER_CREATE, SORT_NO, STATUS, REMARK, CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{categoryCode,jdbcType=VARCHAR},
+            #{categoryName,jdbcType=VARCHAR},
+            #{parentId,jdbcType=NUMERIC},
+            #{levelNo,jdbcType=NUMERIC},
+            #{canHoldData,jdbcType=CHAR},
+            #{isSystem,jdbcType=CHAR},
+            #{allowUserUpload,jdbcType=CHAR},
+            #{allowUserCreate,jdbcType=CHAR},
+            #{sortNo,jdbcType=NUMERIC},
+            #{status,jdbcType=VARCHAR},
+            #{remark,jdbcType=VARCHAR},
+            SYSDATE,
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR},
+            #{updateBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_CATEGORY
+           SET
+            CATEGORY_CODE = #{categoryCode,jdbcType=VARCHAR},
+            CATEGORY_NAME = #{categoryName,jdbcType=VARCHAR},
+            PARENT_ID = #{parentId,jdbcType=NUMERIC},
+            LEVEL_NO = #{levelNo,jdbcType=NUMERIC},
+            CAN_HOLD_DATA = #{canHoldData,jdbcType=CHAR},
+            IS_SYSTEM = #{isSystem,jdbcType=CHAR},
+            ALLOW_USER_UPLOAD = #{allowUserUpload,jdbcType=CHAR},
+            ALLOW_USER_CREATE = #{allowUserCreate,jdbcType=CHAR},
+            SORT_NO = #{sortNo,jdbcType=NUMERIC},
+            STATUS = #{status,jdbcType=VARCHAR},
+            REMARK = #{remark,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_CATEGORY WHERE ID = #{id}
+    </delete>
+
+    <select id="selectAllOrdered" resultType="avicit.form.resultshare.entity.ResultCategory">
+        SELECT <include refid="Base_Column_List"/> FROM RS_CATEGORY ORDER BY COALESCE(PARENT_ID,0) ASC, SORT_NO ASC, ID ASC
+    </select>
+
+    <select id="selectByCode" resultType="avicit.form.resultshare.entity.ResultCategory">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_CATEGORY
+         WHERE CATEGORY_CODE = #{code,jdbcType=VARCHAR}
+    </select>
+
+</mapper>

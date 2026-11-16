@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiOpsAlertDao">
+
+    <select id="findAll" resultType="java.util.LinkedHashMap">
+        SELECT ALERT_CODE AS "alertCode",
+               STATUS AS "status",
+               TO_CHAR(SILENCE_UNTIL, 'YYYY-MM-DD HH24:MI:SS') AS "silenceUntil",
+               HANDLED_BY AS "handledBy",
+               TO_CHAR(HANDLED_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "handledTime",
+               CASE WHEN STATUS = 'SILENCED' AND SILENCE_UNTIL > SYSDATE
+                    THEN 'Y' ELSE 'N' END AS "silenced"
+          FROM CHATBI_OPS_ALERT_STATE
+    </select>
+
+    <update id="ack">
+        MERGE INTO CHATBI_OPS_ALERT_STATE t
+        USING (SELECT #{code} AS ALERT_CODE FROM DUAL) s
+           ON (t.ALERT_CODE = s.ALERT_CODE)
+        WHEN MATCHED THEN UPDATE SET t.STATUS = 'ACK',
+             t.SILENCE_UNTIL = NULL, t.HANDLED_BY = #{user},
+             t.HANDLED_TIME = SYSDATE, t.UPDATE_TIME = SYSDATE
+        WHEN NOT MATCHED THEN INSERT
+             (ALERT_CODE, STATUS, HANDLED_BY, HANDLED_TIME, UPDATE_TIME)
+             VALUES (#{code}, 'ACK', #{user}, SYSDATE, SYSDATE)
+    </update>
+
+    <update id="silence">
+        MERGE INTO CHATBI_OPS_ALERT_STATE t
+        USING (SELECT #{code} AS ALERT_CODE FROM DUAL) s
+           ON (t.ALERT_CODE = s.ALERT_CODE)
+        WHEN MATCHED THEN UPDATE SET t.STATUS = 'SILENCED',
+             t.SILENCE_UNTIL = SYSDATE + #{minutes} / 1440,
+             t.HANDLED_BY = #{user}, t.HANDLED_TIME = SYSDATE,
+             t.UPDATE_TIME = SYSDATE
+        WHEN NOT MATCHED THEN INSERT
+             (ALERT_CODE, STATUS, SILENCE_UNTIL, HANDLED_BY, HANDLED_TIME, UPDATE_TIME)
+             VALUES (#{code}, 'SILENCED', SYSDATE + #{minutes} / 1440,
+                     #{user}, SYSDATE, SYSDATE)
+    </update>
+
+</mapper>

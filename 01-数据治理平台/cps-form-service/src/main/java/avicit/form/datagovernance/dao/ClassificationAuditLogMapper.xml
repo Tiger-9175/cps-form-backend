@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ClassificationAuditLogMapper - 审计日志 Mapper
+    功能说明：
+        记录所有分类分级变更的完整审计轨迹，
+        支持按操作类型、目标、时间范围等多维度查询。
+    所属表：DG_CLASSIFICATION_AUDIT_LOG
+    命名空间：avicit.form.datagovernance.dao.ClassificationAuditLogDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ClassificationAuditLogDao">
+
+    <!-- 查询所有审计日志，按时间倒序 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TARGET_ID         AS "targetId",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            l.OLD_CATEGORY_ID   AS "oldCategoryId",
+            l.NEW_CATEGORY_ID   AS "newCategoryId",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            COALESCE(l.OPERATOR_IP, '')  AS "operatorIp",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        ORDER BY l.CREATE_TIME DESC
+    </select>
+
+    <!-- 按目标类型和ID查询 -->
+    <select id="findByTarget" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TARGET_ID         AS "targetId",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            l.OLD_CATEGORY_ID   AS "oldCategoryId",
+            l.NEW_CATEGORY_ID   AS "newCategoryId",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        WHERE l.TARGET_TYPE = #{targetType}
+          AND l.TARGET_ID = #{targetId}
+        ORDER BY l.CREATE_TIME DESC
+    </select>
+
+    <!-- 按表名查询 -->
+    <select id="findByTableName" parameterType="string" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        WHERE l.TABLE_NAME = #{tableName}
+        ORDER BY l.CREATE_TIME DESC
+    </select>
+
+    <!-- 按操作类型查询 -->
+    <select id="findByOperationType" parameterType="string" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            l.OLD_CATEGORY_ID   AS "oldCategoryId",
+            l.NEW_CATEGORY_ID   AS "newCategoryId",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        WHERE l.OPERATION_TYPE = #{operationType}
+        ORDER BY l.CREATE_TIME DESC
+    </select>
+
+    <!-- 按时间范围查询 -->
+    <select id="findByTimeRange" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            l.OLD_CATEGORY_ID   AS "oldCategoryId",
+            l.NEW_CATEGORY_ID   AS "newCategoryId",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        WHERE l.CREATE_TIME BETWEEN TO_DATE(#{startTime}, 'YYYY-MM-DD HH24:MI:SS')
+                               AND TO_DATE(#{endTime}, 'YYYY-MM-DD HH24:MI:SS')
+        ORDER BY l.CREATE_TIME DESC
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        SELECT
+            l.ID                AS "id",
+            l.OPERATION_TYPE    AS "operationType",
+            l.TARGET_TYPE       AS "targetType",
+            l.TARGET_ID         AS "targetId",
+            l.TABLE_NAME        AS "tableName",
+            COALESCE(l.COLUMN_NAME, '')  AS "columnName",
+            l.OLD_GRADE         AS "oldGrade",
+            l.NEW_GRADE         AS "newGrade",
+            l.OLD_CATEGORY_ID   AS "oldCategoryId",
+            l.NEW_CATEGORY_ID   AS "newCategoryId",
+            COALESCE(l.CHANGE_REASON, '') AS "changeReason",
+            COALESCE(l.OPERATOR, 'SYSTEM') AS "operator",
+            COALESCE(l.OPERATOR_IP, '')  AS "operatorIp",
+            l.CREATE_TIME AS "createTime",
+            COALESCE(og.GRADE_NAME, '') AS "oldGradeName",
+            COALESCE(ng.GRADE_NAME, '') AS "newGradeName"
+        FROM DG_CLASSIFICATION_AUDIT_LOG l
+        LEFT JOIN DG_CLASSIFICATION_GRADE og ON l.OLD_GRADE = og.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_GRADE ng ON l.NEW_GRADE = ng.GRADE_CODE
+        WHERE l.ID = #{id}
+    </select>
+
+    <!-- 新增审计日志 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ClassificationAuditLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CLASSIFICATION_AUDIT_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_CLASSIFICATION_AUDIT_LOG (
+            ID, OPERATION_TYPE, TARGET_TYPE, TARGET_ID, TABLE_NAME, COLUMN_NAME,
+            OLD_GRADE, NEW_GRADE, OLD_CATEGORY_ID, NEW_CATEGORY_ID,
+            CHANGE_REASON, OPERATOR, OPERATOR_IP, CREATE_TIME
+        ) VALUES (
+            #{id}, #{operationType}, #{targetType}, #{targetId}, #{tableName}, #{columnName},
+            #{oldGrade}, #{newGrade}, #{oldCategoryId}, #{newCategoryId},
+            #{changeReason}, #{operator}, #{operatorIp}, SYSDATE
+        )
+    </insert>
+
+    <!--
+        批量新增审计日志
+        【P0 修复 2026-07-29】原 <foreach separator=";"> 生成 "INSERT;INSERT;..." 多语句序列，
+              Oracle JDBC 不支持分号分隔的多语句执行（ORA-00911: invalid character）。
+              改为 UNION ALL 将多行组装为单条 INSERT ... SELECT，序列通过 SEQ.NEXTVAL 逐行取号。
+        【2026-09-01 修正】注释声称 UNION ALL 但实现仍为 INSERT ALL：INSERT ALL 的 VALUES 子句禁止序列
+              （ORA-02287），多行时序列仅求值一次（ORA-00001 主键冲突）。改为外层 SELECT NEXTVAL + 内层 UNION ALL。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO DG_CLASSIFICATION_AUDIT_LOG (ID, OPERATION_TYPE, TARGET_TYPE, TARGET_ID, TABLE_NAME, COLUMN_NAME, OLD_GRADE, NEW_GRADE, OLD_CATEGORY_ID, NEW_CATEGORY_ID, CHANGE_REASON, OPERATOR, OPERATOR_IP, CREATE_TIME)
+        SELECT SEQ_CLASSIFICATION_AUDIT_LOG.NEXTVAL, t.operationType, t.targetType, t.targetId, t.tableName, t.columnName, t.oldGrade, t.newGrade, t.oldCategoryId, t.newCategoryId, t.changeReason, t.operator, t.operatorIp, SYSDATE
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.operationType,jdbcType=VARCHAR} AS operationType, #{item.targetType,jdbcType=VARCHAR} AS targetType, #{item.targetId,jdbcType=VARCHAR} AS targetId, #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.columnName,jdbcType=VARCHAR} AS columnName, #{item.oldGrade,jdbcType=VARCHAR} AS oldGrade, #{item.newGrade,jdbcType=VARCHAR} AS newGrade, #{item.oldCategoryId,jdbcType=VARCHAR} AS oldCategoryId, #{item.newCategoryId,jdbcType=VARCHAR} AS newCategoryId, #{item.changeReason,jdbcType=VARCHAR} AS changeReason, #{item.operator,jdbcType=VARCHAR} AS operator, #{item.operatorIp,jdbcType=VARCHAR} AS operatorIp FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+</mapper>

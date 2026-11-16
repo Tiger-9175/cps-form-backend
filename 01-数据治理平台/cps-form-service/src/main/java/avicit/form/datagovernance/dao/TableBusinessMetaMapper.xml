@@ -1,0 +1,632 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    TableBusinessMetaMapper - 表业务元数据 Mapper
+    功能说明：
+        管理表的业务元数据信息，包括表别名、所属业务域、
+        描述、负责部门、负责人、数据级别等信息的增删改查。
+        支持批量 upsert（存在则更新，不存在则插入）。
+    所属表：DG_TABLE_BUSINESS_META
+    命名空间：avicit.form.datagovernance.dao.TableBusinessMetaDao
+
+    P0 修复说明（2026-07-29）：
+        1. 移除 DDL 中不存在的列引用：BUSINESS_NAME / BUSINESS_DESC
+           （DDL 中 DG_TABLE_BUSINESS_META 表无这两列；TABLE_ALIAS 即为"表别名/中文名"，
+            DESCRIPTION 即为"表描述说明"）
+        2. 将 12 处 IFNULL（MySQL/H2 函数）替换为 COALESCE（Oracle/H2 通用）
+        3. 将 3 处 FORMATDATETIME（H2 函数）替换为 TO_CHAR（Oracle 原生，H2 MODE=Oracle 也支持）
+        4. countTablesWithCompleteMeta 中的 BUSINESS_NAME 替换为 TABLE_ALIAS
+-->
+<mapper namespace="avicit.form.datagovernance.dao.TableBusinessMetaDao">
+
+    <!-- 全量查询（无 ROWNUM，H2 兼容） -->
+    <!--
+        【P0 修复 2026-07-29】移除 BUSINESS_NAME / BUSINESS_DESC 列引用，
+              该两列在 DDL 中不存在（ORA-00904）。
+              TABLE_ALIAS 即"表别名/中文名"，DESCRIPTION 即"表描述说明"，
+              实体类 TableBusinessMeta 的 businessName/businessDesc 字段已标注 @Deprecated。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT
+            t.ID AS "id", t.TABLE_NAME AS "tableName", t.TABLE_ALIAS AS "tableAlias",
+            t.DOMAIN_ID AS "domainId",
+            COALESCE(t.DESCRIPTION, '') AS "description",
+            t.OWNER_DEPT AS "ownerDept", t.OWNER_USER AS "ownerUser",
+            t.DATA_LEVEL AS "dataLevel",
+            COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+            COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+            COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+            COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            t.ROW_COUNT AS "rowCount",
+            COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+            COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+            COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+            COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+            COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+            COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+            COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+        FROM DG_TABLE_BUSINESS_META t
+        LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+        ORDER BY t.TABLE_NAME ASC
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META
+    </select>
+
+    <!--
+        无过滤条件的分页查询（性能优化 2026-10）。
+        背景：原 getTableMetaList 在「无 domainId 且无 keyword」分支下调用 findAll 取全表，
+              再在 Java 层 subList 手动分页 ⇒ 内存与传输双废（内网万表规模下尤甚）。
+        改法：下推为 SQL 分页（沿用本项目既有的 ROWNUM 双层包裹写法，兼容 Oracle 11g）。
+        ★ SELECT 列与 ORDER BY 必须与 findAll 完全一致，否则同一接口在不同筛选分支下返回结构会不一致。
+        ★ 分页必须带确定的 ORDER BY（此处 t.TABLE_NAME ASC，与 findAll 一致），否则翻页会丢行/串行。
+    -->
+    <select id="findAllPage" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    t.ID AS "id", t.TABLE_NAME AS "tableName", t.TABLE_ALIAS AS "tableAlias",
+                    t.DOMAIN_ID AS "domainId",
+                    COALESCE(t.DESCRIPTION, '') AS "description",
+                    t.OWNER_DEPT AS "ownerDept", t.OWNER_USER AS "ownerUser",
+                    t.DATA_LEVEL AS "dataLevel",
+                    COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+                    COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+                    COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+                    COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+                    COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+                    t.ROW_COUNT AS "rowCount",
+                    COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+                    COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+                    COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+                    COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+                    COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+                    COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+                    COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+                    COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+                    COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+                    COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+                    COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+                    COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+                    COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+                    COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+                FROM DG_TABLE_BUSINESS_META t
+                LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+                ORDER BY t.TABLE_NAME ASC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!--
+        根据表名查询表业务元数据（含业务域名称，LEFT JOIN 消除额外 DB 往返）
+        说明：根据表名查询表的业务元数据详情，
+              同时 LEFT JOIN DG_BUSINESS_DOMAIN 获取 domainName。
+    -->
+    <select id="findByTableName" parameterType="string" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT
+            t.ID              AS "id",
+            t.TABLE_NAME      AS "tableName",
+            t.TABLE_ALIAS     AS "tableAlias",
+            t.DOMAIN_ID       AS "domainId",
+            COALESCE(t.DESCRIPTION, '') AS "description",
+            t.OWNER_DEPT      AS "ownerDept",
+            t.OWNER_USER      AS "ownerUser",
+            t.DATA_LEVEL      AS "dataLevel",
+            t.CREATE_TIME AS "createTime",
+            t.UPDATE_TIME AS "updateTime",
+            COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+            COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+            COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+            COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            t.ROW_COUNT AS "rowCount",
+            t.LAST_ACCESS_TIME AS "lastAccessTime",
+            t.ACCESS_COUNT AS "accessCount",
+            COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+            COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+            COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+            COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+            COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+            COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+            COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+        FROM DG_TABLE_BUSINESS_META t
+        LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+        WHERE t.TABLE_NAME = #{tableName}
+    </select>
+
+    <!--
+        根据主键ID查询表业务元数据
+        说明：前端点击卡片时通过ID获取详情，替代原有的错误委托逻辑。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT
+            t.ID              AS "id",
+            t.TABLE_NAME      AS "tableName",
+            t.TABLE_ALIAS     AS "tableAlias",
+            t.DOMAIN_ID       AS "domainId",
+            COALESCE(t.DESCRIPTION, '') AS "description",
+            t.OWNER_DEPT      AS "ownerDept",
+            t.OWNER_USER      AS "ownerUser",
+            t.DATA_LEVEL      AS "dataLevel",
+            t.CREATE_TIME AS "createTime",
+            t.UPDATE_TIME AS "updateTime",
+            COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+            COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+            COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+            COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            t.ROW_COUNT AS "rowCount",
+            t.LAST_ACCESS_TIME AS "lastAccessTime",
+            t.ACCESS_COUNT AS "accessCount",
+            COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+            COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+            COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+            COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+            COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+            COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+            COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+            COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+            COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+            COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+            COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+            COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+            COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+            COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+        FROM DG_TABLE_BUSINESS_META t
+        LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+        WHERE t.ID = #{id}
+    </select>
+
+    <!--
+        根据业务域ID查询表列表
+        说明：查询指定业务域下的所有表的业务元数据，
+              按表名升序排列。
+    -->
+    <select id="findByDomainId" parameterType="long" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT
+            ID              AS "id",
+            TABLE_NAME      AS "tableName",
+            TABLE_ALIAS     AS "tableAlias",
+            DOMAIN_ID       AS "domainId",
+            COALESCE(DESCRIPTION, '') AS "description",
+            OWNER_DEPT      AS "ownerDept",
+            OWNER_USER      AS "ownerUser",
+            DATA_LEVEL      AS "dataLevel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime",
+            COALESCE(DATA_VOLUME, '') AS "dataVolume",
+            COALESCE(UPDATE_FREQUENCY, '') AS "updateFrequency",
+            COALESCE(BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            ROW_COUNT AS "rowCount"
+        FROM DG_TABLE_BUSINESS_META
+        WHERE DOMAIN_ID = #{domainId}
+        ORDER BY TABLE_NAME ASC
+    </select>
+
+    <!--
+        搜索表业务元数据（模糊查询）
+        说明：根据关键字在表名、表别名、描述中进行模糊匹配，
+              使用 OR 条件匹配多个字段，按表名升序排列。
+    -->
+    <select id="search" parameterType="string" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT
+            ID              AS "id",
+            TABLE_NAME      AS "tableName",
+            TABLE_ALIAS     AS "tableAlias",
+            DOMAIN_ID       AS "domainId",
+            COALESCE(DESCRIPTION, '') AS "description",
+            OWNER_DEPT      AS "ownerDept",
+            OWNER_USER      AS "ownerUser",
+            DATA_LEVEL      AS "dataLevel",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime",
+            COALESCE(DATA_VOLUME, '') AS "dataVolume",
+            COALESCE(UPDATE_FREQUENCY, '') AS "updateFrequency",
+            COALESCE(BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            ROW_COUNT AS "rowCount"
+        FROM DG_TABLE_BUSINESS_META
+        WHERE TABLE_NAME LIKE '%' || #{keyword} || '%'      -- 按表名模糊匹配
+           OR TABLE_ALIAS LIKE '%' || #{keyword} || '%'     -- 按表别名模糊匹配
+           OR DESCRIPTION LIKE '%' || #{keyword} || '%'     -- 按描述模糊匹配
+           OR BUSINESS_TAGS LIKE '%' || #{keyword} || '%'   -- 按标签模糊匹配
+        ORDER BY TABLE_NAME ASC
+    </select>
+
+    <!--
+        新增表业务元数据
+        说明：使用序列 SEQ_DG_TABLE_BUSINESS_META 生成主键 ID，
+              创建新的表业务元数据记录。
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_TABLE_BUSINESS_META.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_TABLE_BUSINESS_META (
+            ID, TABLE_NAME, TABLE_ALIAS, DOMAIN_ID,
+            DESCRIPTION, OWNER_DEPT, OWNER_USER, DATA_LEVEL,
+            DATA_VOLUME, UPDATE_FREQUENCY, BUSINESS_TAGS, SENSITIVE_LEVEL,
+            ASSET_CATEGORY_CODE, ASSET_CATEGORY_NAME, SECURITY_CATEGORY, SECURITY_LEVEL,
+            DOMAIN_PATH, LAYER_TYPE, ASSET_LEVEL,
+            BIZ_OWNER_DEPT, BIZ_OWNER_LEADER, BIZ_OWNER_USER,
+            IT_OWNER_DEPT, IT_OWNER_LEADER, IT_OWNER_USER,
+            DATA_OWNER_DEPT, DATA_OWNER_LEADER,
+            CREATE_TIME
+        ) VALUES (
+            #{id, jdbcType=NUMERIC}, #{tableName, jdbcType=VARCHAR}, #{tableAlias, jdbcType=VARCHAR}, #{domainId, jdbcType=NUMERIC},
+            #{description, jdbcType=VARCHAR}, #{ownerDept, jdbcType=VARCHAR}, #{ownerUser, jdbcType=VARCHAR}, #{dataLevel, jdbcType=VARCHAR},
+            #{dataVolume, jdbcType=VARCHAR}, #{updateFrequency, jdbcType=VARCHAR}, #{businessTags, jdbcType=VARCHAR}, #{sensitiveLevel, jdbcType=VARCHAR},
+            #{assetCategoryCode, jdbcType=VARCHAR}, #{assetCategoryName, jdbcType=VARCHAR}, #{securityCategory, jdbcType=VARCHAR}, #{securityLevel, jdbcType=VARCHAR},
+            #{domainPath, jdbcType=VARCHAR}, #{layerType, jdbcType=VARCHAR}, #{assetLevel, jdbcType=VARCHAR},
+            #{bizOwnerDept, jdbcType=VARCHAR}, #{bizOwnerLeader, jdbcType=VARCHAR}, #{bizOwnerUser, jdbcType=VARCHAR},
+            #{itOwnerDept, jdbcType=VARCHAR}, #{itOwnerLeader, jdbcType=VARCHAR}, #{itOwnerUser, jdbcType=VARCHAR},
+            #{dataOwnerDept, jdbcType=VARCHAR}, #{dataOwnerLeader, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!--
+        更新表业务元数据
+        说明：根据主键ID更新表的业务元数据信息，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        UPDATE DG_TABLE_BUSINESS_META
+        SET
+            TABLE_ALIAS      = #{tableAlias, jdbcType=VARCHAR},
+            DOMAIN_ID        = #{domainId, jdbcType=NUMERIC},
+            DESCRIPTION      = #{description, jdbcType=VARCHAR},
+            OWNER_DEPT       = #{ownerDept, jdbcType=VARCHAR},
+            OWNER_USER       = #{ownerUser, jdbcType=VARCHAR},
+            DATA_LEVEL       = #{dataLevel, jdbcType=VARCHAR},
+            DATA_VOLUME      = #{dataVolume, jdbcType=VARCHAR},
+            UPDATE_FREQUENCY = #{updateFrequency, jdbcType=VARCHAR},
+            BUSINESS_TAGS    = #{businessTags, jdbcType=VARCHAR},
+            SENSITIVE_LEVEL  = #{sensitiveLevel, jdbcType=VARCHAR},
+            ASSET_CATEGORY_CODE = #{assetCategoryCode, jdbcType=VARCHAR},
+            ASSET_CATEGORY_NAME = #{assetCategoryName, jdbcType=VARCHAR},
+            SECURITY_CATEGORY = #{securityCategory, jdbcType=VARCHAR},
+            SECURITY_LEVEL = #{securityLevel, jdbcType=VARCHAR},
+            DOMAIN_PATH = #{domainPath, jdbcType=VARCHAR},
+            LAYER_TYPE = #{layerType, jdbcType=VARCHAR},
+            <!-- 权责划分（V5.7 新增 8 列）：本 update 为全量赋值，若此处也全量写，
+                 建模平台发布等「只传部分字段」的入口会把已填权责信息清成 NULL。
+                 故这 8 列改为条件更新：传空串（用户主动清空）仍会写入，未传（null）则保持原值。 -->
+            <if test="bizOwnerDept != null">BIZ_OWNER_DEPT = #{bizOwnerDept, jdbcType=VARCHAR},</if>
+            <if test="bizOwnerLeader != null">BIZ_OWNER_LEADER = #{bizOwnerLeader, jdbcType=VARCHAR},</if>
+            <if test="bizOwnerUser != null">BIZ_OWNER_USER = #{bizOwnerUser, jdbcType=VARCHAR},</if>
+            <if test="itOwnerDept != null">IT_OWNER_DEPT = #{itOwnerDept, jdbcType=VARCHAR},</if>
+            <if test="itOwnerLeader != null">IT_OWNER_LEADER = #{itOwnerLeader, jdbcType=VARCHAR},</if>
+            <if test="itOwnerUser != null">IT_OWNER_USER = #{itOwnerUser, jdbcType=VARCHAR},</if>
+            <if test="dataOwnerDept != null">DATA_OWNER_DEPT = #{dataOwnerDept, jdbcType=VARCHAR},</if>
+            <if test="dataOwnerLeader != null">DATA_OWNER_LEADER = #{dataOwnerLeader, jdbcType=VARCHAR},</if>
+            UPDATE_TIME      = SYSDATE
+        WHERE ID = #{id, jdbcType=NUMERIC}
+    </update>
+
+    <!--
+        删除表业务元数据
+        说明：根据主键ID删除表业务元数据记录。
+    -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_TABLE_BUSINESS_META WHERE ID = #{id}
+    </delete>
+
+    <!--
+        批量 upsert 表业务元数据（存在则更新，不存在则插入）
+        说明：使用 Oracle MERGE INTO 语法实现批量 upsert 操作，
+              通过表名作为唯一键进行匹配。
+              使用 foreach 构建 UNION ALL 的数据源，支持批量处理。
+        【逻辑说明】
+            1. USING 子句：通过 foreach 将 list 中的每条数据构造成 SELECT ... FROM DUAL，
+               使用 UNION ALL 连接成一个虚拟表 s
+            2. ON 条件：以 TABLE_NAME 作为匹配条件
+            3. WHEN MATCHED：匹配成功则执行 UPDATE，更新相关字段
+            4. WHEN NOT MATCHED：匹配失败则执行 INSERT，插入新记录
+    -->
+    <insert id="batchUpsert" parameterType="java.util.List">
+        MERGE INTO DG_TABLE_BUSINESS_META t
+        USING (
+            <!-- 将 list 中的每条数据通过 UNION ALL 合并成虚拟数据源 -->
+            <foreach collection="list" item="item" separator=" UNION ALL ">
+                SELECT
+                    #{item.tableName} AS TABLE_NAME,
+                    #{item.tableAlias} AS TABLE_ALIAS,
+                    #{item.domainId} AS DOMAIN_ID,
+                    #{item.description} AS DESCRIPTION,
+                    #{item.ownerDept} AS OWNER_DEPT,
+                    #{item.ownerUser} AS OWNER_USER,
+                    #{item.dataLevel} AS DATA_LEVEL
+                FROM DUAL
+            </foreach>
+        ) s
+        -- 匹配条件：表名相同则认为是同一条记录
+        ON (t.TABLE_NAME = s.TABLE_NAME)
+        -- 匹配成功：执行更新操作
+        WHEN MATCHED THEN
+            <!-- 2026-11-06 修复：批量导入常只带部分字段（如仅表名+别名），
+                 原写法会把未传列覆盖成 NULL（业务域/描述/责任人/数据级别丢失）。
+                 改用 COALESCE(s.X, t.X)：入参为 NULL 时保留库中原值，传空串仍可显式清空。 -->
+            UPDATE SET
+                t.TABLE_ALIAS = COALESCE(s.TABLE_ALIAS, t.TABLE_ALIAS),
+                t.DOMAIN_ID = COALESCE(s.DOMAIN_ID, t.DOMAIN_ID),
+                t.DESCRIPTION = COALESCE(s.DESCRIPTION, t.DESCRIPTION),
+                t.OWNER_DEPT = COALESCE(s.OWNER_DEPT, t.OWNER_DEPT),
+                t.OWNER_USER = COALESCE(s.OWNER_USER, t.OWNER_USER),
+                t.DATA_LEVEL = COALESCE(s.DATA_LEVEL, t.DATA_LEVEL),
+                t.UPDATE_TIME = SYSDATE
+        -- 匹配失败：执行插入操作
+        WHEN NOT MATCHED THEN
+            INSERT (
+                ID, TABLE_NAME, TABLE_ALIAS, DOMAIN_ID,
+                DESCRIPTION, OWNER_DEPT, OWNER_USER, DATA_LEVEL,
+                CREATE_TIME
+            ) VALUES (
+                SEQ_DG_TABLE_BUSINESS_META.NEXTVAL, s.TABLE_NAME, s.TABLE_ALIAS, s.DOMAIN_ID,
+                s.DESCRIPTION, s.OWNER_DEPT, s.OWNER_USER, s.DATA_LEVEL,
+                SYSDATE
+            )
+    </insert>
+
+    <!--
+        业务域+关键词组合查询 + 分页 + domainName JOIN
+        【性能优化】SQL 级 AND 过滤 + LEFT JOIN 业务域表一次性获取 domainName，
+        替代 Java 层 O(n*m) 交集 + 循环 N+1 查询 domain 名称。
+    -->
+    <select id="findByDomainAndKeyword" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    t.ID AS "id", t.TABLE_NAME AS "tableName", t.TABLE_ALIAS AS "tableAlias",
+                    t.DOMAIN_ID AS "domainId", COALESCE(t.DESCRIPTION,'') AS "description",
+                    t.OWNER_DEPT AS "ownerDept", t.OWNER_USER AS "ownerUser",
+                    t.DATA_LEVEL AS "dataLevel",
+                    TO_CHAR(t.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(t.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+                    COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+                    COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+                    COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+                    COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+                    COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+                    t.ROW_COUNT AS "rowCount",
+                    COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+                    COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+                    COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+                    COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+                    COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+                    COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+                    COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+                    COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+                    COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+                    COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+                    COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+                    COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+                    COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+                    COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+                FROM DG_TABLE_BUSINESS_META t
+                LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+                WHERE t.DOMAIN_ID = #{domainId}
+                  AND (t.TABLE_NAME LIKE '%' || #{keyword} || '%'
+                       OR t.TABLE_ALIAS LIKE '%' || #{keyword} || '%'
+                       OR t.DESCRIPTION LIKE '%' || #{keyword} || '%'
+                       OR t.BUSINESS_TAGS LIKE '%' || #{keyword} || '%'
+                       OR t.OWNER_USER LIKE '%' || #{keyword} || '%')
+                ORDER BY t.TABLE_NAME ASC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <select id="countByDomainAndKeyword" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META t
+        WHERE t.DOMAIN_ID = #{domainId}
+          AND (t.TABLE_NAME LIKE '%' || #{keyword} || '%'
+               OR t.TABLE_ALIAS LIKE '%' || #{keyword} || '%'
+               OR t.DESCRIPTION LIKE '%' || #{keyword} || '%'
+               OR t.BUSINESS_TAGS LIKE '%' || #{keyword} || '%'
+               OR t.OWNER_USER LIKE '%' || #{keyword} || '%')
+    </select>
+
+    <select id="findByDomainIdPage" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    t.ID AS "id", t.TABLE_NAME AS "tableName", t.TABLE_ALIAS AS "tableAlias",
+                    t.DOMAIN_ID AS "domainId", COALESCE(t.DESCRIPTION,'') AS "description",
+                    t.OWNER_DEPT AS "ownerDept", t.OWNER_USER AS "ownerUser",
+                    t.DATA_LEVEL AS "dataLevel",
+                    TO_CHAR(t.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(t.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+                    COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+                    COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+                    COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+                    COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+                    COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+                    t.ROW_COUNT AS "rowCount",
+                    COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+                    COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+                    COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+                    COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+                    COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+                    COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+                    COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+                    COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+                    COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+                    COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+                    COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+                    COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+                    COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+                    COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+                FROM DG_TABLE_BUSINESS_META t
+                LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+                WHERE t.DOMAIN_ID = #{domainId}
+                ORDER BY t.TABLE_NAME ASC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <select id="countByDomainId" parameterType="long" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META WHERE DOMAIN_ID = #{domainId}
+    </select>
+
+    <select id="searchPage" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta" resultType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    t.ID AS "id", t.TABLE_NAME AS "tableName", t.TABLE_ALIAS AS "tableAlias",
+                    t.DOMAIN_ID AS "domainId", COALESCE(t.DESCRIPTION,'') AS "description",
+                    t.OWNER_DEPT AS "ownerDept", t.OWNER_USER AS "ownerUser",
+                    t.DATA_LEVEL AS "dataLevel",
+                    TO_CHAR(t.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(t.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+                    COALESCE(d.DOMAIN_NAME, '') AS "domainName",
+                    COALESCE(t.DATA_VOLUME, '') AS "dataVolume",
+                    COALESCE(t.UPDATE_FREQUENCY, '') AS "updateFrequency",
+                    COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+                    COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+                    t.ROW_COUNT AS "rowCount",
+                    COALESCE(t.ASSET_CATEGORY_CODE, '') AS "assetCategoryCode",
+                    COALESCE(t.ASSET_CATEGORY_NAME, '') AS "assetCategoryName",
+                    COALESCE(t.SECURITY_CATEGORY, '') AS "securityCategory",
+                    COALESCE(t.SECURITY_LEVEL, '') AS "securityLevel",
+                    COALESCE(t.DOMAIN_PATH, '') AS "domainPath",
+                    COALESCE(t.LAYER_TYPE, '') AS "layerType",
+            COALESCE(t.ASSET_LEVEL, '') AS "assetLevel",
+                    COALESCE(t.BIZ_OWNER_DEPT, '') AS "bizOwnerDept",
+                    COALESCE(t.BIZ_OWNER_LEADER, '') AS "bizOwnerLeader",
+                    COALESCE(t.BIZ_OWNER_USER, '') AS "bizOwnerUser",
+                    COALESCE(t.IT_OWNER_DEPT, '') AS "itOwnerDept",
+                    COALESCE(t.IT_OWNER_LEADER, '') AS "itOwnerLeader",
+                    COALESCE(t.IT_OWNER_USER, '') AS "itOwnerUser",
+                    COALESCE(t.DATA_OWNER_DEPT, '') AS "dataOwnerDept",
+                    COALESCE(t.DATA_OWNER_LEADER, '') AS "dataOwnerLeader"
+                FROM DG_TABLE_BUSINESS_META t
+                LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+                WHERE t.TABLE_NAME LIKE '%' || #{keyword} || '%'
+                   OR t.TABLE_ALIAS LIKE '%' || #{keyword} || '%'
+                   OR t.DESCRIPTION LIKE '%' || #{keyword} || '%'
+                   OR t.BUSINESS_TAGS LIKE '%' || #{keyword} || '%'
+                   OR t.OWNER_USER LIKE '%' || #{keyword} || '%'
+                ORDER BY t.TABLE_NAME ASC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <select id="countByKeyword" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META
+        WHERE TABLE_NAME LIKE '%' || #{keyword} || '%'
+           OR TABLE_ALIAS LIKE '%' || #{keyword} || '%'
+           OR DESCRIPTION LIKE '%' || #{keyword} || '%'
+           OR BUSINESS_TAGS LIKE '%' || #{keyword} || '%'
+           OR OWNER_USER LIKE '%' || #{keyword} || '%'
+    </select>
+
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!--
+        [Phase2] 统计元数据必填字段完整的表数量（新增 BUSINESS_TAGS 必填要求）
+        【P0 修复 2026-07-29】原 SQL 引用 BUSINESS_NAME 列不存在（DDL 中 DG_TABLE_BUSINESS_META 无该列），
+              Oracle 报 ORA-00904: "BUSINESS_NAME": invalid identifier。
+              DDL 中 TABLE_ALIAS 注释为"表别名/中文名"，承担"业务名称"语义，故改用 TABLE_ALIAS 替代。
+    -->
+    <select id="countTablesWithCompleteMeta" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META
+        WHERE TABLE_ALIAS IS NOT NULL AND TRIM(TABLE_ALIAS) != ''
+          AND DOMAIN_ID IS NOT NULL
+          AND OWNER_DEPT IS NOT NULL AND TRIM(OWNER_DEPT) != ''
+          AND DESCRIPTION IS NOT NULL AND LENGTH(DESCRIPTION) >= 10
+          AND BUSINESS_TAGS IS NOT NULL AND TRIM(BUSINESS_TAGS) != ''
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- 统计有归属组织的表数量 -->
+    <select id="countTablesWithOwnerDept" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META
+        WHERE OWNER_DEPT IS NOT NULL AND TRIM(OWNER_DEPT) != ''
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- ====== V5.0 三套标签体系：部分更新标签 ====== -->
+    <update id="updateLabels" parameterType="avicit.form.datagovernance.entity.TableBusinessMeta">
+        UPDATE DG_TABLE_BUSINESS_META
+        <set>
+            <if test="assetCategoryCode != null">ASSET_CATEGORY_CODE = #{assetCategoryCode},</if>
+            <if test="assetCategoryName != null">ASSET_CATEGORY_NAME = #{assetCategoryName},</if>
+            <if test="securityCategory != null">SECURITY_CATEGORY = #{securityCategory},</if>
+            <if test="securityLevel != null">SECURITY_LEVEL = #{securityLevel},</if>
+            <if test="domainId != null">DOMAIN_ID = #{domainId},</if>
+            <if test="domainPath != null">DOMAIN_PATH = #{domainPath},</if>
+            <if test="layerType != null">LAYER_TYPE = #{layerType},</if>
+            <!-- 2026-09-12 补：原缺失 BUSINESS_TAGS —— 走 /labels 接口更新标签时业务标签会被漏掉 -->
+            <if test="businessTags != null">BUSINESS_TAGS = #{businessTags},</if>
+            <!-- 2026-11-07 补：资产等级（分批打标页表级口径） -->
+            <if test="assetLevel != null">ASSET_LEVEL = #{assetLevel},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        批量设置表元数据资产等级（2026-11-07 新增）
+        用途：分级打标页选择「表元数据」口径时，批量应用资产等级。
+        ★ 用单条 UPDATE + IN 列表，避免逐行更新（N 次事务开销）。
+    -->
+    <update id="batchUpdateAssetLevel">
+        UPDATE DG_TABLE_BUSINESS_META
+        SET ASSET_LEVEL = #{assetLevel, jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        按「表名」批量设置资产等级（2026-11-13 新增）
+        ============================================================
+        用途：分级打标页选择「业务对象」口径（POST /asset-classification/batch-apply）时，
+        等级写的是 DG_BUSINESS_OBJECT；此方法把同一批表名的元数据等级一并更新，
+        保证两个口径一致（否则元数据工作台显示旧等级、治理评分按旧等级计算）。
+
+        匹配口径：UPPER(TABLE_NAME)，与 P0 同步建立的 BUSINESS_CODE = TABLE_NAME 对应。
+    -->
+    <update id="batchUpdateAssetLevelByTableNames">
+        UPDATE DG_TABLE_BUSINESS_META
+           SET ASSET_LEVEL = #{assetLevel, jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE UPPER(TABLE_NAME) IN
+        <foreach collection="tableNames" item="tn" open="(" separator="," close=")">
+            UPPER(#{tn})
+        </foreach>
+    </update>
+</mapper>

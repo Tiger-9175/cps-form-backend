@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    MdmMatchRuleMapper - 主数据匹配规则 Mapper
+    功能说明：
+        管理主数据匹配规则的增删改查操作。
+        匹配规则用于跨系统数据去重和合并判断。
+    所属表：DG_MDM_MATCH_RULE
+    命名空间：avicit.form.datagovernance.mdm.dao.MdmMatchRuleDao
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmMatchRuleDao">
+
+    <!-- 查询域下的所有匹配规则 -->
+    <select id="findRulesByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmMatchRule">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            RULE_NAME       AS "ruleName",
+            COALESCE(MATCH_TYPE, 'EXACT')    AS "matchType",
+            COALESCE(MATCH_ATTR_IDS, '')     AS "matchAttrIds",
+            THRESHOLD       AS "threshold",
+            COALESCE(ENABLED, 'Y')           AS "enabled",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_MATCH_RULE
+        WHERE DOMAIN_ID = #{domainId}
+        ORDER BY ID ASC
+    </select>
+
+    <!-- 新增匹配规则 -->
+    <insert id="insertRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_MATCH_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_MATCH_RULE (
+            ID, DOMAIN_ID, RULE_NAME, MATCH_TYPE,
+            MATCH_ATTR_IDS, THRESHOLD, ENABLED, CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainId}, #{ruleName}, #{matchType, jdbcType=VARCHAR},
+            #{matchAttrIds, jdbcType=VARCHAR}, #{threshold, jdbcType=NUMERIC}, #{enabled, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新匹配规则 -->
+    <update id="updateRule">
+        UPDATE DG_MDM_MATCH_RULE
+        SET
+            RULE_NAME       = #{ruleName, jdbcType=VARCHAR},
+            MATCH_TYPE      = #{matchType, jdbcType=VARCHAR},
+            MATCH_ATTR_IDS  = #{matchAttrIds, jdbcType=VARCHAR},
+            THRESHOLD       = #{threshold, jdbcType=NUMERIC},
+            ENABLED         = #{enabled, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除匹配规则 -->
+    <delete id="deleteRule" parameterType="long">
+        DELETE FROM DG_MDM_MATCH_RULE WHERE ID = #{id}
+    </delete>
+
+</mapper>

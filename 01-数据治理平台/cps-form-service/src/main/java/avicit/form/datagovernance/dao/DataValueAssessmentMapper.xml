@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.DataValueAssessmentMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(DATA_OBJECT_TYPE, '') AS "dataObjectType",
+        DATA_OBJECT_ID              AS "dataObjectId",
+        COALESCE(DATA_OBJECT_NAME, '') AS "dataObjectName",
+        COMPLETENESS_SCORE          AS "completenessScore",
+        ACCURACY_SCORE              AS "accuracyScore",
+        TIMELINESS_SCORE            AS "timelinessScore",
+        CONSISTENCY_SCORE           AS "consistencyScore",
+        USABILITY_SCORE             AS "usabilityScore",
+        BUSINESS_COEFFICIENT        AS "businessCoefficient",
+        TOTAL_VALUE_SCORE           AS "totalValueScore",
+        COALESCE(VALUE_LEVEL, '')   AS "valueLevel",
+        COALESCE(ASSESS_PERIOD, '') AS "assessPeriod",
+        COALESCE(ASSESS_BY, '')     AS "assessBy",
+        NVL(TO_CHAR(ASSESS_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "assessTime",
+        DETAIL                      AS "detail",
+        NVL(TO_CHAR(CREATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataValueAssessment">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_VALUE_ASSESSMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_VALUE_ASSESSMENT (
+            ID, DATA_OBJECT_TYPE, DATA_OBJECT_ID, DATA_OBJECT_NAME, COMPLETENESS_SCORE,
+            ACCURACY_SCORE, TIMELINESS_SCORE, CONSISTENCY_SCORE, USABILITY_SCORE,
+            BUSINESS_COEFFICIENT, TOTAL_VALUE_SCORE, VALUE_LEVEL, ASSESS_PERIOD, ASSESS_BY,
+            ASSESS_TIME, DETAIL, CREATE_TIME
+        ) VALUES (
+            #{id}, #{dataObjectType}, #{dataObjectId}, #{dataObjectName}, #{completenessScore},
+            #{accuracyScore}, #{timelinessScore}, #{consistencyScore}, #{usabilityScore},
+            #{businessCoefficient}, #{totalValueScore}, #{valueLevel}, #{assessPeriod},
+            #{assessBy}, #{assessTime}, #{detail,jdbcType=CLOB}, #{createTime}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.DataValueAssessment">
+        UPDATE DG_DATA_VALUE_ASSESSMENT
+        SET
+            DATA_OBJECT_TYPE     = #{dataObjectType},
+            DATA_OBJECT_ID       = #{dataObjectId},
+            DATA_OBJECT_NAME     = #{dataObjectName},
+            COMPLETENESS_SCORE   = #{completenessScore},
+            ACCURACY_SCORE       = #{accuracyScore},
+            TIMELINESS_SCORE     = #{timelinessScore},
+            CONSISTENCY_SCORE    = #{consistencyScore},
+            USABILITY_SCORE      = #{usabilityScore},
+            BUSINESS_COEFFICIENT = #{businessCoefficient},
+            TOTAL_VALUE_SCORE    = #{totalValueScore},
+            VALUE_LEVEL          = #{valueLevel},
+            ASSESS_PERIOD        = #{assessPeriod},
+            ASSESS_BY            = #{assessBy},
+            ASSESS_TIME          = #{assessTime},
+            DETAIL               = #{detail,jdbcType=CLOB}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DATA_VALUE_ASSESSMENT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataValueAssessment">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_VALUE_ASSESSMENT
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.DataValueAssessment">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_VALUE_ASSESSMENT
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.DataValueAssessment">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_VALUE_ASSESSMENT
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DATA_VALUE_ASSESSMENT
+    </select>
+
+</mapper>

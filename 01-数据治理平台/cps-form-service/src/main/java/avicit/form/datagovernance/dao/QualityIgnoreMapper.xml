@@ -1,0 +1,124 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityIgnoreMapper - 质量忽略规则 Mapper
+    功能说明：
+        管理数据质量忽略规则，用于标记某些已知的、可接受的质量问题，
+        避免这些问题在质量检查中重复告警。
+        支持按复合键（表名+列名+问题类型）查询和删除。
+    所属表：DG_QUALITY_IGNORE_RULE
+    命名空间：avicit.form.datagovernance.dao.QualityIgnoreDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityIgnoreDao">
+
+    <!--
+        获取全部忽略规则列表
+        说明：查询所有质量忽略规则，
+              按创建时间倒序排列，最新创建的在前。
+    -->
+    <select id="findAllIgnoreRules" resultType="avicit.form.datagovernance.entity.QCIgnoreRule">
+        SELECT
+            ID              AS "id",
+            TABLE_NAME      AS "tableName",
+            COLUMN_NAME     AS "columnName",
+            ISSUE_TYPE      AS "issueType",
+            IGNORE_REASON   AS "ignoreReason",
+            CREATE_TIME AS "createTime",
+            CREATE_BY       AS "createBy",
+            NVL(ENABLED, 1) AS "enabled",
+            UPDATE_BY       AS "updateBy",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_QUALITY_IGNORE_RULE
+        ORDER BY NVL(ENABLED, 1) DESC, CREATE_TIME DESC
+    </select>
+
+    <!--
+        生效中的忽略规则（P1-8）
+        说明：质量检查引擎专用——只取 ENABLED=1 的规则。
+              停用的规则保留在库中但不参与抑制，便于"临时关闭观察影响"。
+    -->
+    <select id="findEnabledIgnoreRules" resultType="avicit.form.datagovernance.entity.QCIgnoreRule">
+        SELECT
+            ID              AS "id",
+            TABLE_NAME      AS "tableName",
+            COLUMN_NAME     AS "columnName",
+            ISSUE_TYPE      AS "issueType",
+            IGNORE_REASON   AS "ignoreReason",
+            CREATE_TIME AS "createTime",
+            CREATE_BY       AS "createBy",
+            NVL(ENABLED, 1) AS "enabled"
+        FROM DG_QUALITY_IGNORE_RULE
+        WHERE NVL(ENABLED, 1) = 1
+    </select>
+
+    <!-- 启用/停用忽略规则（P1-8） -->
+    <update id="updateEnabled">
+        UPDATE DG_QUALITY_IGNORE_RULE
+        SET ENABLED = #{enabled},
+            UPDATE_BY = #{updateBy},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键删除（P1-8，供管理页面使用） -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_QUALITY_IGNORE_RULE WHERE ID = #{id}
+    </delete>
+
+    <!--
+        按复合键查找（表级规则的空字段名也能正确匹配）
+
+        【Bug 修复 2026-09-11】原写法为
+            COALESCE(COLUMN_NAME,'') = COALESCE(#{columnName}, '')
+        在 Oracle 中 <b>空字符串等同于 NULL</b>，因此当 columnName 为空（表级规则）时
+        实际比较的是 NULL = NULL → 结果为 UNKNOWN，永远匹配不到。
+        后果：表级忽略规则的"是否已存在"判断恒为"不存在"，重复新增只能靠数据库
+        唯一索引兜底（报 ORA-00001），前端体验为"系统内部错误"。
+
+        改为哨兵值比较：用不可能出现的 '#' 代表空字段名，使比较退化为普通字符串比较。
+    -->
+    <select id="findByCompositeKey" resultType="avicit.form.datagovernance.entity.QCIgnoreRule">
+        SELECT
+            ID              AS "id",
+            TABLE_NAME      AS "tableName",
+            COLUMN_NAME     AS "columnName",
+            ISSUE_TYPE      AS "issueType"
+        FROM DG_QUALITY_IGNORE_RULE
+        WHERE TABLE_NAME = #{tableName}
+          AND ISSUE_TYPE = #{issueType}
+          AND NVL(COLUMN_NAME, '#') = NVL(#{columnName,jdbcType=VARCHAR}, '#')
+    </select>
+
+    <!--
+        新增忽略规则
+        说明：使用序列 SEQ_DG_QUALITY_IGNORE_RULE 生成主键 ID，
+              创建新的质量忽略规则。
+    -->
+    <insert id="insertIgnoreRule" parameterType="map">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_IGNORE_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_IGNORE_RULE (
+            ID, TABLE_NAME, COLUMN_NAME, ISSUE_TYPE, IGNORE_REASON, CREATE_TIME, CREATE_BY, ENABLED
+        ) VALUES (
+            #{ID}, #{tableName}, #{columnName}, #{issueType}, #{ignoreReason}, SYSDATE, #{createBy}, 1
+        )
+    </insert>
+
+    <!--
+        按复合键删除（处理 NULL columnName）
+        说明：根据表名、问题类型和列名删除忽略规则，
+              使用 NVL 处理 columnName 为 NULL 的情况，
+              确保能正确删除表级别的忽略规则。
+    -->
+    <delete id="deleteByCompositeKey" parameterType="map">
+        DELETE FROM DG_QUALITY_IGNORE_RULE
+        WHERE TABLE_NAME = #{tableName}
+          AND ISSUE_TYPE = #{issueType}
+          -- 使用 NVL 处理 NULL 值，确保空列名也能正确匹配删除
+          AND COALESCE(COLUMN_NAME, '') = COALESCE(#{columnName}, '')
+    </delete>
+
+</mapper>

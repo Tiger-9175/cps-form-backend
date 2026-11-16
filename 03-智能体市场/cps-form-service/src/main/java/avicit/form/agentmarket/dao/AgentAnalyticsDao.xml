@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentAnalyticsDao - 用量看板三期：行为事件 + 日汇总
+    命名空间：avicit.form.agentmarket.dao.AgentAnalyticsDao
+
+    说明：
+      · 事件表用于漏斗（用户动作），日志表用于质量指标（调用结果），两者不混用；
+      · MERGE 语句保证同一天可反复汇总而不产生重复行；
+      · 列别名统一双引号小写，前端/Service 直接按键取值。
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentAnalyticsDao">
+
+    <insert id="insertEvent" parameterType="avicit.form.agentmarket.entity.AgentEvent">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_EVENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_EVENT (ID, AGENT_ID, AGENT_NAME, USER_ID, USER_NAME,
+                                    DEPT_ID, DEPT_NAME, UNIT_CODE, EVENT_TYPE,
+                                    CONVERSATION_ID, REF_ID, EXT_JSON, CREATE_TIME)
+        VALUES (#{id}, #{agentId}, #{agentName, jdbcType=VARCHAR},
+                #{userId, jdbcType=VARCHAR}, #{userName, jdbcType=VARCHAR},
+                #{deptId, jdbcType=VARCHAR}, #{deptName, jdbcType=VARCHAR},
+                #{unitCode, jdbcType=VARCHAR}, #{eventType, jdbcType=VARCHAR},
+                #{conversationId, jdbcType=NUMERIC}, #{refId, jdbcType=NUMERIC},
+                #{extJson, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <!-- 漏斗：按事件类型聚合（次数 + 去重人数） -->
+    <select id="funnel" resultType="map">
+        SELECT e.EVENT_TYPE            AS "eventType",
+               COUNT(*)                AS "total",
+               COUNT(DISTINCT e.USER_ID) AS "users"
+        FROM DG_AGENT_EVENT e
+        <where>
+            e.CREATE_TIME &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+            AND e.CREATE_TIME &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1
+            <if test="agentId != null">
+                AND e.AGENT_ID = #{agentId}
+            </if>
+            <if test="deptId != null and deptId != ''">
+                AND e.DEPT_ID = #{deptId}
+            </if>
+        </where>
+        GROUP BY e.EVENT_TYPE
+    </select>
+
+    <!--
+        留存：以「窗口内首次活跃日」为队列，统计 D1 / D7 / D30 是否回访。
+        注意：首次活跃日只按窗口内计算，窗口太短时数值偏保守（UI 需标注样本量）。
+    -->
+    <select id="retention" resultType="map">
+        SELECT TO_CHAR(FIRST_D, 'YYYY-MM-DD')                               AS "cohortDay",
+               COUNT(DISTINCT USER_ID)                                      AS "size",
+               COUNT(DISTINCT CASE WHEN D = FIRST_D + 1 THEN USER_ID END)   AS "d1",
+               COUNT(DISTINCT CASE WHEN D = FIRST_D + 7 THEN USER_ID END)   AS "d7",
+               COUNT(DISTINCT CASE WHEN D = FIRST_D + 30 THEN USER_ID END)  AS "d30"
+        FROM (
+            SELECT l.USER_ID,
+                   TRUNC(l.CREATE_TIME) D,
+                   MIN(TRUNC(l.CREATE_TIME)) OVER (PARTITION BY l.USER_ID) FIRST_D
+            FROM DG_AGENT_INVOKE_LOG l
+            <where>
+                l.CREATE_TIME &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+                AND l.CREATE_TIME &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1
+                AND l.USER_ID IS NOT NULL
+                <if test="deptId != null and deptId != ''">
+                    AND l.DEPT_ID = #{deptId}
+                </if>
+                <if test="agentId != null">
+                    AND l.AGENT_ID = #{agentId}
+                </if>
+            </where>
+        )
+        GROUP BY FIRST_D
+        ORDER BY FIRST_D
+    </select>
+
+    <!-- 某天汇总：按「智能体 × 单位」聚合，渠道统一记为 ALL -->
+    <update id="mergeDay">
+        MERGE INTO DG_AGENT_STAT_DAILY t
+        USING (
+            SELECT TRUNC(l.CREATE_TIME)                                     AS STAT_DATE,
+                   l.AGENT_ID                                               AS AGENT_ID,
+                   MAX(l.AGENT_NAME)                                        AS AGENT_NAME,
+                   NVL(l.DEPT_ID, 'UNKNOWN')                                AS DEPT_ID,
+                   MAX(l.DEPT_NAME)                                         AS DEPT_NAME,
+                   'ALL'                                                    AS CHANNEL,
+                   COUNT(*)                                                 AS TOTAL,
+                   NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS SUCCESS,
+                   NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)    AS FAIL,
+                   NVL(SUM(l.COST_MS), 0)                                   AS COST_SUM,
+                   NVL(SUM(l.TTFT_MS), 0)                                   AS TTFT_SUM,
+                   COUNT(l.TTFT_MS)                                         AS TTFT_CNT,
+                   COUNT(DISTINCT l.USER_ID)                                AS USER_CNT,
+                   COUNT(DISTINCT l.CONVERSATION_ID)                        AS CONV_CNT
+            FROM DG_AGENT_INVOKE_LOG l
+            WHERE l.CREATE_TIME &gt;= TO_DATE(#{day}, 'YYYY-MM-DD')
+              AND l.CREATE_TIME &lt; TO_DATE(#{day}, 'YYYY-MM-DD') + 1
+            GROUP BY TRUNC(l.CREATE_TIME), l.AGENT_ID, NVL(l.DEPT_ID, 'UNKNOWN')
+        ) s
+        ON (t.STAT_DATE = s.STAT_DATE
+            AND t.AGENT_ID = s.AGENT_ID
+            AND t.DEPT_ID = s.DEPT_ID
+            AND t.CHANNEL = 'ALL')
+        WHEN MATCHED THEN UPDATE SET
+            t.AGENT_NAME = s.AGENT_NAME,
+            t.DEPT_NAME  = s.DEPT_NAME,
+            t.TOTAL      = s.TOTAL,
+            t.SUCCESS    = s.SUCCESS,
+            t.FAIL       = s.FAIL,
+            t.COST_SUM   = s.COST_SUM,
+            t.TTFT_SUM   = s.TTFT_SUM,
+            t.TTFT_CNT   = s.TTFT_CNT,
+            t.USER_CNT   = s.USER_CNT,
+            t.CONV_CNT   = s.CONV_CNT,
+            t.UPDATE_TIME = SYSDATE
+        WHEN NOT MATCHED THEN INSERT
+            (STAT_DATE, AGENT_ID, AGENT_NAME, DEPT_ID, DEPT_NAME, CHANNEL,
+             TOTAL, SUCCESS, FAIL, COST_SUM, TTFT_SUM, TTFT_CNT, USER_CNT, CONV_CNT, UPDATE_TIME)
+        VALUES
+            (s.STAT_DATE, s.AGENT_ID, s.AGENT_NAME, s.DEPT_ID, s.DEPT_NAME, 'ALL',
+             s.TOTAL, s.SUCCESS, s.FAIL, s.COST_SUM, s.TTFT_SUM, s.TTFT_CNT, s.USER_CNT, s.CONV_CNT, SYSDATE)
+    </update>
+
+    <!-- 日汇总趋势（一期实时接口之外的长周期视图） -->
+    <select id="statTrend" resultType="map">
+        SELECT TO_CHAR(d.STAT_DATE, 'YYYY-MM-DD')                AS "statDate",
+               NVL(SUM(d.TOTAL), 0)                              AS "total",
+               NVL(SUM(d.SUCCESS), 0)                            AS "success",
+               NVL(SUM(d.FAIL), 0)                               AS "fail",
+               NVL(SUM(d.COST_SUM), 0)                           AS "costSum",
+               NVL(SUM(d.TTFT_SUM), 0)                           AS "ttftSum",
+               NVL(SUM(d.TTFT_CNT), 0)                           AS "ttftCnt",
+               NVL(SUM(d.USER_CNT), 0)                           AS "userCnt"
+        FROM DG_AGENT_STAT_DAILY d
+        WHERE d.STAT_DATE &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+          AND d.STAT_DATE &lt;= TO_DATE(#{endDate}, 'YYYY-MM-DD')
+        <if test="agentId != null">
+            AND d.AGENT_ID = #{agentId}
+        </if>
+        <if test="deptId != null and deptId != ''">
+            AND d.DEPT_ID = #{deptId}
+        </if>
+        GROUP BY TO_CHAR(d.STAT_DATE, 'YYYY-MM-DD')
+        ORDER BY TO_CHAR(d.STAT_DATE, 'YYYY-MM-DD')
+    </select>
+
+    <select id="latestStatDate" resultType="string">
+        SELECT TO_CHAR(MAX(STAT_DATE), 'YYYY-MM-DD') FROM DG_AGENT_STAT_DAILY
+    </select>
+
+    <!-- 闲置智能体：已上架、窗口内没有任何调用（治理提醒） -->
+    <select id="idleAgents" resultType="map">
+        SELECT a.ID        AS "agentId",
+               a.AGENT_NAME AS "agentName"
+        FROM DG_AGENT a
+        WHERE a.STATUS = 'PUBLISHED'
+          AND NOT EXISTS (
+              SELECT 1 FROM DG_AGENT_INVOKE_LOG l
+               WHERE l.AGENT_ID = a.ID
+                 AND l.CREATE_TIME &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+                 AND l.CREATE_TIME &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1
+          )
+        ORDER BY a.AGENT_NAME
+    </select>
+</mapper>

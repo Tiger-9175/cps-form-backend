@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.AnomalyAlertRuleMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(RULE_NAME, '')             AS "ruleName",
+        COALESCE(EVENT_TYPE, '')            AS "eventType",
+        DEVIATION_THRESHOLD AS "deviationThreshold",
+        RISK_WEIGHT AS "riskWeight",
+        COALESCE(NOTIFY_CHANNELS, '')       AS "notifyChannels",
+        COALESCE(STATUS, '')                AS "status",
+        COALESCE(DESCRIPTION, '')           AS "description",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')             AS "createBy",
+        COALESCE(UPDATE_BY, '')             AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.AnomalyAlertRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ANOMALY_ALERT_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ANOMALY_ALERT_RULE (ID, RULE_NAME, EVENT_TYPE, DEVIATION_THRESHOLD, RISK_WEIGHT, NOTIFY_CHANNELS, STATUS, DESCRIPTION, CREATE_TIME, CREATE_BY)
+        VALUES (#{id}, #{ruleName}, #{eventType}, #{deviationThreshold}, #{riskWeight}, #{notifyChannels}, #{status}, #{description}, SYSDATE, #{createBy})
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.AnomalyAlertRule">
+        UPDATE DG_ANOMALY_ALERT_RULE
+        <set>
+            <if test="ruleName != null">RULE_NAME = #{ruleName},</if>
+            <if test="eventType != null">EVENT_TYPE = #{eventType},</if>
+            <if test="deviationThreshold != null">DEVIATION_THRESHOLD = #{deviationThreshold},</if>
+            <if test="riskWeight != null">RISK_WEIGHT = #{riskWeight},</if>
+            <if test="notifyChannels != null">NOTIFY_CHANNELS = #{notifyChannels},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="description != null">DESCRIPTION = #{description},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ANOMALY_ALERT_RULE WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.AnomalyAlertRule">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_ALERT_RULE WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.AnomalyAlertRule">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_ALERT_RULE ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.AnomalyAlertRule">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_ALERT_RULE ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_ANOMALY_ALERT_RULE
+    </select>
+</mapper>

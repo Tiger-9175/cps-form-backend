@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultSyncLogDao.xml —— 表 RS_SYNC_LOG
+    namespace 指向 dao.ResultSyncLogDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+    注意：本表无 CREATE_TIME/UPDATE_TIME 列，时间统一取 RUN_TIME。
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultSyncLogDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CONFIG_ID AS "configId",
+        CATEGORY_ID AS "categoryId",
+        OPERATOR AS "operator",
+        ROWS_READ AS "rowsRead",
+        INSERTED AS "inserted",
+        UPDATED AS "updated",
+        SKIPPED AS "skipped",
+        FAILED AS "failed",
+        NVL(TRUNCATED_CNT,0) AS "truncatedCnt",
+        ELAPSED_MS AS "elapsedMs",
+        WATERMARK_FROM AS "watermarkFrom",
+        WATERMARK_TO AS "watermarkTo",
+        RESULT_STATUS AS "resultStatus",
+        ERROR_MSG AS "errorMsg",
+        RUN_TIME AS "runTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultSyncLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_LOG
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultSyncLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_LOG
+         ORDER BY RUN_TIME DESC, ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultSyncLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_SYNC_LOG
+         ORDER BY RUN_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_SYNC_LOG
+    </select>
+
+    <!--
+        某成果类型最近 N 条执行日志（「执行同步」确认弹窗展示"上次执行"用）。
+
+        ★ 用 ROWNUM 包一层而不是 FETCH FIRST #{limit}：
+          Oracle 12.1 的 row_limiting_clause 只接受数字字面量，绑定变量要到 12.2 才支持；
+          ROWNUM 包裹从 8i 起就可用，兼容 12.1 / 12.2 / 18c / 19c。
+    -->
+    <select id="selectRecentByCategory" resultType="avicit.form.resultshare.entity.ResultSyncLog">
+        SELECT * FROM (
+            SELECT <include refid="Base_Column_List"/>
+              FROM RS_SYNC_LOG
+             WHERE CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+             ORDER BY RUN_TIME DESC, ID DESC
+        )
+         WHERE ROWNUM &lt;= #{limit,jdbcType=NUMERIC}
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_SYNC_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_SYNC_LOG (
+            ID, CONFIG_ID, CATEGORY_ID, OPERATOR, ROWS_READ, INSERTED, UPDATED, SKIPPED, FAILED,
+            ELAPSED_MS, TRUNCATED_CNT, WATERMARK_FROM, WATERMARK_TO, RESULT_STATUS, ERROR_MSG, RUN_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{configId,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{operator,jdbcType=VARCHAR},
+            #{rowsRead,jdbcType=NUMERIC},
+            #{inserted,jdbcType=NUMERIC},
+            #{updated,jdbcType=NUMERIC},
+            #{skipped,jdbcType=NUMERIC},
+            #{failed,jdbcType=NUMERIC},
+            #{elapsedMs,jdbcType=NUMERIC},
+            NVL(#{truncatedCnt,jdbcType=NUMERIC},0),
+            #{watermarkFrom,jdbcType=VARCHAR},
+            #{watermarkTo,jdbcType=VARCHAR},
+            #{resultStatus,jdbcType=VARCHAR},
+            #{errorMsg,jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_SYNC_LOG
+           SET
+            CONFIG_ID = #{configId,jdbcType=NUMERIC},
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            OPERATOR = #{operator,jdbcType=VARCHAR},
+            ROWS_READ = #{rowsRead,jdbcType=NUMERIC},
+            INSERTED = #{inserted,jdbcType=NUMERIC},
+            UPDATED = #{updated,jdbcType=NUMERIC},
+            SKIPPED = #{skipped,jdbcType=NUMERIC},
+            FAILED = #{failed,jdbcType=NUMERIC},
+            ELAPSED_MS = #{elapsedMs,jdbcType=NUMERIC},
+            TRUNCATED_CNT = NVL(#{truncatedCnt,jdbcType=NUMERIC},0),
+            WATERMARK_FROM = #{watermarkFrom,jdbcType=VARCHAR},
+            WATERMARK_TO = #{watermarkTo,jdbcType=VARCHAR},
+            RESULT_STATUS = #{resultStatus,jdbcType=VARCHAR},
+            ERROR_MSG = #{errorMsg,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_SYNC_LOG WHERE ID = #{id}
+    </delete>
+
+    <!-- ==================== 驾驶舱「采集健康」（实时，不进快照） ==================== -->
+
+    <select id="countFailedSince" resultType="int">
+        SELECT COUNT(*)
+          FROM RS_SYNC_LOG
+         WHERE RESULT_STATUS = 'FAILED'
+           AND RUN_TIME &gt;= SYSDATE - #{days,jdbcType=NUMERIC}
+    </select>
+
+    <select id="selectLastSuccessTime" resultType="string">
+        SELECT TO_CHAR(MAX(RUN_TIME),'YYYY-MM-DD HH24:MI:SS')
+          FROM RS_SYNC_LOG
+         WHERE RESULT_STATUS = 'SUCCESS'
+    </select>
+
+    <select id="selectLastRunTime" resultType="string">
+        SELECT TO_CHAR(MAX(RUN_TIME),'YYYY-MM-DD HH24:MI:SS')
+          FROM RS_SYNC_LOG
+    </select>
+
+</mapper>

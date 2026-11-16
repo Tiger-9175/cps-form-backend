@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.DataSourceConfigMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(SOURCE_NAME, '')   AS "sourceName",
+        COALESCE(SOURCE_TYPE, '')   AS "sourceType",
+        COALESCE(HOST, '')          AS "host",
+        PORT                        AS "port",
+        COALESCE(DB_NAME, '')       AS "dbName",
+        COALESCE(USERNAME, '')      AS "username",
+        COALESCE(PASSWORD_ENCRYPTED, '') AS "passwordEncrypted",
+        PARAMS                      AS "params",
+        COALESCE(CONNECTION_TEST, '') AS "connectionTest",
+        MAX_POOL_SIZE               AS "maxPoolSize",
+        COALESCE(STATUS, '')        AS "status",
+        NVL(TO_CHAR(LAST_TEST_TIME,'YYYY-MM-DD HH24:MI:SS'),'') AS "lastTestTime",
+        COALESCE(LAST_TEST_RESULT, '') AS "lastTestResult",
+        COALESCE(DESCRIPTION, '')   AS "description",
+        NVL(TO_CHAR(CREATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "createTime",
+        NVL(TO_CHAR(UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataSourceConfig">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_SOURCE_CONFIG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_SOURCE_CONFIG (
+            ID, SOURCE_NAME, SOURCE_TYPE, HOST, PORT, DB_NAME, USERNAME, PASSWORD_ENCRYPTED,
+            PARAMS, CONNECTION_TEST, MAX_POOL_SIZE, STATUS, LAST_TEST_TIME, LAST_TEST_RESULT,
+            DESCRIPTION, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{sourceName}, #{sourceType}, #{host}, #{port}, #{dbName}, #{username},
+            #{passwordEncrypted}, #{params,jdbcType=CLOB}, #{connectionTest}, #{maxPoolSize},
+            #{status}, #{lastTestTime}, #{lastTestResult}, #{description}, #{createTime}, #{createBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.DataSourceConfig">
+        UPDATE DG_DATA_SOURCE_CONFIG
+        SET
+            SOURCE_NAME        = #{sourceName},
+            SOURCE_TYPE        = #{sourceType},
+            HOST               = #{host},
+            PORT               = #{port},
+            DB_NAME            = #{dbName},
+            USERNAME           = #{username},
+            PASSWORD_ENCRYPTED = #{passwordEncrypted},
+            PARAMS             = #{params,jdbcType=CLOB},
+            CONNECTION_TEST    = #{connectionTest},
+            MAX_POOL_SIZE      = #{maxPoolSize},
+            STATUS             = #{status},
+            LAST_TEST_TIME     = #{lastTestTime},
+            LAST_TEST_RESULT   = #{lastTestResult},
+            DESCRIPTION        = #{description},
+            UPDATE_TIME        = #{updateTime},
+            UPDATE_BY          = #{updateBy}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DATA_SOURCE_CONFIG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataSourceConfig">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_SOURCE_CONFIG
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.DataSourceConfig">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_SOURCE_CONFIG
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.DataSourceConfig">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_SOURCE_CONFIG
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DATA_SOURCE_CONFIG
+    </select>
+
+</mapper>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.OrgRefDao">
+
+    <!-- 获取所有有效组织 -->
+    <select id="findAllActive" resultType="map">
+        SELECT
+            ORG_CODE  AS "orgCode",
+            ORG_NAME  AS "orgName",
+            ORG_TYPE  AS "orgType",
+            PARENT_CODE AS "parentCode",
+            ORG_PATH  AS "orgPath",
+            SORT_ORDER AS "sortOrder"
+        FROM DG_V_HR_ORG_REF
+        WHERE IS_ACTIVE = '1'
+        ORDER BY SORT_ORDER, ORG_CODE
+    </select>
+
+    <!-- 根据编码查询 -->
+    <select id="findByOrgCode" parameterType="string" resultType="map">
+        SELECT
+            ORG_CODE  AS "orgCode",
+            ORG_NAME  AS "orgName",
+            ORG_TYPE  AS "orgType",
+            PARENT_CODE AS "parentCode",
+            ORG_PATH  AS "orgPath"
+        FROM DG_V_HR_ORG_REF
+        WHERE ORG_CODE = #{orgCode} AND IS_ACTIVE = '1'
+    </select>
+
+    <!-- 查询子组织 -->
+    <select id="findChildren" parameterType="string" resultType="map">
+        SELECT
+            ORG_CODE  AS "orgCode",
+            ORG_NAME  AS "orgName",
+            ORG_TYPE  AS "orgType",
+            PARENT_CODE AS "parentCode",
+            ORG_PATH  AS "orgPath",
+            SORT_ORDER AS "sortOrder"
+        FROM DG_V_HR_ORG_REF
+        WHERE PARENT_CODE = #{parentOrgCode} AND IS_ACTIVE = '1'
+        ORDER BY SORT_ORDER, ORG_CODE
+    </select>
+
+    <!-- 按层级查询 -->
+    <select id="findByLevel" parameterType="string" resultType="map">
+        SELECT
+            ORG_CODE  AS "orgCode",
+            ORG_NAME  AS "orgName",
+            ORG_TYPE  AS "orgType",
+            PARENT_CODE AS "parentCode",
+            ORG_PATH  AS "orgPath"
+        FROM DG_V_HR_ORG_REF
+        WHERE ORG_TYPE = #{orgType} AND IS_ACTIVE = '1'
+        ORDER BY SORT_ORDER, ORG_CODE
+    </select>
+
+</mapper>

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiSubscriptionDao">
+
+    <sql id="cols">
+        ID AS "id",
+        USER_ID AS "userId",
+        QUESTION AS "question",
+        NAME AS "name",
+        FREQUENCY AS "frequency",
+        ENABLED AS "enabled",
+        TO_CHAR(LAST_RUN_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "lastRunTime",
+        TO_CHAR(NEXT_RUN_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "nextRunTime",
+        LAST_STATUS AS "lastStatus",
+        LAST_MESSAGE AS "lastMessage",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <select id="findByUser" resultType="avicit.form.chatbi.entity.ChatBiSubscription">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SUBSCRIPTION
+         WHERE USER_ID = #{userId}
+         ORDER BY ID DESC
+    </select>
+
+    <select id="findDue" resultType="avicit.form.chatbi.entity.ChatBiSubscription">
+        SELECT * FROM (
+            SELECT <include refid="cols"/>
+              FROM CHATBI_SUBSCRIPTION
+             WHERE ENABLED = 'Y'
+               AND NEXT_RUN_TIME IS NOT NULL
+               AND NEXT_RUN_TIME &lt;= SYSDATE
+             ORDER BY NEXT_RUN_TIME
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiSubscription">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SUBSCRIPTION
+         WHERE ID = #{id} AND USER_ID = #{userId}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiSubscription">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_SUBSCRIPTION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_SUBSCRIPTION
+            (ID, USER_ID, QUESTION, NAME, FREQUENCY, ENABLED, NEXT_RUN_TIME,
+             CREATE_TIME, UPDATE_TIME)
+        VALUES (#{id}, #{userId}, #{question}, #{name, jdbcType=VARCHAR},
+                #{frequency}, 'Y',
+                CASE WHEN #{frequency} = 'WEEKLY' THEN SYSDATE + 7 ELSE SYSDATE + 1 END,
+                SYSDATE, SYSDATE)
+    </insert>
+
+    <update id="update">
+        UPDATE CHATBI_SUBSCRIPTION
+           SET NAME = #{name, jdbcType=VARCHAR},
+               QUESTION = #{question},
+               FREQUENCY = #{frequency},
+               NEXT_RUN_TIME = CASE WHEN #{frequency} = 'WEEKLY'
+                                    THEN SYSDATE + 7 ELSE SYSDATE + 1 END,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id} AND USER_ID = #{userId}
+    </update>
+
+    <update id="setEnabled">
+        UPDATE CHATBI_SUBSCRIPTION
+           SET ENABLED = #{enabled},
+               NEXT_RUN_TIME = CASE WHEN #{enabled} = 'Y'
+                                    THEN SYSDATE + 1 ELSE NEXT_RUN_TIME END,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id} AND USER_ID = #{userId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM CHATBI_SUBSCRIPTION
+         WHERE ID = #{id} AND USER_ID = #{userId}
+    </delete>
+
+    <update id="markRun">
+        UPDATE CHATBI_SUBSCRIPTION
+           SET LAST_RUN_TIME = SYSDATE,
+               NEXT_RUN_TIME = CASE WHEN #{frequency} = 'WEEKLY'
+                                    THEN SYSDATE + 7 ELSE SYSDATE + 1 END,
+               LAST_STATUS = #{status},
+               LAST_MESSAGE = #{message, jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+</mapper>

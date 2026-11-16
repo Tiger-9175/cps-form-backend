@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessTagMapper - 业务标签管理 Mapper
+    功能说明：
+        管理业务标签（Business Tag）的增删改查操作，
+        支持按标签类型过滤、关键字模糊搜索、按编码精确查询。
+        业务标签用于为数据资产、业务对象等打标，支持多维度标签体系。
+    所属表：DG_DM_BUSINESS_TAG
+    命名空间：avicit.form.datagovernance.dao.BusinessTagMapper
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessTagMapper">
+
+    <!--
+        基础列映射（复用片段）
+        说明：使用 COALESCE 处理空值避免前端解析 null，TO_CHAR 统一时间格式为 yyyy-MM-dd HH:mm:ss。
+    -->
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(TAG_NAME, '')      AS "tagName",
+        COALESCE(TAG_CODE, '')      AS "tagCode",
+        COALESCE(TAG_TYPE, '')      AS "tagType",
+        COALESCE(TAG_COLOR, '')     AS "tagColor",
+        COALESCE(DESCRIPTION, '')   AS "description",
+        SORT_ORDER                  AS "sortOrder",
+        COALESCE(STATUS, '')        AS "status",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <!--
+        新增业务标签
+        说明：使用序列 SEQ_DG_DM_BUSINESS_TAG 生成主键 ID（selectKey 在 INSERT 前回填），
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.BusinessTag">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_BUSINESS_TAG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_BUSINESS_TAG (
+            ID, TAG_NAME, TAG_CODE, TAG_TYPE, TAG_COLOR,
+            DESCRIPTION, SORT_ORDER, STATUS, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{tagName}, #{tagCode}, #{tagType}, #{tagColor,jdbcType=VARCHAR},
+            #{description,jdbcType=VARCHAR}, #{sortOrder,jdbcType=NUMERIC}, #{status,jdbcType=VARCHAR}, SYSDATE, #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!--
+        按主键更新业务标签
+        说明：根据 ID 更新业务字段，自动刷新更新时间。
+    -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.BusinessTag">
+        UPDATE DG_DM_BUSINESS_TAG SET
+            TAG_NAME    = #{tagName},
+            TAG_CODE    = #{tagCode},
+            TAG_TYPE    = #{tagType},
+            TAG_COLOR   = #{tagColor,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            SORT_ORDER  = #{sortOrder,jdbcType=NUMERIC},
+            STATUS      = #{status,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY   = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        按主键删除业务标签
+    -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_BUSINESS_TAG WHERE ID = #{id}
+    </delete>
+
+    <!--
+        按主键查询业务标签详情
+    -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_BUSINESS_TAG WHERE ID = #{id}
+    </select>
+
+    <!--
+        全量查询业务标签列表
+        说明：按排序号升序、ID 降序排列。
+    -->
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.BusinessTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_BUSINESS_TAG
+        ORDER BY SORT_ORDER ASC, ID DESC
+    </select>
+
+    <!--
+        分页查询业务标签（Oracle OFFSET FETCH 分页）
+    -->
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.BusinessTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_BUSINESS_TAG
+        ORDER BY SORT_ORDER ASC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <!--
+        统计业务标签总数
+    -->
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_BUSINESS_TAG
+    </select>
+
+    <!--
+        按条件查询业务标签（tagType 和 keyword 均为可选）
+        说明：tagType 精确匹配标签类型，keyword 模糊匹配标签名称或编码；
+              两个条件为 AND 组合，按排序号升序排列。
+    -->
+    <select id="findByCondition" resultType="avicit.form.datagovernance.entity.BusinessTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_BUSINESS_TAG
+        <where>
+            <if test="tagType != null and tagType != ''">
+                AND TAG_TYPE = #{tagType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TAG_NAME LIKE '%' || #{keyword} || '%'
+                     OR TAG_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+        ORDER BY SORT_ORDER ASC, ID DESC
+    </select>
+
+    <!--
+        按标签编码精确查询
+        说明：用于标签编码唯一性校验与编码反查。
+    -->
+    <select id="findByCode" parameterType="string" resultType="avicit.form.datagovernance.entity.BusinessTag">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_BUSINESS_TAG
+        WHERE TAG_CODE = #{tagCode}
+    </select>
+
+</mapper>

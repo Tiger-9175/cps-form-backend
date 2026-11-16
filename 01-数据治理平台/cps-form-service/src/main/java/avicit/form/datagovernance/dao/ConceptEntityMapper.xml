@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ConceptEntityMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        MODEL_ID    AS "modelId",
+        COALESCE(ENTITY_NAME, '')        AS "entityName",
+        COALESCE(ENTITY_CODE, '')        AS "entityCode",
+        BUSINESS_TERM_ID                 AS "businessTermId",
+        COALESCE(BUSINESS_TERM_NAME, '') AS "businessTermName",
+        COALESCE(TO_CHAR(DESCRIPTION), '') AS "description",
+        SORT_ORDER                       AS "sortOrder",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')          AS "createBy",
+        COALESCE(UPDATE_BY, '')          AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ConceptEntity">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_CONCEPT_ENTITY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_CONCEPT_ENTITY (ID, MODEL_ID, ENTITY_NAME, ENTITY_CODE, BUSINESS_TERM_ID, BUSINESS_TERM_NAME, DESCRIPTION, SORT_ORDER, CREATE_TIME, CREATE_BY)
+        VALUES (
+            #{id},
+            #{modelId,jdbcType=NUMERIC},
+            #{entityName,jdbcType=VARCHAR},
+            #{entityCode,jdbcType=VARCHAR},
+            #{businessTermId,jdbcType=NUMERIC},
+            #{businessTermName,jdbcType=VARCHAR},
+            #{description,jdbcType=CLOB},
+            #{sortOrder,jdbcType=NUMERIC},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ConceptEntity">
+        UPDATE DG_DM_CONCEPT_ENTITY SET
+            MODEL_ID = #{modelId,jdbcType=NUMERIC},
+            ENTITY_NAME = #{entityName,jdbcType=VARCHAR},
+            ENTITY_CODE = #{entityCode,jdbcType=VARCHAR},
+            BUSINESS_TERM_ID = #{businessTermId,jdbcType=NUMERIC},
+            BUSINESS_TERM_NAME = #{businessTermName,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=CLOB},
+            SORT_ORDER = #{sortOrder,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_CONCEPT_ENTITY WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ConceptEntity">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_ENTITY WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ConceptEntity">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_ENTITY ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ConceptEntity">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_ENTITY ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_CONCEPT_ENTITY
+    </select>
+
+    <select id="findByModelId" parameterType="long" resultType="avicit.form.datagovernance.entity.ConceptEntity">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_CONCEPT_ENTITY WHERE MODEL_ID = #{modelId} ORDER BY SORT_ORDER ASC
+    </select>
+
+    <delete id="deleteByModelId" parameterType="long">
+        DELETE FROM DG_DM_CONCEPT_ENTITY WHERE MODEL_ID = #{modelId}
+    </delete>
+</mapper>

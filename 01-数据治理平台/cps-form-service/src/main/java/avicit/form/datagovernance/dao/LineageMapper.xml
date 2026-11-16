@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    LineageMapper - 数据血缘查询 Mapper
+    功能说明：
+        提供数据血缘（Data Lineage）相关的查询功能，
+        包括上游血缘溯源、下游血缘追踪、路径列表查询等。
+        使用递归 CTE（Common Table Expression）实现多级血缘关系遍历，
+        支持环检测和最大深度限制。
+    涉及表：DG_TABLE_RELATION_CONFIG, ALL_TABLES
+    命名空间：avicit.form.datagovernance.dao.LineageDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.LineageDao">
+
+    <!--
+        查询所有已审批的表关系
+        说明：查询状态为 APPROVED 的所有表关系配置，
+              按ID升序排列，用于血缘关系构建和展示。
+    -->
+    <select id="findApprovedRelations" resultType="java.util.Map">
+        SELECT
+            r.id               AS "id",
+            r.child_table      AS "childTable",
+            r.child_tablespace AS "childTablespace",
+            r.child_column     AS "childColumn",
+            r.parent_table     AS "parentTable",
+            r.parent_tablespace AS "parentTablespace",
+            r.parent_column    AS "parentColumn",
+            r.confidence       AS "confidence",
+            r.source           AS "source",
+            r.relation_type    AS "relationType",
+            r.description      AS "description",
+            COALESCE(cm.LAYER_TYPE, '') AS "childLayerType",
+            COALESCE(pm.LAYER_TYPE, '') AS "parentLayerType"
+        FROM DG_TABLE_RELATION_CONFIG r
+        LEFT JOIN DG_TABLE_BUSINESS_META cm ON cm.TABLE_NAME = r.child_table
+        LEFT JOIN DG_TABLE_BUSINESS_META pm ON pm.TABLE_NAME = r.parent_table
+        WHERE r.status = 'APPROVED'
+        ORDER BY r.id
+    </select>
+
+    <!--
+        下游血缘追踪（递归CTE）：沿 parent→child 方向
+        说明：从指定表出发，向下游追踪所有依赖该表的表，
+              使用递归 CTE 实现，支持最大深度限制和环检测。
+        JOIN条件：r.parent_table = d.table_name（parent是当前表，child是下游表）
+        【P1 修复 2026-07-29】环检测漏检起始表：原 path 起始值为 "A"，无 → 前缀，
+              LIKE '%→A%' 无法匹配起始位置，当环回到起始表时漏检。
+              修复方案：anchor path 加 '→' 前后缀（'→A→'），统一 LIKE '%→表名→%' 匹配，
+              消除 d.path = r.child_table 的后备匹配。
+        【性能说明】环检测使用 path LIKE '%→table_name→%' 模式匹配，无法走索引。
+        但由于 maxDepth 限制为 10，递归层数有限，LIKE 开销可控。
+        Oracle 11g+ 支持 CYCLE 子句（如：CYCLE table_name SET is_cycle TO 1 DEFAULT 0），
+        但改写风险较大，当前实现已满足业务需求，暂不调整。
+        若未来血缘图规模扩大（如 maxDepth > 20 或单表关联超 100 条），可考虑：
+        1. 使用 Oracle CYCLE 子句替代 LIKE 检测
+        2. 在 path 字段上构建虚拟索引（Oracle Text）
+        3. 在应用层用 Set 记录已访问节点，避免 SQL 层环检测
+    -->
+    <select id="findDownstreamLineage" resultType="java.util.Map">
+        WITH downstream_cte (
+            table_name, tablespace, depth, path, is_cycle,
+            fk_column, pk_column, parent_table
+        ) AS (
+            -- Anchor: 起始表（depth=0），递归的初始节点
+            SELECT
+                #{tableName}  AS table_name,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS tablespace,
+                0             AS depth,
+                '→' || #{tableName} || '→'  AS path,
+                0             AS is_cycle,
+                ''            AS fk_column,
+                ''            AS pk_column,
+                ''            AS parent_table
+            FROM dual
+            UNION ALL
+            -- Recursive: 沿 parent→child 方向追踪下游，递归查找子表
+            SELECT
+                r.child_table       AS table_name,
+                r.child_tablespace  AS tablespace,
+                d.depth + 1         AS depth,
+                d.path || r.child_table || '→' AS path,
+                -- 环检测：如果路径中已包含该表名，则标记为环（统一前后缀匹配）
+                CASE WHEN d.path LIKE '%→' || r.child_table || '→%' THEN 1 ELSE 0 END AS is_cycle,
+                r.child_column      AS fk_column,
+                r.parent_column     AS pk_column,
+                r.parent_table      AS parent_table
+            FROM downstream_cte d
+            JOIN DG_TABLE_RELATION_CONFIG r ON r.parent_table = d.table_name AND r.status = 'APPROVED'
+            WHERE d.depth + 1 <![CDATA[<=]]> #{maxDepth}  -- 限制最大递归深度
+              AND d.is_cycle = 0                           -- 遇到环则停止递归
+        )
+        SELECT
+            d.table_name   AS "tableName",
+            d.tablespace   AS "tablespace",
+            d.depth        AS "depth",
+            d.path         AS "path",
+            d.is_cycle     AS "isCycle",
+            d.fk_column    AS "fkColumn",
+            d.pk_column    AS "pkColumn",
+            d.parent_table AS "parentTable",
+            COALESCE(m.LAYER_TYPE, '') AS "layerType"
+        FROM downstream_cte d
+        LEFT JOIN DG_TABLE_BUSINESS_META m ON m.TABLE_NAME = d.table_name
+        ORDER BY d.depth, d.table_name
+    </select>
+
+    <!--
+        上游血缘溯源（递归CTE）：沿 child→parent 方向
+        说明：从指定表出发，向上游溯源该表依赖的所有表，
+              使用递归 CTE 实现，支持最大深度限制和环检测。
+        JOIN条件：r.child_table = d.table_name（child是当前表，parent是上游表）
+        【P1 修复 2026-07-29】环检测漏检起始表：同 findDownstreamLineage 修复，
+              anchor path 加 '→' 前后缀，统一 LIKE '%→表名→%' 匹配。
+        【性能说明】环检测使用 path LIKE '%→table_name→%' 模式匹配，无法走索引。
+        但由于 maxDepth 限制为 10，递归层数有限，LIKE 开销可控。
+        Oracle 11g+ 支持 CYCLE 子句，但改写风险较大，暂不调整。
+        详见 findDownstreamLineage 注释中的优化建议。
+    -->
+    <select id="findUpstreamLineage" resultType="java.util.Map">
+        WITH upstream_cte (
+            table_name, tablespace, depth, path, is_cycle,
+            fk_column, pk_column, parent_table
+        ) AS (
+            -- Anchor: 起始表（depth=0），递归的初始节点
+            SELECT
+                #{tableName}  AS table_name,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS tablespace,
+                0             AS depth,
+                '→' || #{tableName} || '→'  AS path,
+                0             AS is_cycle,
+                ''            AS fk_column,
+                ''            AS pk_column,
+                ''            AS parent_table
+            FROM dual
+            UNION ALL
+            -- Recursive: 沿 child→parent 方向溯源上游，递归查找父表
+            SELECT
+                r.parent_table      AS table_name,
+                r.parent_tablespace AS tablespace,
+                d.depth + 1         AS depth,
+                d.path || r.parent_table || '→' AS path,
+                -- 环检测：如果路径中已包含该表名，则标记为环（统一前后缀匹配）
+                CASE WHEN d.path LIKE '%→' || r.parent_table || '→%' THEN 1 ELSE 0 END AS is_cycle,
+                r.child_column      AS fk_column,
+                r.parent_column     AS pk_column,
+                r.child_table       AS parent_table
+            FROM upstream_cte d
+            JOIN DG_TABLE_RELATION_CONFIG r ON r.child_table = d.table_name AND r.status = 'APPROVED'
+            WHERE d.depth + 1 <![CDATA[<=]]> #{maxDepth}  -- 限制最大递归深度
+              AND d.is_cycle = 0                           -- 遇到环则停止递归
+        )
+        SELECT
+            d.table_name   AS "tableName",
+            d.tablespace   AS "tablespace",
+            d.depth        AS "depth",
+            d.path         AS "path",
+            d.is_cycle     AS "isCycle",
+            d.fk_column    AS "fkColumn",
+            d.pk_column    AS "pkColumn",
+            d.parent_table AS "parentTable",
+            COALESCE(m.LAYER_TYPE, '') AS "layerType"
+        FROM upstream_cte d
+        LEFT JOIN DG_TABLE_BUSINESS_META m ON m.TABLE_NAME = d.table_name
+        ORDER BY d.depth, d.table_name
+    </select>
+
+    <!--
+        下游路径列表
+        说明：查询从指定表出发到所有下游表的完整路径列表，
+              每条记录表示一条边（from→to），包含跨表空间标记。
+        【P1 修复 2026-07-29】
+        1. 环检测完全缺失：原 is_cycle = CASE WHEN p.is_cycle = 1 THEN 1 ELSE 0 END，
+           仅继承上层标记，从不主动检测，is_cycle 恒为 0，环永不识别。
+           修复方案：在 CTE 中增加 path 列，使用 LIKE '%→表名→%' 主动检测环。
+        2. 跨表空间 NULL 比较错误：原 CASE WHEN from_tablespace != to_tablespace THEN 1
+           tablespace 可能为 NULL 时（表不在当前 owner），NULL != X 返回 NULL 走 ELSE 得 0，
+           将"未知是否跨表空间"误判为"非跨表空间"。
+           修复方案：NULL 时返回 NULL（前端自行判断），非 NULL 时才比较。
+    -->
+    <select id="findDownstreamPaths" resultType="java.util.Map">
+        WITH downstream_path_cte (
+            from_table, from_column, from_tablespace,
+            to_table, to_column, to_tablespace,
+            depth, path, is_cycle
+        ) AS (
+            -- Anchor: 起始表（depth=0），递归的初始节点
+            SELECT
+                #{tableName}  AS from_table,
+                ''            AS from_column,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS from_tablespace,
+                #{tableName}  AS to_table,
+                ''            AS to_column,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS to_tablespace,
+                0             AS depth,
+                '→' || #{tableName} || '→'  AS path,
+                0             AS is_cycle
+            FROM dual
+            UNION ALL
+            -- Recursive: 沿 parent→child 方向追踪，递归查找下游路径
+            SELECT
+                r.parent_table      AS from_table,
+                r.parent_column     AS from_column,
+                r.parent_tablespace AS from_tablespace,
+                r.child_table       AS to_table,
+                r.child_column      AS to_column,
+                r.child_tablespace  AS to_tablespace,
+                p.depth + 1         AS depth,
+                p.path || r.child_table || '→' AS path,
+                -- 环检测：统一前后缀匹配，覆盖起始表和中间节点
+                CASE WHEN p.path LIKE '%→' || r.child_table || '→%' THEN 1 ELSE 0 END AS is_cycle
+            FROM downstream_path_cte p
+            JOIN DG_TABLE_RELATION_CONFIG r ON r.parent_table = p.to_table AND r.status = 'APPROVED'
+            WHERE p.depth + 1 <![CDATA[<=]]> #{maxDepth}  -- 限制最大递归深度
+              AND p.is_cycle = 0                           -- 遇到环则停止递归
+        )
+        SELECT
+            p.from_table      AS "fromTable",
+            p.from_column     AS "fromColumn",
+            p.from_tablespace AS "fromTablespace",
+            p.to_table        AS "toTable",
+            p.to_column       AS "toColumn",
+            p.to_tablespace   AS "toTablespace",
+            p.depth           AS "depth",
+            -- 判断是否跨表空间：NULL 时返回 NULL（前端自行判断），非 NULL 时才比较
+            CASE WHEN p.from_tablespace IS NULL OR p.to_tablespace IS NULL THEN NULL
+                 WHEN p.from_tablespace != p.to_tablespace THEN 1
+                 ELSE 0 END AS "isCrossSpace",
+            p.is_cycle        AS "isCycle",
+            COALESCE(fm.LAYER_TYPE, '') AS "fromLayerType",
+            COALESCE(tm.LAYER_TYPE, '') AS "toLayerType"
+        FROM downstream_path_cte p
+        LEFT JOIN DG_TABLE_BUSINESS_META fm ON fm.TABLE_NAME = p.from_table
+        LEFT JOIN DG_TABLE_BUSINESS_META tm ON tm.TABLE_NAME = p.to_table
+        WHERE p.depth > 0  -- 过滤掉起始节点（depth=0），只返回真实的边
+        ORDER BY p.depth, p.from_table, p.to_table
+    </select>
+
+    <!--
+        上游路径列表
+        说明：查询从指定表出发到所有上游表的完整路径列表，
+              每条记录表示一条边（from→to），包含跨表空间标记。
+        【P1 修复 2026-07-29】
+        1. 环检测完全缺失：同 findDownstreamPaths，增加 path 列使用 LIKE 主动检测。
+        2. 跨表空间 NULL 比较错误：同 findDownstreamPaths，NULL 时返回 NULL。
+    -->
+    <select id="findUpstreamPaths" resultType="java.util.Map">
+        WITH upstream_path_cte (
+            from_table, from_column, from_tablespace,
+            to_table, to_column, to_tablespace,
+            depth, path, is_cycle
+        ) AS (
+            -- Anchor: 起始表（depth=0），递归的初始节点
+            SELECT
+                #{tableName}  AS from_table,
+                ''            AS from_column,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS from_tablespace,
+                #{tableName}  AS to_table,
+                ''            AS to_column,
+                (SELECT t.tablespace_name FROM all_tables t WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)) AND t.table_name = #{tableName} AND ROWNUM = 1) AS to_tablespace,
+                0             AS depth,
+                '→' || #{tableName} || '→'  AS path,
+                0             AS is_cycle
+            FROM dual
+            UNION ALL
+            -- Recursive: 沿 child→parent 方向溯源，递归查找上游路径
+            SELECT
+                r.child_table       AS from_table,
+                r.child_column      AS from_column,
+                r.child_tablespace  AS from_tablespace,
+                r.parent_table      AS to_table,
+                r.parent_column     AS to_column,
+                r.parent_tablespace AS to_tablespace,
+                p.depth + 1         AS depth,
+                p.path || r.parent_table || '→' AS path,
+                -- 环检测：统一前后缀匹配，覆盖起始表和中间节点
+                CASE WHEN p.path LIKE '%→' || r.parent_table || '→%' THEN 1 ELSE 0 END AS is_cycle
+            FROM upstream_path_cte p
+            JOIN DG_TABLE_RELATION_CONFIG r ON r.child_table = p.to_table AND r.status = 'APPROVED'
+            WHERE p.depth + 1 <![CDATA[<=]]> #{maxDepth}  -- 限制最大递归深度
+              AND p.is_cycle = 0                           -- 遇到环则停止递归
+        )
+        SELECT
+            p.from_table      AS "fromTable",
+            p.from_column     AS "fromColumn",
+            p.from_tablespace AS "fromTablespace",
+            p.to_table        AS "toTable",
+            p.to_column       AS "toColumn",
+            p.to_tablespace   AS "toTablespace",
+            p.depth           AS "depth",
+            -- 判断是否跨表空间：NULL 时返回 NULL（前端自行判断），非 NULL 时才比较
+            CASE WHEN p.from_tablespace IS NULL OR p.to_tablespace IS NULL THEN NULL
+                 WHEN p.from_tablespace != p.to_tablespace THEN 1
+                 ELSE 0 END AS "isCrossSpace",
+            p.is_cycle        AS "isCycle",
+            COALESCE(fm.LAYER_TYPE, '') AS "fromLayerType",
+            COALESCE(tm.LAYER_TYPE, '') AS "toLayerType"
+        FROM upstream_path_cte p
+        LEFT JOIN DG_TABLE_BUSINESS_META fm ON fm.TABLE_NAME = p.from_table
+        LEFT JOIN DG_TABLE_BUSINESS_META tm ON tm.TABLE_NAME = p.to_table
+        WHERE p.depth > 0  -- 过滤掉起始节点（depth=0），只返回真实的边
+        ORDER BY p.depth, p.from_table, p.to_table
+    </select>
+
+    <!--
+        查询所有已审批关系（增强版）：附带最近一次抽样验证的匹配率和抽样时间
+        说明：LEFT JOIN DG_SAMPLING_CHECK_LOG 获取每个关系最近一次检查结果，
+              通过 ROW_NUMBER() 窗口函数取最新记录。
+              返回结果增加 matchRate、lastSampled、isVerified 字段。
+    -->
+    <select id="findApprovedRelationsWithConfidence" resultType="java.util.Map">
+        SELECT
+            R.ID AS "id",
+            R.CHILD_TABLE AS "childTable",
+            R.CHILD_TABLESPACE AS "childTablespace",
+            R.CHILD_COLUMN AS "childColumn",
+            R.PARENT_TABLE AS "parentTable",
+            R.PARENT_TABLESPACE AS "parentTablespace",
+            R.PARENT_COLUMN AS "parentColumn",
+            R.CONFIDENCE AS "confidence",
+            R.SOURCE AS "source",
+            R.STATUS AS "status",
+            COALESCE(S.MATCH_RATE, 0) AS "matchRate",
+            S.CHECK_TIME AS "lastSampled",
+            CASE WHEN S.ID IS NOT NULL THEN 1 ELSE 0 END AS "isVerified",
+            COALESCE(CM.LAYER_TYPE, '') AS "childLayerType",
+            COALESCE(PM.LAYER_TYPE, '') AS "parentLayerType"
+        FROM DG_TABLE_RELATION_CONFIG R
+        LEFT JOIN (
+            SELECT RELATION_ID, MATCH_RATE, CHECK_TIME, ID,
+                   ROW_NUMBER() OVER (PARTITION BY RELATION_ID ORDER BY CHECK_TIME DESC) AS RN
+            FROM DG_SAMPLING_CHECK_LOG
+        ) S ON R.ID = S.RELATION_ID AND S.RN = 1
+        LEFT JOIN DG_TABLE_BUSINESS_META CM ON CM.TABLE_NAME = R.CHILD_TABLE
+        LEFT JOIN DG_TABLE_BUSINESS_META PM ON PM.TABLE_NAME = R.PARENT_TABLE
+        WHERE R.STATUS = 'APPROVED'
+        ORDER BY R.ID
+    </select>
+
+</mapper>

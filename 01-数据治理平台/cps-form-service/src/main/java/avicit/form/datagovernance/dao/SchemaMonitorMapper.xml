@@ -1,0 +1,1138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    SchemaMonitorMapper - Schema 监控 Mapper
+    功能说明：
+        提供数据库 Schema 变更监控和数据质量相关的完整功能，
+        包括表结构快照管理、变更日志管理、质量问题管理、
+        各类统计查询（概览统计、子统计、趋势统计）等。
+        支持分页查询、动态条件筛选、批量操作等。
+    所属表：DG_TABLE_SCHEMA_SNAPSHOT, DG_TABLE_CHANGE_LOG,
+           DG_QUALITY_ISSUE, DG_QUALITY_IGNORE_RULE,
+           DG_TABLE_RELATION_CONFIG
+    涉及系统视图：ALL_TABLES, V$VERSION
+    命名空间：avicit.form.datagovernance.dao.SchemaMonitorDao
+
+    P0 修复说明（2026-07-29）：
+        1. 所有 DATEADD('DAY', -N, CURRENT_TIMESTAMP) 替换为 Oracle 原生 (SYSDATE - N) 语法
+        2. CAST(#{days} AS INTEGER) 替换为 TO_NUMBER(#{days})
+        3. DATEADD('DAY', 1, #{weekEnd}) 替换为 (TO_DATE(#{weekEnd}, 'YYYY-MM-DD') + 1)
+        4. CAST(MAX(DISCOVER_TIME) AS VARCHAR) 替换为 TO_CHAR(MAX(DISCOVER_TIME))
+        5. INSERT 语句中的 CURRENT_TIMESTAMP 替换为 SYSDATE（DATE 列更合适）
+        6. H2 兼容版本（databaseId="h2"）保持原样，仅用于本机测试
+-->
+<mapper namespace="avicit.form.datagovernance.dao.SchemaMonitorDao">
+
+    <!-- 启用二级缓存，提升统计查询性能 -->
+    <cache/>
+
+    <!--
+        获取所有活跃的快照记录
+        说明：查询所有未删除（IS_DELETED = 0）的表结构快照记录，
+              用于变更对比的基准数据。
+        P2-3 整改：resultType 由 map 替换为 TableSchemaSnapshot 强类型 Entity，
+              列别名需与字段名（驼峰）一致。
+    -->
+    <select id="getActiveSnapshots" resultType="avicit.form.datagovernance.entity.TableSchemaSnapshot">
+        SELECT
+            ID AS "id",
+            TABLE_OWNER      AS "tableOwner",
+            TABLE_NAME       AS "tableName",
+            TABLESPACE_NAME  AS "tablespaceName",
+            COLUMN_NAME      AS "columnName",
+            DATA_TYPE        AS "dataType",
+            DATA_LENGTH      AS "dataLength",
+            NULLABLE         AS "nullable",
+            COMMENTS         AS "comments",
+            SNAPSHOT_TIME    AS "snapshotTime",
+            IS_DELETED       AS "isDeleted"
+        FROM DG_TABLE_SCHEMA_SNAPSHOT WHERE IS_DELETED = 0
+    </select>
+
+    <!--
+        标记快照为已删除（软删除）
+        说明：将快照记录标记为已删除（IS_DELETED = 1），
+              不是物理删除，便于历史追溯。
+    -->
+    <update id="markSnapshotDeleted" parameterType="avicit.form.datagovernance.entity.TableSchemaSnapshot">
+        UPDATE DG_TABLE_SCHEMA_SNAPSHOT SET IS_DELETED = 1 WHERE ID = #{id}
+    </update>
+
+    <!--
+        插入变更日志
+        说明：使用序列 SEQ_DG_TABLE_CHANGE_LOG 生成主键 ID，
+              记录表结构的变更历史，包括变更类型、字段、旧值、新值等。
+    -->
+    <insert id="insertChangeLog" parameterType="avicit.form.datagovernance.entity.ChangeLog">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_TABLE_CHANGE_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_TABLE_CHANGE_LOG (ID, TABLE_OWNER, TABLE_NAME, TABLESPACE_NAME, CHANGE_TYPE, COLUMN_NAME, OLD_VALUE, NEW_VALUE, CHANGE_TIME, REMARK, IMPACT_INFO)
+        VALUES (#{id}, #{tableOwner}, #{tableName}, #{tablespaceName}, #{changeType}, #{columnName}, #{oldValue}, #{newValue}, SYSDATE, #{remark}, #{impactInfo})
+    </insert>
+
+    <!--
+        获取变更日志列表（按天数过滤）
+        说明：查询近 N 天的表结构变更日志，
+              按变更时间倒序排列，最新的变更在前。
+    -->
+    <select id="getChangeLogs" parameterType="avicit.form.datagovernance.entity.ChangeLog" resultType="avicit.form.datagovernance.entity.ChangeLog">
+        SELECT
+            ID AS "id",
+            TABLE_OWNER      AS "tableOwner",
+            TABLE_NAME       AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespace",
+            CHANGE_TYPE      AS "changeType",
+            COLUMN_NAME      AS "columnName",
+            OLD_VALUE        AS "oldValue",
+            NEW_VALUE        AS "newValue",
+            CHANGE_TIME AS "changeTime",
+            IS_CONFIRMED     AS "isConfirmed",
+            COALESCE(REMARK, '')  AS "remark",
+            COALESCE(IMPACT_INFO, '') AS "impactInfo"
+        FROM DG_TABLE_CHANGE_LOG
+        WHERE CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+        ORDER BY CHANGE_TIME DESC
+    </select>
+
+    <select id="getChangeLogById" resultType="avicit.form.datagovernance.entity.ChangeLog">
+        SELECT ID, TABLE_NAME AS "tableName", TABLESPACE_NAME AS "tablespaceName",
+               CHANGE_TYPE AS "changeType", COLUMN_NAME AS "columnName",
+               OLD_VALUE AS "oldValue", NEW_VALUE AS "newValue",
+               CHANGE_TIME AS "changeTime"
+        FROM DG_TABLE_CHANGE_LOG WHERE ID = #{id}
+    </select>
+
+    <!--
+        变更日志分页查询
+        说明：使用 Oracle ROWNUM 实现三层嵌套分页，
+              支持按表空间、变更类型、确认状态、关键字等动态条件筛选。
+              按变更时间倒序排列。
+    -->
+    <select id="getChangeLogsByPage" parameterType="avicit.form.datagovernance.entity.ChangeLog" resultType="avicit.form.datagovernance.entity.ChangeLog">
+        SELECT * FROM (
+            SELECT
+                A.*, ROWNUM AS RN
+            FROM (
+                SELECT
+                    ID AS "id",
+                    TABLE_OWNER      AS "tableOwner",
+                    TABLE_NAME       AS "tableName",
+                    COALESCE(TABLESPACE_NAME, '') AS "tablespace",
+                    CHANGE_TYPE      AS "changeType",
+                    COLUMN_NAME      AS "columnName",
+                    OLD_VALUE        AS "oldValue",
+                    NEW_VALUE        AS "newValue",
+                    CHANGE_TIME AS "changeTime",
+                    IS_CONFIRMED     AS "isConfirmed",
+                    COALESCE(REMARK, '')  AS "remark",
+                    COALESCE(IMPACT_INFO, '') AS "impactInfo"
+                FROM DG_TABLE_CHANGE_LOG
+                <where>
+                    <!-- 日期范围：优先使用 weekStart/weekEnd，否则回退到近 N 天 -->
+                    <if test="weekStart != null and weekStart != '' and weekEnd != null and weekEnd != ''">
+                        CHANGE_TIME &gt;= #{weekStart}
+                        AND CHANGE_TIME &lt;= (TO_DATE(#{weekEnd}, 'YYYY-MM-DD') + 1)
+                    </if>
+                    <if test="(weekStart == null or weekStart == '') or (weekEnd == null or weekEnd == '')">
+                        CHANGE_TIME &gt;= (SYSDATE - TO_NUMBER(#{days}))
+                    </if>
+                    <!-- 动态条件：表空间筛选 -->
+                    <if test="tablespace != null and tablespace != ''">
+                        AND TABLESPACE_NAME = #{tablespace}
+                    </if>
+                    <!-- 动态条件：表名精确筛选 -->
+                    <if test="tableName != null and tableName != ''">
+                        AND TABLE_NAME = #{tableName}
+                    </if>
+                    <!-- 动态条件：变更类型筛选 -->
+                    <if test="changeType != null and changeType != ''">
+                        AND CHANGE_TYPE = #{changeType}
+                    </if>
+                    <!-- 动态条件：确认状态筛选（直接传 0/1/2） -->
+                    <if test="isConfirmed != null">
+                        AND IS_CONFIRMED = #{isConfirmed}
+                    </if>
+                    <!-- 动态条件：确认状态筛选（前端语义值：CONFIRMED/OBJECTION/其它→未确认） -->
+                    <if test="status != null and status != '' and status != 'ALL'">
+                        AND IS_CONFIRMED =
+                        <choose>
+                            <when test="status == 'CONFIRMED'">1</when>
+                            <when test="status == 'OBJECTION'">2</when>
+                            <otherwise>0</otherwise>
+                        </choose>
+                    </if>
+                    <!-- 动态条件：关键字模糊匹配（表名或列名） -->
+                    <if test="keyword != null and keyword != ''">
+                        AND (TABLE_NAME LIKE '%' || #{keyword} || '%' OR COLUMN_NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                </where>
+                ORDER BY CHANGE_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{pageNum} * #{pageSize}
+        )
+        WHERE RN &gt; (#{pageNum} - 1) * #{pageSize}
+    </select>
+
+    <!--
+        变更日志统计总数
+        说明：统计符合条件的变更日志总记录数，
+              支持与分页查询相同的动态条件筛选，
+              用于分页查询的总记录数计算。
+    -->
+    <select id="countChangeLogs" parameterType="avicit.form.datagovernance.entity.ChangeLog" resultType="int">
+        SELECT COUNT(*)         FROM DG_TABLE_CHANGE_LOG
+        <where>
+            <!-- 日期范围：优先使用 weekStart/weekEnd，否则回退到近 N 天 -->
+            <if test="weekStart != null and weekStart != '' and weekEnd != null and weekEnd != ''">
+                CHANGE_TIME &gt;= #{weekStart}
+                AND CHANGE_TIME &lt;= (TO_DATE(#{weekEnd}, 'YYYY-MM-DD') + 1)
+            </if>
+            <if test="(weekStart == null or weekStart == '') or (weekEnd == null or weekEnd == '')">
+                CHANGE_TIME &gt;= (SYSDATE - TO_NUMBER(#{days}))
+            </if>
+            <!-- 动态条件：表空间筛选 -->
+            <if test="tablespace != null and tablespace != ''">
+                AND TABLESPACE_NAME = #{tablespace}
+            </if>
+            <!-- 动态条件：表名精确筛选 -->
+            <if test="tableName != null and tableName != ''">
+                AND TABLE_NAME = #{tableName}
+            </if>
+            <!-- 动态条件：变更类型筛选 -->
+            <if test="changeType != null and changeType != ''">
+                AND CHANGE_TYPE = #{changeType}
+            </if>
+            <!-- 动态条件：确认状态筛选（直接传 0/1/2） -->
+            <if test="isConfirmed != null">
+                AND IS_CONFIRMED = #{isConfirmed}
+            </if>
+            <!-- 动态条件：确认状态筛选（前端语义值） -->
+            <if test="status != null and status != '' and status != 'ALL'">
+                AND IS_CONFIRMED =
+                <choose>
+                    <when test="status == 'CONFIRMED'">1</when>
+                    <when test="status == 'OBJECTION'">2</when>
+                    <otherwise>0</otherwise>
+                </choose>
+            </if>
+            <!-- 动态条件：关键字模糊匹配（表名或列名） -->
+            <if test="keyword != null and keyword != ''">
+                AND (TABLE_NAME LIKE '%' || #{keyword} || '%' OR COLUMN_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <!--
+        确认变更
+        说明：将变更记录标记为已确认（IS_CONFIRMED = 1）。
+    -->
+    <update id="confirmChange" parameterType="avicit.form.datagovernance.entity.ChangeLog">
+        UPDATE DG_TABLE_CHANGE_LOG SET IS_CONFIRMED = 1 WHERE ID = #{id}
+    </update>
+
+    <!--
+        拒绝变更（标记异议）
+        说明：将变更记录标记为有异议（IS_CONFIRMED = 2），
+              同时记录异议备注信息。
+    -->
+    <update id="rejectChange" parameterType="avicit.form.datagovernance.entity.ChangeLog">
+        UPDATE DG_TABLE_CHANGE_LOG SET IS_CONFIRMED = 2, REMARK = #{remark} WHERE ID = #{id}
+    </update>
+
+    <!--
+        取消异议
+        说明：将变更记录的异议状态取消（IS_CONFIRMED = 0），
+              同时清空异议备注。
+    -->
+    <update id="cancelObjection" parameterType="avicit.form.datagovernance.entity.ChangeLog">
+        UPDATE DG_TABLE_CHANGE_LOG SET IS_CONFIRMED = 0, REMARK = NULL WHERE ID = #{id}
+    </update>
+
+    <!--
+        查询全部状态的质量问题
+        说明：查询所有状态的质量问题，
+              按状态优先级排序（OPEN->FIXED->IGNORED->其他），
+              同一状态按发现时间倒序排列。
+    -->
+    <select id="findAllIssues" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+            ID AS "id",
+            TABLE_OWNER      AS "tableOwner",
+            TABLE_NAME       AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespaceName",
+            ISSUE_TYPE       AS "issueType",
+            COLUMN_NAME      AS "columnName",
+            COALESCE(RULE_NAME, '')  AS "ruleName",
+            COALESCE(RULE_TYPE, '')  AS "ruleType",
+            DESCRIPTION      AS "description",
+            SUGGESTION       AS "suggestion",
+            COALESCE(SEVERITY, 'MEDIUM') AS "severity",
+            FOUND_TIME AS "foundTime",
+            STATUS           AS "status"
+        FROM DG_QUALITY_ISSUE ORDER BY
+            -- 按状态优先级排序：待处理(OPEN) -> 已修复(FIXED) -> 已忽略(IGNORED) -> 其他
+            CASE STATUS WHEN 'OPEN' THEN 1 WHEN 'FIXED' THEN 2 WHEN 'IGNORED' THEN 3 ELSE 4 END,
+            FOUND_TIME DESC
+    </select>
+
+    <!--
+        按状态过滤质量问题
+        说明：根据指定状态筛选质量问题，
+              按发现时间倒序排列。
+    -->
+    <select id="findIssuesByStatus" parameterType="string" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+            ID AS "id",
+            TABLE_OWNER      AS "tableOwner",
+            TABLE_NAME       AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespaceName",
+            ISSUE_TYPE       AS "issueType",
+            COLUMN_NAME      AS "columnName",
+            COALESCE(RULE_NAME, '')  AS "ruleName",
+            COALESCE(RULE_TYPE, '')  AS "ruleType",
+            DESCRIPTION      AS "description",
+            SUGGESTION       AS "suggestion",
+            COALESCE(SEVERITY, 'MEDIUM') AS "severity",
+            FOUND_TIME AS "foundTime",
+            STATUS           AS "status"
+        FROM DG_QUALITY_ISSUE WHERE STATUS = #{status} ORDER BY FOUND_TIME DESC
+    </select>
+
+    <!--
+        更新质量问题状态（解决问题）
+        说明：根据ID更新质量问题的状态，
+              用于标记问题已修复、已忽略等。
+    -->
+    <update id="resolveIssue" parameterType="avicit.form.datagovernance.entity.QualityIssue">
+        UPDATE DG_QUALITY_ISSUE SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+
+    <!-- === 概览统计方法 === -->
+
+    <!--
+        统计：近N天变更数
+        说明：统计近 N 天的表结构变更总数。
+    -->
+    <select id="getChangeCount" parameterType="int" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_CHANGE_LOG WHERE CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+    </select>
+
+    <!--
+        统计：待处理问题数
+        说明：统计状态为 OPEN 的质量问题总数。
+    -->
+    <!-- 未闭环问题数。口径与 /quality/issues/stats 的 summary.openIssues 保持一致：
+         非 CLOSED / IGNORED / FALSE_POSITIVE / ACCEPTED_RISK。
+         ⚠ 旧实现为 STATUS = 'OPEN'，会漏掉 TRIAGED（已定级）等处理中状态，
+           导致仪表盘「待处理问题」远小于质量问题页的「未闭环」。 -->
+    <select id="getOpenIssueCount" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE
+        WHERE NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+    </select>
+
+    <select id="getIssuesFoundInDays" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE WHERE FOUND_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+    </select>
+
+    <!--
+        统计：未配置外键表数
+        说明：统计质量问题表中状态为 OPEN 且类型为 MISSING_FOREIGN_KEY 的问题涉及的"表数量"，
+              与质量问题模块数据保持一致。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+        P1 修复：使用 COUNT(DISTINCT TABLE_NAME)，原 COUNT(*) 会因同一表存在多个字段问题而重复计数，
+              导致"未配置外键表数"与"未配置外键表列表"的条数不一致。
+    -->
+    <!-- 未闭环的缺外键表数（去重到表）。口径同 getOpenIssueCount。 -->
+    <select id="getMissingFKCount" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME)
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'MISSING_FOREIGN_KEY'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        统计：孤立表数
+        说明：统计质量问题表中状态为 OPEN 且类型为 ORPHAN_TABLE 的问题涉及的"表数量"，
+              与质量问题模块数据保持一致。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+        P1 修复：使用 COUNT(DISTINCT TABLE_NAME)，与 getMissingFKCount 同口径，
+              确保与"孤立表列表"条数一致。
+    -->
+    <!-- 未闭环的孤立表数（去重到表）。口径同 getOpenIssueCount。 -->
+    <select id="getOrphanTableCount" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME)
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'ORPHAN_TABLE'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        统计：表空间数
+        说明：统计所有业务表空间数量。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+    -->
+    <select id="getTablespaceCount" resultType="int">
+        SELECT COUNT(DISTINCT TABLESPACE_NAME) FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        统计：总表数
+        说明：统计所有业务表空间下的表总数。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+    -->
+    <select id="getTableCount" resultType="int">
+        SELECT COUNT(*) FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        统计：总关系数（只计APPROVED状态）
+        说明：统计所有已审批的表关系配置总数。
+    -->
+    <select id="getRelationCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计：自动发现关系数（只计APPROVED状态）
+        说明：统计来源为自动发现且已审批的关系数量。
+    -->
+    <select id="getAutoDiscoveredCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG WHERE (SOURCE = 'AUTO_DISCOVER' OR SOURCE = 'AUTO') AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计：手动配置关系数（只计APPROVED状态）
+        说明：统计来源为手动配置且已审批的关系数量。
+    -->
+    <select id="getManualConfiguredCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG WHERE SOURCE = 'MANUAL' AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计：待审查数
+        说明：统计状态为待审查（PENDING_REVIEW 或 PENDING）的关系数量。
+    -->
+    <select id="getPendingReviewCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = 'PENDING_REVIEW' OR STATUS = 'PENDING'
+    </select>
+
+    <!--
+        统计：跨表空间关系数（只计APPROVED状态）
+        说明：统计跨表空间（子表和父表不在同一表空间）的已审批关系数量。
+              P1 修复：使用 COALESCE 处理 NULL 表空间，避免 NULL != NULL 被错误判定为跨表空间。
+              规则：NULL 与非 NULL 视为跨表空间；非 NULL 相同视为同表空间；非 NULL 不同视为跨表空间。
+    -->
+    <select id="getCrossTablespaceRelationCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE COALESCE(CHILD_TABLESPACE, '') != COALESCE(PARENT_TABLESPACE, '')
+          AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计：同表空间关系数（只计APPROVED状态）
+        说明：统计同表空间（子表和父表在同一表空间）的已审批关系数量。
+              P1 修复：使用 COALESCE 处理 NULL 表空间，仅当两端表空间非空且相等时计入。
+              规则：NULL 不计入同表空间，避免脏数据导致统计偏高。
+    -->
+    <select id="getSameTablespaceRelationCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE CHILD_TABLESPACE IS NOT NULL
+          AND PARENT_TABLESPACE IS NOT NULL
+          AND CHILD_TABLESPACE = PARENT_TABLESPACE
+          AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计：最近扫描时间
+        说明：查询所有关系中最新的发现时间，
+              即最近一次关系扫描的时间。
+    -->
+    <select id="getLastScanTime" resultType="string">
+        SELECT TO_CHAR(MAX(DISCOVER_TIME)) FROM DG_TABLE_RELATION_CONFIG
+    </select>
+
+    <!--
+        统计：数据库状态
+        说明：返回固定值 HEALTHY 表示数据库状态正常。
+              实际使用中可扩展为查询数据库健康状态。
+    -->
+    <select id="getDbStatus" resultType="string">
+        SELECT 'HEALTHY' FROM DUAL
+    </select>
+
+    <!--
+        统计：数据库版本
+        说明：查询 Oracle 数据库版本信息（Banner 中以 Oracle 开头的行）。
+    -->
+    <select id="getDbVersion" resultType="string">
+        SELECT BANNER FROM V$VERSION WHERE BANNER LIKE 'Oracle%'
+    </select>
+
+    <!-- === 子统计方法 === -->
+
+    <!--
+        变更子统计（按变更类型分组）
+        说明：统计近 7 天的变更，按变更类型分组统计数量，
+              用于图表展示变更类型分布。
+    -->
+    <select id="getChangeSubStats" resultType="avicit.form.datagovernance.entity.SubStat">
+        SELECT CHANGE_TYPE AS "label", COUNT(*) AS "value" FROM DG_TABLE_CHANGE_LOG
+        WHERE CHANGE_TIME >= (SYSDATE - 7)
+        GROUP BY CHANGE_TYPE
+    </select>
+
+    <!--
+        问题子统计（按问题类型分组）
+        说明：统计 OPEN 状态的质量问题，按问题类型分组统计数量，
+              用于图表展示问题类型分布。
+    -->
+    <!-- 未闭环问题数按类型分布（卡片子统计）。口径同 getOpenIssueCount。 -->
+    <select id="getIssueSubStats" resultType="avicit.form.datagovernance.entity.SubStat">
+        SELECT ISSUE_TYPE AS "label", COUNT(*) AS "value" FROM DG_QUALITY_ISSUE
+        WHERE NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        GROUP BY ISSUE_TYPE
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!--
+        未配置外键子统计（按表空间分组，去重表名）
+        说明：统计质量问题表中 OPEN 状态的 MISSING_FOREIGN_KEY 问题，
+              按表空间分组统计**去重后的表数量**，与前端 Mock 派生逻辑
+              Set(tablespaceIssues.map(i => i.tableName)).size 保持一致。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+        【P1 修复 2026-07-29】原 SQL 使用 COUNT(*) 统计问题记录数，
+        同一表存在多条 MISSING_FOREIGN_KEY 问题（如不同字段）时重复计数，
+        与前端 Set.size 去重口径不一致，导致子统计数值虚高。
+        修复：改为 COUNT(DISTINCT TABLE_NAME) 去重计数。
+    -->
+    <select id="getMissingFKSubStats" resultType="avicit.form.datagovernance.entity.SubStat">
+        SELECT
+            COALESCE(TABLESPACE_NAME, '未分类') AS "label",
+            COUNT(DISTINCT TABLE_NAME) AS "value"
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'MISSING_FOREIGN_KEY'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        GROUP BY TABLESPACE_NAME
+        ORDER BY COUNT(DISTINCT TABLE_NAME) DESC
+    </select>
+
+    <!--
+        孤立表子统计（按表空间分组，去重表名）
+        说明：统计质量问题表中 OPEN 状态的 ORPHAN_TABLE 问题，
+              按表空间分组统计**去重后的表数量**，与前端 Mock 派生逻辑
+              Set(tablespaceIssues.map(i => i.tableName)).size 保持一致。
+              tablespace 参数代表表空间名，不传则统计所有业务表空间。
+        【P1 修复 2026-07-29】原 SQL 使用 COUNT(*) 统计问题记录数，
+        同一表存在多条 ORPHAN_TABLE 问题（极少见但口径应一致）时重复计数，
+        与前端 Set.size 去重口径不一致。
+        修复：改为 COUNT(DISTINCT TABLE_NAME) 去重计数。
+    -->
+    <select id="getOrphanTableSubStats" resultType="avicit.form.datagovernance.entity.SubStat">
+        SELECT
+            COALESCE(TABLESPACE_NAME, '未分类') AS "label",
+            COUNT(DISTINCT TABLE_NAME) AS "value"
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'ORPHAN_TABLE'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        GROUP BY TABLESPACE_NAME
+        ORDER BY COUNT(DISTINCT TABLE_NAME) DESC
+    </select>
+
+    <!--
+        查找单个质量问题
+        说明：根据ID查询单个质量问题的简要信息。
+    -->
+    <select id="findIssueById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+            ID AS "id",
+            TABLE_OWNER AS "tableOwner",
+            TABLE_NAME  AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespaceName",
+            ISSUE_TYPE  AS "issueType",
+            COLUMN_NAME AS "columnName",
+            COALESCE(RULE_NAME, '') AS "ruleName",
+            COALESCE(RULE_TYPE, '') AS "ruleType",
+            DESCRIPTION AS "description",
+            SUGGESTION AS "suggestion",
+            COALESCE(SEVERITY, 'MEDIUM') AS "severity",
+            FOUND_TIME AS "foundTime",
+            STATUS      AS "status"
+        FROM DG_QUALITY_ISSUE WHERE ID = #{id}
+    </select>
+
+    <!--
+        统计APPROVED关系数（指定表+字段）
+        说明：统计指定表和字段作为子表字段的已审批关系数量。
+    -->
+    <select id="countApprovedRelation" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG 
+        WHERE CHILD_TABLE = #{tableName} AND CHILD_COLUMN = #{columnName} AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        统计APPROVED关系数（指定表，作为子表或主表）
+        说明：统计指定表参与的已审批关系数量（作为子表或父表）。
+    -->
+    <select id="countAnyApprovedRelation" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG 
+        WHERE (CHILD_TABLE = #{tableName} OR PARENT_TABLE = #{tableName}) AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        未配置外键表列表（与getMissingFKCount逻辑一致）
+        说明：从质量问题表查询 OPEN 状态的 MISSING_FOREIGN_KEY 问题列表，
+              返回表名和表空间信息，与质量问题模块数据保持一致。
+              tablespace 参数代表表空间名，不传则查询所有业务表空间。
+    -->
+    <!-- 缺外键表清单（下钻高亮用）。口径必须与 getMissingFKCount 一致。 -->
+    <select id="getMissingFKTables" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT DISTINCT
+            TABLE_NAME AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespace"
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'MISSING_FOREIGN_KEY'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY TABLE_NAME
+    </select>
+
+    <!--
+        孤立表列表（与getOrphanTableCount逻辑一致）
+        说明：从质量问题表查询 OPEN 状态的 ORPHAN_TABLE 问题列表，
+              返回表名和表空间信息，与质量问题模块数据保持一致。
+              tablespace 参数代表表空间名，不传则查询所有业务表空间。
+    -->
+    <!-- 孤立表清单（下钻高亮用）。口径必须与 getOrphanTableCount 一致，
+         否则会出现「卡片显示 N 张、点进去 0 张」的自相矛盾。 -->
+    <select id="getOrphanTables" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT DISTINCT
+            TABLE_NAME AS "tableName",
+            COALESCE(TABLESPACE_NAME, '') AS "tablespace"
+        FROM DG_QUALITY_ISSUE
+        WHERE ISSUE_TYPE = 'ORPHAN_TABLE'
+          AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY TABLE_NAME
+    </select>
+
+    <!--
+        注：getChangeTrend（变更趋势，Oracle 版 + H2 版两条 select）已于 2026-09-01 下线：
+            变更管理组菜单整组 hidden，仪表盘变更趋势图与前端 getChangeTrend 均已移除，本 SQL 无消费者。
+            恢复变更模块时需一并恢复这两条 select 及 ChangeTrend 实体。
+    -->
+
+    <!--
+        问题类型分布：按issueType分组统计OPEN状态的问题
+        说明：统计 OPEN 状态的质量问题，按问题类型分组，
+              返回类型编码、类型中文名（CASE 映射）、数量、颜色，
+              用于饼图等图表展示。
+    -->
+    <!-- 问题类型分布（未闭环口径）。口径同 getOpenIssueCount。
+         ⚠ 类型中文名与颜色不在此硬编码：原 CASE 仅映射 5 种，
+           新增类型（MISSING_PRIMARY_KEY / MISSING_COMMENT / FORMAT / VOLUME_ANOMALY 等）
+           会落到 ELSE → 饼图显示英文代码且颜色统一灰色。
+           现统一由 SchemaStatService 经 QualityIssueTypeDict 映射，与质量问题页同一份字典。 -->
+    <select id="getIssueDistribution" resultType="avicit.form.datagovernance.entity.IssueDistribution">
+        SELECT
+            ISSUE_TYPE AS "type",
+            COUNT(*) AS "count"
+        FROM DG_QUALITY_ISSUE
+        WHERE NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+        GROUP BY ISSUE_TYPE
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!--
+        质量问题分页查询
+        说明：使用 Oracle ROWNUM 实现三层嵌套分页，
+              支持按状态、问题类型、表空间、关键字等动态条件筛选。
+              按发现时间倒序排列。
+    -->
+    <select id="getQualityIssuesByPage" parameterType="avicit.form.datagovernance.entity.QualityIssue" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT * FROM (
+            SELECT
+                A.*, ROWNUM AS RN
+            FROM (
+                SELECT
+                    ID AS "id",
+                    TABLE_OWNER      AS "tableOwner",
+                    TABLE_NAME       AS "tableName",
+                    COALESCE(TABLESPACE_NAME, '') AS "tablespace",
+                    ISSUE_TYPE       AS "issueType",
+                    COLUMN_NAME      AS "columnName",
+                    COALESCE(RULE_NAME, '')  AS "ruleName",
+                    COALESCE(RULE_TYPE, '')  AS "ruleType",
+                    DESCRIPTION      AS "description",
+                    SUGGESTION       AS "suggestion",
+                    COALESCE(SEVERITY, 'MEDIUM') AS "severity",
+                    FOUND_TIME AS "foundTime",
+                    STATUS           AS "status",
+                    ISSUE_GROUP_ID   AS "issueGroupId",
+                    ROOT_CAUSE_KEY   AS "rootCauseKey",
+                    NVL(AFFECTED_COUNT, 1) AS "affectedCount",
+                    FIX_MODE         AS "fixMode",
+                    FIRST_TASK_ID    AS "firstTaskId",
+                    LAST_TASK_ID     AS "lastTaskId",
+                    NVL(HIT_COUNT, 1) AS "hitCount"
+                FROM DG_QUALITY_ISSUE
+                <where>
+                    <!-- 动态条件：状态筛选。
+                         ALL = 全部；UNCLOSED = 未闭环（非终态，与质量分 / 仪表盘同一口径）；
+                         其余值 = 按状态精确匹配。 -->
+                    <choose>
+                        <when test="status == 'UNCLOSED'">
+                            AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+                        </when>
+                        <when test="status != null and status != '' and status != 'ALL'">
+                            AND STATUS = #{status}
+                        </when>
+                    </choose>
+                    <!-- 动态条件：问题类型筛选 -->
+                    <if test="issueType != null and issueType != ''">
+                        AND ISSUE_TYPE = #{issueType}
+                    </if>
+                    <!-- 动态条件：表空间筛选 -->
+                    <if test="tablespace != null and tablespace != ''">
+                        AND TABLESPACE_NAME = #{tablespace}
+                    </if>
+                    <!-- 动态条件：关键字模糊匹配（表名） -->
+                    <if test="keyword != null and keyword != ''">
+                        AND TABLE_NAME LIKE '%' || #{keyword} || '%'
+                    </if>
+                    <!-- 动态条件：表名精确匹配 -->
+                    <if test="tableName != null and tableName != ''">
+                        AND TABLE_NAME = #{tableName}
+                    </if>
+                    <!-- 动态条件：规则名模糊匹配 -->
+                    <if test="ruleName != null and ruleName != ''">
+                        AND RULE_NAME LIKE '%' || #{ruleName} || '%'
+                    </if>
+                    <!-- 动态条件：按问题族钻取（P0-8 新增）
+                         注意 rootCauseKey 的库标识是 TABLE_OWNER，与上面的 TABLESPACE_NAME 不等值
+                         （如 CPS5ALL vs CPS5_ALL），故不能复用 tablespace 参数代替。 -->
+                    <if test="rootCauseKey != null and rootCauseKey != ''">
+                        AND ROOT_CAUSE_KEY = #{rootCauseKey}
+                    </if>
+                    <!-- 动态条件：按检查任务过滤（方案A，2026-09-12）。
+                         lastTaskId = 该任务"最近命中"的问题（任务详情下钻，对应接口参数 taskId）；
+                         firstTaskId = 该任务"首次发现"的问题（用于区分新增 / 复现）。 -->
+                    <if test="lastTaskId != null">
+                        AND LAST_TASK_ID = #{lastTaskId}
+                    </if>
+                    <if test="firstTaskId != null">
+                        AND FIRST_TASK_ID = #{firstTaskId}
+                    </if>
+                </where>
+                ORDER BY FOUND_TIME DESC
+            ) A
+            WHERE ROWNUM &lt;= #{pageNum} * #{pageSize}
+        )
+        WHERE RN &gt; (#{pageNum} - 1) * #{pageSize}
+    </select>
+
+    <!--
+        质量问题统计总数
+        说明：统计符合条件的质量问题总记录数，
+              支持与分页查询相同的动态条件筛选，
+              用于分页查询的总记录数计算。
+    -->
+    <select id="countIssues" parameterType="avicit.form.datagovernance.entity.QualityIssue" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE
+        <where>
+            <!-- 动态条件：状态筛选。
+                 ALL = 全部；UNCLOSED = 未闭环（非终态，与质量分 / 仪表盘同一口径）；
+                 其余值 = 按状态精确匹配。 -->
+            <choose>
+                <when test="status == 'UNCLOSED'">
+                    AND NVL(STATUS, 'OPEN') NOT IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+                </when>
+                <when test="status != null and status != '' and status != 'ALL'">
+                    AND STATUS = #{status}
+                </when>
+            </choose>
+            <!-- 动态条件：问题类型筛选 -->
+            <if test="issueType != null and issueType != ''">
+                AND ISSUE_TYPE = #{issueType}
+            </if>
+            <!-- 动态条件：表空间筛选 -->
+            <if test="tablespace != null and tablespace != ''">
+                AND TABLESPACE_NAME = #{tablespace}
+            </if>
+            <!-- 动态条件：根因键精确过滤（问题族下钻），库标识为 TABLE_OWNER 而非 TABLESPACE_NAME -->
+            <if test="rootCauseKey != null and rootCauseKey != ''">
+                AND ROOT_CAUSE_KEY = #{rootCauseKey}
+            </if>
+            <!-- 动态条件：按检查任务过滤（方案A）—— lastTaskId 最近命中 / firstTaskId 首次发现 -->
+            <if test="lastTaskId != null">
+                AND LAST_TASK_ID = #{lastTaskId}
+            </if>
+            <if test="firstTaskId != null">
+                AND FIRST_TASK_ID = #{firstTaskId}
+            </if>
+            <!-- 动态条件：关键字模糊匹配（表名） -->
+            <if test="keyword != null and keyword != ''">
+                AND TABLE_NAME LIKE '%' || #{keyword} || '%'
+            </if>
+            <!-- 动态条件：表名精确匹配 -->
+            <if test="tableName != null and tableName != ''">
+                AND TABLE_NAME = #{tableName}
+            </if>
+            <!-- 动态条件：规则名模糊匹配 -->
+            <if test="ruleName != null and ruleName != ''">
+                AND RULE_NAME LIKE '%' || #{ruleName} || '%'
+            </if>
+        </where>
+    </select>
+
+    <!--
+        批量确认变更
+        说明：将指定ID列表的变更记录批量标记为已确认。
+    -->
+    <update id="batchConfirmChanges" parameterType="java.util.List">
+        UPDATE DG_TABLE_CHANGE_LOG SET IS_CONFIRMED = 1 WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量标记异议
+        说明：将指定ID列表的变更记录批量标记为有异议，
+              同时设置异议备注信息。
+    -->
+    <update id="batchRejectChanges">
+        UPDATE DG_TABLE_CHANGE_LOG SET IS_CONFIRMED = 2, REMARK = #{remark} WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量更新问题状态
+        说明：将指定ID列表的质量问题批量更新状态，
+              用于批量修复、批量忽略等操作。
+    -->
+    <update id="batchResolveIssues">
+        UPDATE DG_QUALITY_ISSUE SET STATUS = #{status} WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量插入质量问题
+        【2026-09-01 P1b 修复】原 INSERT ALL ... VALUES (SEQ.NEXTVAL, ...) 在 Oracle 中序列仅求值一次，
+             多行插入时所有行 ID 相同 → ORA-00001 主键冲突；且 INSERT ALL 的 VALUES 子句禁止序列
+             （ORA-02287，子查询包装亦不允许）。改为外层 SELECT SEQ.NEXTVAL 逐行取号 + 内层 UNION ALL 组装。
+    -->
+    <!--
+        批量插入质量问题
+        【2026-09-11 P0-8 幂等改造】原 SQL 每次检查都无条件新增，历次检查重复上报导致
+             同一问题对象堆积（MISSING_FK 重复 9 次、ORPHAN_TABLE 重复 10 次、NULL_RATE 重复 24 次）。
+             现增加 WHERE NOT EXISTS 守卫：仅当该问题对象（类型+库+表+字段）不存在 OPEN 记录时才插入，
+             使重复执行检查成为幂等操作。
+             注意：仅比对 STATUS='OPEN' 的记录——已修复问题若重现，仍会重新登记，属预期行为。
+             同时内联回填 ROOT_CAUSE_KEY（问题族键）与 FIX_MODE（整改模式），
+             新建问题即刻可归族；ISSUE_GROUP_ID/AFFECTED_COUNT 由 refreshIssueFamilies 统一刷新。
+    -->
+    <insert id="batchInsertQualityIssues">
+        INSERT INTO DG_QUALITY_ISSUE (ID, TABLE_OWNER, TABLE_NAME, TABLESPACE_NAME, ISSUE_TYPE, COLUMN_NAME, RULE_NAME, RULE_TYPE, DESCRIPTION, SUGGESTION, SEVERITY, FOUND_TIME, STATUS,
+                                   ROOT_CAUSE_KEY, AFFECTED_COUNT, FIX_MODE,
+                                   FIRST_TASK_ID, LAST_TASK_ID, HIT_COUNT)
+        SELECT SEQ_DG_QUALITY_ISSUE.NEXTVAL, t.tableOwner, t.tableName, t.tablespaceName, t.issueType, t.columnName, t.ruleName, t.ruleType, t.description, t.suggestion, t.severity, SYSDATE, 'OPEN',
+               t.issueType || '@' || NVL(t.tableOwner, '(未知)'),
+               1,
+               CASE t.issueType
+                   WHEN 'MISSING_COMMENT'    THEN 'L0'
+                   WHEN 'VOLUME_ANOMALY'     THEN 'L3'
+                   WHEN 'DISTRIBUTION_DRIFT' THEN 'L3'
+                   WHEN 'ORPHAN_TABLE'       THEN 'L2'
+                   WHEN 'NULL_RATE'          THEN 'L2'
+                   WHEN 'UNIQUENESS'         THEN 'L2'
+                   WHEN 'VALUE_RANGE'        THEN 'L2'
+                   WHEN 'FORMAT'             THEN 'L2'
+                   ELSE 'L1'
+               END,
+               #{taskId}, #{taskId}, 1
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.tableOwner,jdbcType=VARCHAR} AS tableOwner, #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.tablespaceName,jdbcType=VARCHAR} AS tablespaceName, #{item.issueType,jdbcType=VARCHAR} AS issueType, #{item.columnName,jdbcType=VARCHAR} AS columnName, #{item.ruleName,jdbcType=VARCHAR} AS ruleName, #{item.ruleType,jdbcType=VARCHAR} AS ruleType, #{item.description,jdbcType=VARCHAR} AS description, #{item.suggestion,jdbcType=VARCHAR} AS suggestion, #{item.severity,jdbcType=VARCHAR} AS severity FROM DUAL
+        </foreach>
+        ) t
+        -- 幂等守卫：按「问题对象」（类型+库+表+列）判重，不依赖状态。
+        -- 注意：早期版本额外限定 q.STATUS = 'OPEN'，当问题被 L0 推进到 TRIAGED/ASSIGNED 等
+        -- 状态后守卫即失效，会导致每次检查重复插入整批问题（2026-09-11 修复）。
+        WHERE NOT EXISTS (
+            SELECT 1 FROM DG_QUALITY_ISSUE q
+            WHERE q.ISSUE_TYPE = t.issueType
+              AND NVL(q.TABLE_OWNER, '(未知)') = NVL(t.tableOwner, '(未知)')
+              AND q.TABLE_NAME = t.tableName
+              AND NVL(q.COLUMN_NAME, '#') = NVL(t.columnName, '#')
+        )
+    </insert>
+
+    <!--
+        问题复现重开（与 batchInsertQualityIssues 配套，需先于批量插入调用）
+        说明：同一问题对象若已处于终态（已闭环/已忽略/误报/接受风险），本次检查再次发现时
+              应重新打开为 OPEN 并刷新发现时间，使其重新进入整改流程；
+              若处于进行中状态（已定级/已派单/整改中/待复检）则保持不变，
+              以免清空已进行中的整改进度与责任人分派。
+    -->
+    <update id="reopenRecurredIssues" parameterType="java.util.List">
+        UPDATE DG_QUALITY_ISSUE q
+        SET q.STATUS = 'OPEN',
+            q.FOUND_TIME = SYSDATE,
+            q.UPDATE_TIME = SYSDATE
+        WHERE q.STATUS IN ('CLOSED', 'IGNORED', 'FALSE_POSITIVE', 'ACCEPTED_RISK')
+          AND EXISTS (
+            SELECT 1 FROM (
+            <foreach collection="list" item="item" separator="UNION ALL">
+                SELECT #{item.tableOwner,jdbcType=VARCHAR} AS tableOwner, #{item.tableName,jdbcType=VARCHAR} AS tableName,
+                       #{item.issueType,jdbcType=VARCHAR} AS issueType, #{item.columnName,jdbcType=VARCHAR} AS columnName FROM DUAL
+            </foreach>
+            ) t
+            WHERE t.issueType = q.ISSUE_TYPE
+              AND NVL(t.tableOwner, '(未知)') = NVL(q.TABLE_OWNER, '(未知)')
+              AND t.tableName = q.TABLE_NAME
+              AND NVL(t.columnName, '#') = NVL(q.COLUMN_NAME, '#')
+          )
+    </update>
+
+    <!--
+        命中刷新（方案A，2026-09-12）：把本次检查命中的「已存在问题」标注为被本任务命中。
+
+        为什么需要单独一条：幂等守卫（NOT EXISTS）使「已存在的问题」走不到 INSERT，
+        只用 INSERT 无法记录"本任务也命中了它" → 需用 MERGE 刷新 LAST_TASK_ID 与命中次数。
+
+        ★ FIRST_TASK_ID 在此**不更新**：它只在 INSERT 时写入，代表"首次发现"。
+          若在此补写，历史遗留问题会被隐式认领为本任务首次发现 →「本次新增」统计虚高
+          （实测会让"新增 818"而非真实的"新增 0 / 复现 818"）。
+
+        ★ 调用顺序：必须在 batchInsertQualityIssues 之前 —— 否则本次新插入的行会被再计一次命中。
+
+        ★ USING 子查询做 GROUP BY 去重：MERGE 的源集合若含重复键会抛 ORA-30926
+        （无法在源表中获得一组稳定的行）。调用方虽已去重，此处仍兜底，避免未来调用方变更踩坑。
+    -->
+    <update id="markIssuesHitByTask">
+        MERGE INTO DG_QUALITY_ISSUE q
+        USING (
+            SELECT issueType, tableOwner, tableName, columnName FROM (
+            <foreach collection="list" item="item" separator="UNION ALL">
+                SELECT #{item.issueType,jdbcType=VARCHAR} AS issueType, #{item.tableOwner,jdbcType=VARCHAR} AS tableOwner,
+                       #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.columnName,jdbcType=VARCHAR} AS columnName FROM DUAL
+            </foreach>
+            ) GROUP BY issueType, tableOwner, tableName, columnName
+        ) t
+        ON (t.issueType = q.ISSUE_TYPE
+            AND NVL(t.tableOwner, '(未知)') = NVL(q.TABLE_OWNER, '(未知)')
+            AND t.tableName = q.TABLE_NAME
+            AND NVL(t.columnName, '#') = NVL(q.COLUMN_NAME, '#'))
+        WHEN MATCHED THEN UPDATE SET
+            q.LAST_TASK_ID  = #{taskId},
+            q.HIT_COUNT     = NVL(q.HIT_COUNT, 0) + 1
+    </update>
+
+    <!--
+        批量插入快照记录
+        说明：使用 foreach 批量插入多条表结构快照记录，
+              每条记录使用分号分隔，提高插入效率。
+    -->
+    <insert id="batchInsertSnapshot" parameterType="java.util.List">
+        INSERT INTO DG_TABLE_SCHEMA_SNAPSHOT (ID, TABLE_OWNER, TABLE_NAME, TABLESPACE_NAME, COLUMN_NAME, DATA_TYPE, DATA_LENGTH, NULLABLE, COMMENTS, SNAPSHOT_TIME)
+        SELECT SEQ_DG_TABLE_SCHEMA_SNAPSHOT.NEXTVAL, t.tableOwner, t.tableName, t.tablespaceName, t.columnName, t.dataType, t.dataLength, t.nullable, t.comments, SYSDATE
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.tableOwner,jdbcType=VARCHAR} AS tableOwner, #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.tablespaceName,jdbcType=VARCHAR} AS tablespaceName, #{item.columnName,jdbcType=VARCHAR} AS columnName, #{item.dataType,jdbcType=VARCHAR} AS dataType, #{item.dataLength,jdbcType=NUMERIC} AS dataLength, #{item.nullable,jdbcType=VARCHAR} AS nullable, #{item.comments,jdbcType=VARCHAR} AS comments FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+    <!--
+        获取关系覆盖率
+        说明：统计已配置 APPROVED 关系的"表数量"（configuredCount，子表+父表去重），
+              与业务表空间下的"总表数"（estimatedTotal），
+              用于数据资产健康度评估。
+              覆盖率 = configuredCount / estimatedTotal × 100，含义为"有多少比例的表已配置关系"。
+        P1 修复：
+            1) 口径由"关系数 / _ID 列数"改为"已配置关系的表数 / 总表数"，
+               与前端 Mock 派生逻辑（configuredTableCount / totalTables）保持一致，
+               避免 Mock 与生产环境显示的覆盖率出现巨大差异；
+            2) configuredCount 使用 UNION 去重统计子表和父表，确保同一表多次参与关系只计 1 次；
+            3) estimatedTotal 与 getTableCount 同口径，确保分母一致。
+    -->
+    <select id="getRelationCoverage" resultType="avicit.form.datagovernance.entity.RelationCoverage">
+        SELECT
+            (SELECT COUNT(*) FROM (
+                SELECT CHILD_TABLE AS TABLE_NAME FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = 'APPROVED' AND CHILD_TABLE IS NOT NULL
+                UNION
+                SELECT PARENT_TABLE AS TABLE_NAME FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = 'APPROVED' AND PARENT_TABLE IS NOT NULL
+            )) AS "configuredCount",
+            (SELECT COUNT(*) FROM ALL_TABLES
+             WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+               AND TABLESPACE_NAME IS NOT NULL
+            ) AS "estimatedTotal"
+        FROM DUAL
+    </select>
+
+    <!--
+        统计：近N天已确认变更数
+        说明：统计 IS_CONFIRMED = 1 的变更记录数量。
+    -->
+    <select id="getConfirmedChangeCount" parameterType="int" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_CHANGE_LOG 
+        WHERE IS_CONFIRMED = 1 AND CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+    </select>
+
+    <!--
+        统计：近N天待处理变更数
+        说明：统计 IS_CONFIRMED = 0 或 2（未确认或有异议）的变更记录数量。
+    -->
+    <select id="getPendingChangeCount" parameterType="int" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_CHANGE_LOG 
+        WHERE (IS_CONFIRMED = 0 OR IS_CONFIRMED = 2) AND CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+    </select>
+
+    <!--
+        统计：近N天修复问题数
+        说明：统计 STATUS = 'FIXED' 且近N天发现的质量问题数量。
+    -->
+    <!-- 已闭环问题数。
+         ⚠ 旧实现为 STATUS = 'FIXED' —— 该状态在 9 态字典中并不存在（终态是 CLOSED），
+           因此合规报告的「已修复」恒为 0。此处对齐为 CLOSED，与开放数（未闭环）互补。 -->
+    <select id="getFixedIssueCount" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE
+        WHERE STATUS = 'CLOSED'
+          AND FOUND_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+    </select>
+
+    <!--
+        统计：已审批关系数
+        说明：与 getRelationCount 逻辑一致，用于合规审计报告。
+    -->
+    <select id="getApprovedRelationCount" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        批量插入变更日志（性能优化：替代逐条 insertChangeLog，大幅减少数据库往返）
+        说明：使用 foreach 批量插入获取 impactInfo 后的变更日志，
+              每条记录使用分号分隔，提高批量插入效率。
+    -->
+    <insert id="batchInsertChangeLogs" parameterType="java.util.List">
+        INSERT INTO DG_TABLE_CHANGE_LOG (ID, TABLE_OWNER, TABLE_NAME, TABLESPACE_NAME, CHANGE_TYPE, COLUMN_NAME, OLD_VALUE, NEW_VALUE, CHANGE_TIME, REMARK, IMPACT_INFO)
+        SELECT SEQ_DG_TABLE_CHANGE_LOG.NEXTVAL, t.tableOwner, t.tableName, t.tablespaceName, t.changeType, t.columnName, t.oldValue, t.newValue, SYSDATE, t.remark, t.impactInfo
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.tableOwner,jdbcType=VARCHAR} AS tableOwner, #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.tablespaceName,jdbcType=VARCHAR} AS tablespaceName, #{item.changeType,jdbcType=VARCHAR} AS changeType, #{item.columnName,jdbcType=VARCHAR} AS columnName, #{item.oldValue,jdbcType=VARCHAR} AS oldValue, #{item.newValue,jdbcType=VARCHAR} AS newValue, #{item.remark,jdbcType=VARCHAR} AS remark, #{item.impactInfo,jdbcType=VARCHAR} AS impactInfo FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+    <!--
+        批量标记快照为删除（性能优化：使用 WHERE ID IN (...) 替代逐条 UPDATE）
+        说明：将指定 ID 列表的快照记录批量标记为已删除（IS_DELETED = 1），
+              避免在 Java 层循环调用单条 UPDATE 带来的网络开销。
+    -->
+    <update id="batchMarkSnapshotDeleted" parameterType="java.util.List">
+        UPDATE DG_TABLE_SCHEMA_SNAPSHOT SET IS_DELETED = 1 WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        按订阅表过滤变更日志（性能优化：将过滤下推到 SQL 层，避免全量加载后内存过滤）
+        说明：只查询用户订阅的表范围内的近 N 天变更，从源头减少数据传输量。
+    -->
+    <select id="getChangeLogsBySubscribedTables" parameterType="avicit.form.datagovernance.entity.ChangeLog" resultType="avicit.form.datagovernance.entity.ChangeLog">
+        SELECT * FROM (
+            SELECT
+                ID AS "id",
+                TABLE_OWNER      AS "tableOwner",
+                TABLE_NAME       AS "tableName",
+                COALESCE(TABLESPACE_NAME, '') AS "tablespace",
+                CHANGE_TYPE      AS "changeType",
+                COLUMN_NAME      AS "columnName",
+                OLD_VALUE        AS "oldValue",
+                NEW_VALUE        AS "newValue",
+                CHANGE_TIME AS "changeTime",
+                IS_CONFIRMED     AS "isConfirmed",
+                COALESCE(REMARK, '')  AS "remark",
+                COALESCE(IMPACT_INFO, '') AS "impactInfo"
+            FROM DG_TABLE_CHANGE_LOG
+            WHERE CHANGE_TIME &gt;= (SYSDATE - TO_NUMBER(#{days}))
+              AND TABLE_NAME IN
+              <foreach collection="subscribedTables" item="tableName" open="(" separator="," close=")">
+                #{tableName}
+              </foreach>
+            ORDER BY CHANGE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!-- 批量统计近N天变更总数（按表名列表过滤） -->
+    <select id="countChangesByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_CHANGE_LOG
+        WHERE CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- 批量统计近N天未确认变更数 -->
+    <select id="countUnconfirmedChangesByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_CHANGE_LOG
+        WHERE IS_CONFIRMED IN (0, 2)
+          AND CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- 统计近N天有变更记录的表数量（去重） -->
+    <select id="countTablesWithRecentChanges" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME) FROM DG_TABLE_CHANGE_LOG
+        WHERE CHANGE_TIME >= (SYSDATE - TO_NUMBER(#{days}))
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- 统计近N天无变更的稳定表数量（由Service层从countTablesWithRecentChanges计算） -->
+    <select id="countStableTables" resultType="int">
+        SELECT 0
+    </select>
+</mapper>

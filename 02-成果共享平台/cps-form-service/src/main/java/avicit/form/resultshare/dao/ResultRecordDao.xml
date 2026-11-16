@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultRecordMapper.xml —— 表 RS_RECORD
+    namespace 指向 dao.ResultRecordDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultRecordDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        CATEGORY_ID AS "categoryId",
+        CATEGORY_CODE AS "categoryCode",
+        RESULT_CODE AS "resultCode",
+        RESULT_NAME AS "resultName",
+        YEAR_NO AS "yearNo",
+        OWNER_USER AS "ownerUser",
+        OWNER_ORG AS "ownerOrg",
+        TAGS_TEXT AS "tagsText",
+        SEARCH_TEXT AS "searchText",
+        STATUS AS "status",
+        DEL_FLAG AS "delFlag",
+        PUBLISH_TIME AS "publishTime",
+        EXTERNAL_ID AS "externalId",
+        EXTERNAL_HASH AS "externalHash",
+        SYNC_TIME AS "syncTime",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime",
+        CREATE_BY AS "createBy",
+        UPDATE_BY AS "updateBy"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultRecord">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_RECORD
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultRecord">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_RECORD
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultRecord">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_RECORD
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_RECORD
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_RECORD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_RECORD (
+            ID, CATEGORY_ID, CATEGORY_CODE, RESULT_CODE, RESULT_NAME, YEAR_NO, OWNER_USER, OWNER_ORG, TAGS_TEXT, SEARCH_TEXT, STATUS, DEL_FLAG, PUBLISH_TIME, EXTERNAL_ID, EXTERNAL_HASH, SYNC_TIME, CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{categoryCode,jdbcType=VARCHAR},
+            #{resultCode,jdbcType=VARCHAR},
+            #{resultName,jdbcType=VARCHAR},
+            #{yearNo,jdbcType=VARCHAR},
+            #{ownerUser,jdbcType=VARCHAR},
+            #{ownerOrg,jdbcType=VARCHAR},
+            #{tagsText,jdbcType=VARCHAR},
+            #{searchText,jdbcType=VARCHAR},
+            #{status,jdbcType=VARCHAR},
+            #{delFlag,jdbcType=CHAR},
+            <!-- ★ PUBLISH_TIME 是 DATE 列：字符串必须显式 TO_DATE，按 VARCHAR 直绑会 ORA-01861（实测） -->
+            CASE WHEN #{publishTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                 WHEN LENGTH(#{publishTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{publishTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{publishTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            #{externalId,jdbcType=VARCHAR},
+            #{externalHash,jdbcType=VARCHAR},
+            CASE WHEN #{syncTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                 WHEN LENGTH(#{syncTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{syncTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{syncTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            SYSDATE,
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR},
+            #{updateBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_RECORD
+           SET
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            CATEGORY_CODE = #{categoryCode,jdbcType=VARCHAR},
+            RESULT_CODE = #{resultCode,jdbcType=VARCHAR},
+            RESULT_NAME = #{resultName,jdbcType=VARCHAR},
+            YEAR_NO = #{yearNo,jdbcType=VARCHAR},
+            OWNER_USER = #{ownerUser,jdbcType=VARCHAR},
+            OWNER_ORG = #{ownerOrg,jdbcType=VARCHAR},
+            TAGS_TEXT = #{tagsText,jdbcType=VARCHAR},
+            SEARCH_TEXT = #{searchText,jdbcType=VARCHAR},
+            STATUS = #{status,jdbcType=VARCHAR},
+            DEL_FLAG = #{delFlag,jdbcType=CHAR},
+            PUBLISH_TIME = CASE WHEN #{publishTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                                WHEN LENGTH(#{publishTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{publishTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                                ELSE TO_DATE(#{publishTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            EXTERNAL_ID = #{externalId,jdbcType=VARCHAR},
+            EXTERNAL_HASH = #{externalHash,jdbcType=VARCHAR},
+            SYNC_TIME = CASE WHEN #{syncTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                             WHEN LENGTH(#{syncTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{syncTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                             ELSE TO_DATE(#{syncTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_RECORD WHERE ID = #{id}
+    </delete>
+
+    <!-- 同步写入后按外部主键回定位目标记录（供值表清理 + 检索列重算） -->
+    <select id="selectIdsByExternalIds" resultType="long">
+        SELECT ID
+          FROM RS_RECORD
+         WHERE CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+           AND EXTERNAL_ID IN
+        <foreach collection="externalIds" item="eid" open="(" separator="," close=")">
+            #{eid}
+        </foreach>
+         ORDER BY ID
+    </select>
+
+    <!-- 仅重算检索聚合列：同步收尾用 Java 按「完整值集」重算，避免抹掉人工补填字段的值 -->
+    <update id="updateSearchText">
+        UPDATE RS_RECORD
+           SET SEARCH_TEXT = #{searchText,jdbcType=VARCHAR},
+               TAGS_TEXT = #{tagsText,jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!--
+        状态流转（发布 / 下架 / 转草稿）。
+
+        ★ 三个状态的 PUBLISH_TIME 语义：
+            PUBLISHED   首次发布落 SYSDATE；重复发布保留首次发布时间（NVL 兜底）
+            UNPUBLISHED 下架但保留发布时间（历史可追溯）
+            DRAFT       回到草稿，清空发布时间（否则驾驶舱「本年新增」口径会失真）
+    -->
+    <update id="updateStatus">
+        UPDATE RS_RECORD
+           SET STATUS = #{status,jdbcType=VARCHAR},
+               PUBLISH_TIME = CASE #{status,jdbcType=VARCHAR}
+                                   WHEN 'PUBLISHED'   THEN NVL(PUBLISH_TIME, SYSDATE)
+                                   WHEN 'DRAFT'       THEN NULL
+                                   ELSE PUBLISH_TIME
+                              END,
+               UPDATE_TIME = SYSDATE,
+               UPDATE_BY = #{operator,jdbcType=VARCHAR}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+           AND DEL_FLAG = '0'
+    </update>
+
+    <!--
+        成果概览「最近更新」（实时查询，不进快照）。
+
+        ★ ROWNUM 包裹而非 FETCH FIRST #{limit}：12.1 的行限制子句只接受数字字面量。
+        ★ 排序键用 NVL(UPDATE_TIME, CREATE_TIME)，与口径视图的 EFFECTIVE_TIME 区分：
+          这里要的是"最近被改动"，不是"最近生效"。
+    -->
+    <select id="selectRecentForCockpit" resultType="avicit.form.resultshare.dto.ResultCockpitRecentItem">
+        SELECT * FROM (
+            SELECT R.ID AS "id",
+                   R.RESULT_CODE AS "resultCode",
+                   R.RESULT_NAME AS "resultName",
+                   R.CATEGORY_ID AS "categoryId",
+                   C.CATEGORY_NAME AS "categoryName",
+                   R.OWNER_ORG AS "ownerOrg",
+                   R.OWNER_USER AS "ownerUser",
+                   R.STATUS AS "status",
+                   TO_CHAR(NVL(R.UPDATE_TIME, R.CREATE_TIME),'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+              FROM RS_RECORD R
+              LEFT JOIN RS_CATEGORY C ON C.ID = R.CATEGORY_ID
+             WHERE R.DEL_FLAG = '0'
+             <if test="status != null and status != ''">
+                 AND R.STATUS = #{status,jdbcType=VARCHAR}
+             </if>
+             ORDER BY NVL(R.UPDATE_TIME, R.CREATE_TIME) DESC, R.ID DESC
+        )
+         WHERE ROWNUM &lt;= #{limit,jdbcType=NUMERIC}
+    </select>
+
+    <!-- ==================== 开放接口（对外全量清单） ==================== -->
+
+    <!--
+        对外可见口径：未删除 + 已发布。
+        草稿 / 下架一律不对外，避免外部系统拿到未定稿数据。
+    -->
+    <sql id="OpenApi_Filter">
+        WHERE R.DEL_FLAG = '0'
+          AND R.STATUS = 'PUBLISHED'
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND R.CATEGORY_ID IN
+            <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">
+                #{cid,jdbcType=NUMERIC}
+            </foreach>
+        </if>
+    </sql>
+
+    <select id="countOpenItems" resultType="long">
+        SELECT COUNT(*) FROM RS_RECORD R
+        <include refid="OpenApi_Filter"/>
+    </select>
+
+    <select id="selectOpenItems" resultType="avicit.form.resultshare.dto.OpenResultItem">
+        SELECT R.CATEGORY_CODE                     AS "categoryCode",
+               NVL(C.CATEGORY_NAME, R.CATEGORY_CODE) AS "categoryName",
+               R.RESULT_CODE                       AS "resultCode",
+               R.RESULT_NAME                       AS "resultName"
+          FROM RS_RECORD R
+          LEFT JOIN RS_CATEGORY C ON C.ID = R.CATEGORY_ID
+        <include refid="OpenApi_Filter"/>
+         ORDER BY R.CATEGORY_CODE, R.RESULT_CODE, R.ID
+    </select>
+
+    <!-- ==================== 全量对账 ==================== -->
+
+    <select id="selectSyncExternalIds" resultType="string">
+        SELECT R.EXTERNAL_ID
+          FROM RS_RECORD R
+         WHERE R.CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+           AND R.EXTERNAL_ID IS NOT NULL
+           AND R.DEL_FLAG = '0'
+    </select>
+
+    <!--
+        对账软删：置 DEL_FLAG='1' 进回收站（可恢复），不做物理删除。
+        EXTERNAL_ID 非空的记录才可能来自同步，人工录入的 EXTERNAL_ID 为 NULL，天然不受影响。
+    -->
+    <update id="markDeletedByExternalIds">
+        UPDATE RS_RECORD
+           SET DEL_FLAG = '1',
+               UPDATE_TIME = SYSDATE,
+               UPDATE_BY = 'SYNC:RECONCILE'
+         WHERE CATEGORY_ID = #{categoryId,jdbcType=NUMERIC}
+           AND DEL_FLAG = '0'
+           AND EXTERNAL_ID IN
+        <foreach collection="externalIds" item="eid" open="(" separator="," close=")">
+            #{eid}
+        </foreach>
+    </update>
+
+</mapper>

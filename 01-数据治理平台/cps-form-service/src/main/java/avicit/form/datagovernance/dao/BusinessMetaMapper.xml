@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessMetaMapper - 业务元数据查询 Mapper (Oracle 版)
+    功能说明：
+        提供业务元数据相关的查询功能，包括表存在性检查、
+        表字段信息查询、列业务元数据、表业务元数据、
+        已审批业务术语等查询操作。
+    涉及视图/表：ALL_TABLES, ALL_TAB_COLUMNS, ALL_COL_COMMENTS,
+            DG_COLUMN_BUSINESS_META, DG_TABLE_BUSINESS_META,
+            DG_BUSINESS_DOMAIN, DG_BUSINESS_TERM
+    重要约定：tablespace 参数代表表空间名（TABLESPACE_NAME），而非 Oracle 用户名（owner）
+    命名空间：avicit.form.datagovernance.dao.BusinessMetaDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessMetaDao">
+
+    <!--
+        检查表是否存在 (Oracle: 使用 ALL_TABLES，按业务表空间过滤)
+    -->
+    <select id="checkTableExists" resultType="boolean">
+        SELECT COUNT(*) FROM ALL_TABLES
+        WHERE TABLE_NAME = #{tableName}
+          AND (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        <![CDATA[ AND ROWNUM <= 1 ]]>
+    </select>
+
+    <!--
+        获取表的字段列表（含注释）(Oracle: 使用 ALL_TAB_COLUMNS + ALL_COL_COMMENTS)
+    -->
+    <select id="getTableColumns" resultType="avicit.form.datagovernance.entity.OracleColumnInfo">
+        SELECT
+            C.COLUMN_NAME    AS "columnName",
+            C.DATA_TYPE      AS "dataType",
+            C.DATA_LENGTH    AS "dataLength",
+            C.DATA_PRECISION AS "dataPrecision",
+            C.DATA_SCALE     AS "dataScale",
+            C.NULLABLE       AS "nullable",
+            CC.COMMENTS      AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        INNER JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        <!--
+            ★ 性能：ALL_COL_COMMENTS 先按治理白名单预过滤再 LEFT JOIN。
+              实测（本机 LCQD；ALL_COL_COMMENTS 全量 44890 行，SYS 占 45%）：全量 LEFT JOIN 是列查询的最大成本项。
+              已验证收益：全量列查询 4.82s -> 2.66s（1.81x）；单表列查询（10 表循环）1.17s -> 0.72s（1.63x），
+              两处结果集均逐行一致（外层已限定 OWNER 白名单，预过滤不改变匹配集合）。
+              匹配键仍是 (OWNER, TABLE_NAME, COLUMN_NAME) 三键，不得增删条件。
+        -->
+        LEFT JOIN (
+            SELECT CC.OWNER, CC.TABLE_NAME, CC.COLUMN_NAME, CC.COMMENTS
+              FROM ALL_COL_COMMENTS CC
+             WHERE CC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND C.TABLE_NAME = #{tableName}
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY C.COLUMN_ID
+    </select>
+
+    <!--
+        获取列业务元数据
+        【P0 修复 2026-07-29】原 SQL 引用 BUSINESS_NAME / BUSINESS_DESC 列不存在
+              （DDL 中 DG_COLUMN_BUSINESS_META 实际列为 COLUMN_ALIAS / DESCRIPTION）。
+              为保持前端契约，仍以 "businessName" / "businessDesc" 作为别名返回给实体类。
+        【V5.0 升级 2026-08-01】新增 SECURITY_CATEGORY / SECURITY_LEVEL 字段（GB/T 43697），
+              与 DG_TABLE_BUSINESS_META 保持一致；SENSITIVE_LEVEL 仅作兼容读取，已标注 @Deprecated。
+    -->
+    <select id="getColumnBusinessMeta" resultType="avicit.form.datagovernance.entity.ColumnBusinessMeta">
+        SELECT
+            CM.COLUMN_NAME       AS "columnName",
+            CM.TABLE_NAME        AS "tableName",
+            COALESCE(CM.COLUMN_ALIAS, '') AS "businessName",
+            COALESCE(CM.DESCRIPTION, '')  AS "businessDesc",
+            COALESCE(CM.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            COALESCE(CM.DATA_DOMAIN, '') AS "dataDomain",
+            COALESCE(CM.SECURITY_CATEGORY, '') AS "securityCategory",
+            COALESCE(CM.SECURITY_LEVEL, '')  AS "securityLevel"
+        FROM DG_COLUMN_BUSINESS_META CM
+        WHERE CM.TABLE_NAME = #{tableName}
+    </select>
+
+    <!--
+        获取表业务元数据
+        【P0 修复 2026-07-29】原 SQL 引用 BUSINESS_NAME / BUSINESS_DESC 列不存在
+              （DDL 中 DG_TABLE_BUSINESS_META 实际列为 TABLE_ALIAS / DESCRIPTION）；
+              同时修复 BD.DOMAIN_DESC 列不存在（DG_BUSINESS_DOMAIN 实际列为 DESCRIPTION）。
+              为保持前端契约，仍以 "businessName" / "businessDesc" / "domainDesc" 作为别名返回给实体类。
+    -->
+    <select id="getTableBusinessMeta" resultType="avicit.form.datagovernance.entity.TableBusinessInfo">
+        SELECT
+            TM.TABLE_NAME        AS "tableName",
+            COALESCE(TM.TABLE_ALIAS, '') AS "businessName",
+            COALESCE(TM.DESCRIPTION, '') AS "businessDesc",
+            COALESCE(TM.OWNER_USER, '')  AS "dataOwner",
+            COALESCE(BD.DOMAIN_NAME, '') AS "domainName",
+            COALESCE(BD.DESCRIPTION, '') AS "domainDesc"
+        FROM DG_TABLE_BUSINESS_META TM
+        LEFT JOIN DG_BUSINESS_DOMAIN BD ON TM.DOMAIN_ID = BD.ID
+        WHERE TM.TABLE_NAME = #{tableName}
+    </select>
+
+    <!--
+        获取所有业务表名称（用于 NL2SQL 问题建议 / 数据标准绑定页）(Oracle: 使用 ALL_TABLES)
+        注意：本查询带 ROWNUM<=50 截断，且被 NL2SQL / 要素映射等 4 处共用，
+              数据标准绑定的「按表管理」请改用 getTablesPaged / countTables。
+    -->
+    <select id="getAllTables" resultType="java.util.HashMap">
+        SELECT TABLE_NAME AS "TABLE_NAME",
+               OWNER AS "OWNER",
+               TABLESPACE_NAME AS "TABLESPACE_NAME"
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+          <![CDATA[ AND ROWNUM <= 50 ]]>
+    </select>
+
+    <!--
+        治理边界内物理表的公共过滤条件（2026-09-12 新增）
+    -->
+    <sql id="tableScopeWhere">
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+    </sql>
+
+    <!--
+        按表名精确查询所属表空间（2026-11-06 新增）
+        用途：数据标准绑定时 tablespaceName 为空的兜底解析。
+        ★ 原实现遍历 getAllTables()，而后者带 ROWNUM<=50 截断，
+          导致治理边界内 600+ 张表解析不到、被兜底成 "DEFAULT"（绑定到错误物理锚点）。
+        ★ 必须放在 tableScopeWhere 之后：MyBatis 的 <include> 在解析时按顺序取片段。
+    -->
+    <select id="findTablespaceByTableName" resultType="java.lang.String">
+        SELECT TABLESPACE_NAME
+        FROM ALL_TABLES
+        <include refid="tableScopeWhere"/>
+          AND TABLE_NAME = #{tableName}
+          <![CDATA[ AND ROWNUM <= 1 ]]>
+    </select>
+
+    <!--
+        标准绑定「按表管理」专用：按表空间 / 关键字筛选 + 分页查询物理表（2026-09-12 新增）
+
+        背景：原 getAllTables 带 ROWNUM<=50，治理边界内实为 685 张表（CPS_MDS 的 329 张全部不可见），
+              导致绑定页无法选中大部分表。因 getAllTables 被 4 处共用，此处另开分页查询，
+              保持既有调用方行为不变。
+
+        去重维度：(TABLESPACE_NAME, TABLE_NAME) —— 实测治理边界内 685 行 = 685 个组合，天然唯一；
+                  而按 TABLE_NAME 去重会错误合并"同名不同表空间"的表（672 个表名有 685 行）。
+    -->
+    <select id="getTablesPaged" resultType="java.util.HashMap">
+        SELECT TABLESPACE_NAME AS "TABLESPACE_NAME",
+               TABLE_NAME AS "TABLE_NAME",
+               MIN(OWNER) AS "OWNER"
+        FROM ALL_TABLES
+        <include refid="tableScopeWhere"/>
+        <if test="tablespace != null and tablespace != ''">
+            AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND UPPER(TABLE_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+        </if>
+        GROUP BY TABLESPACE_NAME, TABLE_NAME
+        ORDER BY TABLESPACE_NAME, TABLE_NAME
+        OFFSET #{offset} ROWS FETCH NEXT #{limit} ROWS ONLY
+    </select>
+
+    <!-- 与 getTablesPaged 条件完全保持一致（分页与总数必须同源，否则页码会错乱） -->
+    <select id="countTables" resultType="int">
+        SELECT COUNT(*)
+        FROM (
+            SELECT TABLESPACE_NAME, TABLE_NAME
+            FROM ALL_TABLES
+            <include refid="tableScopeWhere"/>
+            <if test="tablespace != null and tablespace != ''">
+                AND TABLESPACE_NAME = #{tablespace}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND UPPER(TABLE_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+            </if>
+            GROUP BY TABLESPACE_NAME, TABLE_NAME
+        )
+    </select>
+
+    <!-- 治理边界内的表空间清单（供「按表管理」与「新建绑定」的表空间下拉使用） -->
+    <select id="getTablespaces" resultType="java.lang.String">
+        SELECT DISTINCT TABLESPACE_NAME
+        FROM ALL_TABLES
+        <include refid="tableScopeWhere"/>
+        ORDER BY TABLESPACE_NAME
+    </select>
+
+    <!--
+        获取已审批的业务术语列表
+        【P0 修复 2026-07-29】原 SQL 引用 TERM_DESC 列不存在（DDL 中 DG_BUSINESS_TERM 实际列为 DEFINITION），
+              Oracle 报 ORA-00904: "TERM_DESC": invalid identifier。
+              实体类 BusinessTerm.definition 字段已存在，与 DDL DEFINITION 列对应。
+    -->
+    <select id="getApprovedBusinessTerms" resultType="avicit.form.datagovernance.entity.BusinessTerm">
+        SELECT
+            TERM_CODE        AS "termCode",
+            TERM_NAME        AS "termName",
+            COALESCE(DEFINITION, EMPTY_CLOB()) AS "definition",
+            RELATED_TABLES   AS "relatedTables",
+            RELATED_COLUMNS  AS "relatedColumns"
+        FROM DG_BUSINESS_TERM
+        WHERE STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        一次取全部治理范围内物理表（表空间 + 表名），供 /schema/tree 构树使用。
+        替代原先「按表空间循环调 getTablesByTablespace」的 N+1（本机 4 次 / 内网 20+ 次串行字典查询）。
+        ★ 过滤条件与原 getTablesByTablespace 完全一致（OWNER 白名单 + DG_/RS_ 前缀排除），否则树内容会变。
+        ★ 刻意不加 TABLESPACE_NAME IS NOT NULL：与原逻辑保持一致（原按具体表空间查，隐含非空）；
+          由 Java 侧按 getTablespaceList() 的顺序遍历，不在列表里的表空间自然被忽略。
+        ★ 原 getTablesByTablespace 带 DISTINCT TABLE_NAME（同一表空间内同表名只出现一次）；
+          此处返回 (表空间, 表名) 明细，由 Java 侧用 LinkedHashSet 去重，保证与原先逐字节等价的表集合。
+    -->
+    <select id="findAllTablesWithTablespace" resultType="java.util.HashMap">
+        SELECT TABLESPACE_NAME AS "TABLESPACE_NAME",
+               TABLE_NAME      AS "TABLE_NAME"
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLE_NAME NOT LIKE 'DG\_%' ESCAPE '\'
+          AND TABLE_NAME NOT LIKE 'RS\_%' ESCAPE '\'
+        ORDER BY TABLESPACE_NAME, TABLE_NAME
+    </select>
+
+    <!--
+        治理范围内物理表的表注释（2026-11-06 新增）
+        用途：/schema/table-summaries 返回 tableComment，前端「批量绑定表」与「关联数据资产」
+              用它作为表中文名展示，并在建档（绑定未纳管表）时回填 TABLE_ALIAS。
+        ★ 过滤条件与 findAllTablesWithTablespace 完全一致，保证两张清单表集合一致。
+        ★ ALL_TAB_COMMENTS 与本表按 OWNER + TABLE_NAME 关联（对象名在 schema 内唯一，不会重复）。
+    -->
+    <select id="findAllTableComments" resultType="java.util.HashMap">
+        SELECT t.TABLESPACE_NAME AS "TABLESPACE_NAME",
+               t.TABLE_NAME      AS "TABLE_NAME",
+               MAX(c.COMMENTS)   AS "COMMENTS"
+        FROM ALL_TABLES t
+        LEFT JOIN ALL_TAB_COMMENTS c
+               ON c.OWNER = t.OWNER
+              AND c.TABLE_NAME = t.TABLE_NAME
+        WHERE (t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND t.TABLE_NAME NOT LIKE 'DG\_%' ESCAPE '\'
+          AND t.TABLE_NAME NOT LIKE 'RS\_%' ESCAPE '\'
+        GROUP BY t.TABLESPACE_NAME, t.TABLE_NAME
+    </select>
+
+    <!--
+        批量取多张表的列明细（含注释）——替代「每张表一次 getTableColumns」的 N+1。
+        ★ SELECT 列（别名保持与 getTableColumns 一致，额外补 tableName / tablespace 便于 Java 侧分组）
+          与 WHERE 过滤条件必须与 getTableColumns 完全一致，仅把单表等值改为 IN 列表。
+        ★ resultType 用 HashMap（而非 OracleColumnInfo）：OracleColumnInfo 无 tableName/tablespace 属性，
+          为不给实体加字段（可能影响其它映射），改用轻量 Map 承载分组键。调用方只传当前页的表名（本页 10~200 张）。
+        ★ ORDER BY C.TABLE_NAME, C.COLUMN_ID：与原 getTableColumns 的 COLUMN_ID 排序口径一致（组内列序不变）。
+    -->
+    <select id="getTableColumnsBatch" resultType="java.util.HashMap">
+        SELECT
+            C.TABLE_NAME     AS "tableName",
+            COALESCE(T.TABLESPACE_NAME, '') AS "tablespace",
+            C.COLUMN_NAME    AS "columnName",
+            C.DATA_TYPE      AS "dataType",
+            C.DATA_LENGTH    AS "dataLength",
+            C.DATA_PRECISION AS "dataPrecision",
+            C.DATA_SCALE     AS "dataScale",
+            C.NULLABLE       AS "nullable",
+            CC.COMMENTS      AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        INNER JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        <!--
+            ★ 性能：ALL_COL_COMMENTS 先按治理白名单预过滤再 LEFT JOIN。
+              实测（本机 LCQD；ALL_COL_COMMENTS 全量 44890 行，SYS 占 45%）：全量 LEFT JOIN 是列查询的最大成本项。
+              已验证收益：全量列查询 4.82s -> 2.66s（1.81x）；单表列查询（10 表循环）1.17s -> 0.72s（1.63x），
+              两处结果集均逐行一致（外层已限定 OWNER 白名单，预过滤不改变匹配集合）。
+              匹配键仍是 (OWNER, TABLE_NAME, COLUMN_NAME) 三键，不得增删条件。
+        -->
+        LEFT JOIN (
+            SELECT CC.OWNER, CC.TABLE_NAME, CC.COLUMN_NAME, CC.COMMENTS
+              FROM ALL_COL_COMMENTS CC
+             WHERE CC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND C.TABLE_NAME IN
+          <foreach collection="tableNames" item="tn" open="(" separator="," close=")">
+              #{tn}
+          </foreach>
+        ORDER BY C.TABLE_NAME, C.COLUMN_ID
+    </select>
+
+</mapper>

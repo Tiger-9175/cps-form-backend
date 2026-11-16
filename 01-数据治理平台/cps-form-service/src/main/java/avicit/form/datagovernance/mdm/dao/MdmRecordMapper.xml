@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    MdmRecordMapper - 主数据记录 Mapper
+    功能说明：
+        管理主数据记录（MDM Record）的增删改查操作，
+        包括查重、黄金记录管理、版本历史、合并日志。
+        支持按关键字/状态/名称模糊搜索。
+    所属表：DG_MDM_RECORD / DG_MDM_RECORD_VERSION / DG_MDM_MERGE_LOG
+    命名空间：avicit.form.datagovernance.mdm.dao.MdmRecordDao
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmRecordDao">
+
+    <!-- ======================== DG_MDM_RECORD 主数据记录 ======================== -->
+
+    <!-- 查询记录列表（支持关键字、状态过滤） -->
+    <select id="findRecords" resultType="avicit.form.datagovernance.mdm.entity.MdmRecord">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            RECORD_CODE     AS "recordCode",
+            RECORD_NAME     AS "recordName",
+            COALESCE(STATUS, 'ACTIVE')   AS "status",
+            COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
+            COALESCE(SOURCE, '')         AS "source",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_RECORD
+        <where>
+            <if test="domainId != null">
+                DOMAIN_ID = #{domainId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (RECORD_CODE LIKE '%' || #{keyword} || '%'
+                     OR RECORD_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY UPDATE_TIME DESC, ID ASC
+    </select>
+
+    <!-- 根据ID查询记录 -->
+    <select id="findRecordById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmRecord">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            RECORD_CODE     AS "recordCode",
+            RECORD_NAME     AS "recordName",
+            COALESCE(STATUS, 'ACTIVE')   AS "status",
+            COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
+            COALESCE(SOURCE, '')         AS "source",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_RECORD
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据编码查询记录 -->
+    <select id="findRecordByCode" parameterType="string" resultType="avicit.form.datagovernance.mdm.entity.MdmRecord">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            RECORD_CODE     AS "recordCode",
+            RECORD_NAME     AS "recordName",
+            COALESCE(STATUS, 'ACTIVE')   AS "status",
+            COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
+            COALESCE(SOURCE, '')         AS "source",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_RECORD
+        WHERE RECORD_CODE = #{recordCode}
+    </select>
+
+    <!-- 查询域下黄金记录列表 -->
+    <select id="findGoldenRecordsByDomain" resultType="avicit.form.datagovernance.mdm.entity.MdmRecord">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            RECORD_CODE     AS "recordCode",
+            RECORD_NAME     AS "recordName",
+            COALESCE(STATUS, 'ACTIVE')   AS "status",
+            COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
+            COALESCE(SOURCE, '')         AS "source",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_RECORD
+        WHERE DOMAIN_ID = #{domainId}
+          AND IS_GOLDEN = 'Y'
+        ORDER BY ID ASC
+    </select>
+
+    <!-- 新增主数据记录 -->
+    <insert id="insertRecord">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_RECORD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_RECORD (
+            ID, DOMAIN_ID, RECORD_CODE, RECORD_NAME,
+            STATUS, IS_GOLDEN, SOURCE, CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainId}, #{recordCode}, #{recordName, jdbcType=VARCHAR},
+            COALESCE(#{status, jdbcType=VARCHAR}, 'ACTIVE'), COALESCE(#{isGolden, jdbcType=VARCHAR}, 'N'), #{source, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 更新主数据记录 -->
+    <update id="updateRecord">
+        UPDATE DG_MDM_RECORD
+        SET
+            RECORD_CODE     = #{recordCode},
+            RECORD_NAME     = #{recordName, jdbcType=VARCHAR},
+            STATUS          = #{status, jdbcType=VARCHAR},
+            IS_GOLDEN       = #{isGolden, jdbcType=VARCHAR},
+            SOURCE          = #{source, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 标记为黄金记录 -->
+    <update id="markGolden" parameterType="long">
+        UPDATE DG_MDM_RECORD
+        SET IS_GOLDEN = 'Y', UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 将域下所有记录标记为非黄金记录 -->
+    <update id="markNotGoldenByDomain" parameterType="long">
+        UPDATE DG_MDM_RECORD
+        SET IS_GOLDEN = 'N', UPDATE_TIME = SYSDATE
+        WHERE DOMAIN_ID = #{domainId}
+    </update>
+
+    <!-- 删除主数据记录 -->
+    <delete id="deleteRecord" parameterType="long">
+        DELETE FROM DG_MDM_RECORD WHERE ID = #{id}
+    </delete>
+
+    <!-- ======================== DG_MDM_RECORD_VERSION 版本历史 ======================== -->
+
+    <!-- 查询记录的所有版本 -->
+    <select id="findVersionsByRecordId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmRecordVersion">
+        SELECT
+            ID              AS "id",
+            RECORD_ID       AS "recordId",
+            VERSION_NO      AS "versionNo",
+            RECORD_DATA     AS "recordData",
+            COALESCE(CHANGE_TYPE, 'UPDATE') AS "changeType",
+            COALESCE(CHANGE_USER, '')       AS "changeUser",
+            CHANGE_TIME     AS "changeTime",
+            COALESCE(DESCRIPTION, '')       AS "description"
+        FROM DG_MDM_RECORD_VERSION
+        WHERE RECORD_ID = #{recordId}
+        ORDER BY VERSION_NO DESC
+    </select>
+
+    <!-- 新增版本记录 -->
+    <insert id="insertVersion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_RECORD_VERSION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_RECORD_VERSION (
+            ID, RECORD_ID, VERSION_NO, RECORD_DATA,
+            CHANGE_TYPE, CHANGE_USER, CHANGE_TIME, DESCRIPTION
+        ) VALUES (
+            #{id}, #{recordId}, #{versionNo}, #{recordData, jdbcType=CLOB},
+            #{changeType, jdbcType=VARCHAR}, #{changeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!-- ======================== DG_MDM_MERGE_LOG 合并日志 ======================== -->
+
+    <!-- 查询记录的合并日志 -->
+    <select id="findMergeLogsByRecordId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmMergeLog">
+        SELECT
+            ID              AS "id",
+            RECORD_ID       AS "recordId",
+            COALESCE(MERGE_TYPE, 'MERGE')       AS "mergeType",
+            SOURCE_RECORD_ID    AS "sourceRecordId",
+            TARGET_RECORD_ID    AS "targetRecordId",
+            COALESCE(MERGE_USER, '')            AS "mergeUser",
+            MERGE_TIME      AS "mergeTime",
+            COALESCE(DESCRIPTION, '')           AS "description"
+        FROM DG_MDM_MERGE_LOG
+        WHERE RECORD_ID = #{recordId}
+        ORDER BY MERGE_TIME DESC
+    </select>
+
+    <!-- 新增合并日志 -->
+    <insert id="insertMergeLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_MERGE_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_MERGE_LOG (
+            ID, RECORD_ID, MERGE_TYPE, SOURCE_RECORD_ID,
+            TARGET_RECORD_ID, MERGE_USER, MERGE_TIME, DESCRIPTION
+        ) VALUES (
+            #{id}, #{recordId}, #{mergeType, jdbcType=VARCHAR}, #{sourceRecordId, jdbcType=NUMERIC},
+            #{targetRecordId, jdbcType=NUMERIC}, #{mergeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!-- ======================== 统计 ======================== -->
+
+    <!-- 统计域下黄金记录数 -->
+    <select id="countGoldenRecordsByDomain" parameterType="long" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_MDM_RECORD
+        WHERE DOMAIN_ID = #{domainId}
+          AND IS_GOLDEN = 'Y'
+    </select>
+
+    <!-- 统计域下所有记录数 -->
+    <select id="countAllRecordsByDomain" parameterType="long" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_MDM_RECORD
+        WHERE DOMAIN_ID = #{domainId}
+    </select>
+
+</mapper>

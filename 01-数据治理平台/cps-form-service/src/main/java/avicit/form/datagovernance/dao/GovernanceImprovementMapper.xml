@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.GovernanceImprovementDao">
+
+    <resultMap id="improvementResultMap" type="avicit.form.datagovernance.entity.GovernanceImprovement">
+        <id     property="id"              column="ID"/>
+        <result property="orgCode"         column="ORG_CODE"/>
+        <result property="dimCode"         column="DIM_CODE"/>
+        <result property="snapshotId"      column="SNAPSHOT_ID"/>
+        <result property="title"           column="TITLE"/>
+        <result property="description"     column="DESCRIPTION"/>
+        <result property="suggestedAction" column="SUGGESTED_ACTION"/>
+        <result property="status"          column="STATUS"/>
+        <result property="priority"        column="PRIORITY"/>
+        <result property="assignee"        column="ASSIGNEE"/>
+        <result property="targetScore"     column="TARGET_SCORE"/>
+        <result property="actualImprove"   column="ACTUAL_IMPROVE"/>
+        <result property="resolveNote"     column="RESOLVE_NOTE"/>
+        <result property="createTime"      column="CREATE_TIME"/>
+        <result property="updateTime"      column="UPDATE_TIME"/>
+        <result property="resolveTime"     column="RESOLVE_TIME"/>
+    </resultMap>
+
+    <!-- 插入改进建议 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.GovernanceImprovement">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_GOVERNANCE_IMPROVEMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_GOVERNANCE_IMPROVEMENT (
+            ID, ORG_CODE, DIM_CODE, SNAPSHOT_ID,
+            TITLE, DESCRIPTION, SUGGESTED_ACTION,
+            STATUS, PRIORITY, ASSIGNEE,
+            TARGET_SCORE, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id, jdbcType=NUMERIC}, #{orgCode, jdbcType=VARCHAR}, #{dimCode, jdbcType=VARCHAR}, #{snapshotId, jdbcType=NUMERIC},
+            #{title, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR}, #{suggestedAction, jdbcType=VARCHAR},
+            #{status, jdbcType=VARCHAR}, #{priority, jdbcType=VARCHAR}, #{assignee, jdbcType=VARCHAR},
+            #{targetScore, jdbcType=NUMERIC}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" resultMap="improvementResultMap">
+        SELECT * FROM DG_GOVERNANCE_IMPROVEMENT WHERE ID = #{id}
+    </select>
+
+    <!-- 查询改进建议列表 -->
+    <select id="findList" resultMap="improvementResultMap">
+        SELECT * FROM DG_GOVERNANCE_IMPROVEMENT
+        WHERE 1=1
+        <if test="orgCode != null and orgCode != ''">
+            AND ORG_CODE = #{orgCode}
+        </if>
+        <if test="status != null and status != ''">
+            AND STATUS = #{status}
+        </if>
+        <if test="dimCode != null and dimCode != ''">
+            AND DIM_CODE = #{dimCode}
+        </if>
+        ORDER BY
+            CASE PRIORITY WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 WHEN 'LOW' THEN 2 END,
+            CREATE_TIME DESC
+    </select>
+
+    <!-- 更新改进建议 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.GovernanceImprovement">
+        UPDATE DG_GOVERNANCE_IMPROVEMENT
+        SET UPDATE_TIME = SYSDATE
+        <if test="status != null and status != ''">
+            , STATUS = #{status}
+        </if>
+        <if test="assignee != null and assignee != ''">
+            , ASSIGNEE = #{assignee}
+        </if>
+        <if test="actualImprove != null">
+            , ACTUAL_IMPROVE = #{actualImprove}
+        </if>
+        <if test="resolveNote != null">
+            , RESOLVE_NOTE = #{resolveNote}
+        </if>
+        <if test="status != null and (status == 'RESOLVED' or status == 'CLOSED')">
+            , RESOLVE_TIME = SYSDATE
+        </if>
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 统计改进建议 -->
+    <select id="countImprovements" resultType="int">
+        SELECT COUNT(*) FROM DG_GOVERNANCE_IMPROVEMENT WHERE ORG_CODE = #{orgCode}
+    </select>
+
+    <select id="countOpenImprovements" resultType="int">
+        SELECT COUNT(*) FROM DG_GOVERNANCE_IMPROVEMENT
+        WHERE ORG_CODE = #{orgCode} AND STATUS IN ('OPEN', 'IN_PROGRESS')
+    </select>
+
+</mapper>

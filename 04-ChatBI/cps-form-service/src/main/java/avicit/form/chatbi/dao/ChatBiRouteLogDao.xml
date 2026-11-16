@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiRouteLogDao">
+
+    <insert id="insert">
+        INSERT INTO CHATBI_ROUTE_LOG (
+            ID, SESSION_ID, USER_ID, QUESTION, RECALL_JSON, CANDIDATES_JSON,
+            SELECTED_METRIC, CONFIDENCE, HIT_MODE, NEED_CLARIFY, CREATE_TIME
+        ) VALUES (
+            SEQ_CHATBI_ROUTE_LOG.NEXTVAL, #{sessionId}, #{userId}, #{question},
+            #{recallJson, jdbcType=CLOB}, #{candidatesJson, jdbcType=CLOB},
+            #{selectedMetric, jdbcType=VARCHAR}, #{confidence, jdbcType=NUMERIC},
+            #{hitMode, jdbcType=VARCHAR}, #{needClarify, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="stats" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(1) AS "total",
+               NVL(SUM(CASE WHEN HIT_MODE = 'DIRECT' THEN 1 ELSE 0 END), 0) AS "direct",
+               NVL(SUM(CASE WHEN HIT_MODE = 'NONE' THEN 1 ELSE 0 END), 0) AS "noMatch",
+               NVL(SUM(CASE WHEN HIT_MODE = 'CLARIFY' THEN 1 ELSE 0 END), 0) AS "clarify",
+               NVL(SUM(CASE WHEN HIT_MODE = 'CANDIDATE' THEN 1 ELSE 0 END), 0) AS "candidate",
+               NVL(SUM(CASE WHEN HIT_MODE IN ('FOLLOW_UP', 'RULE_FOLLOW_UP') THEN 1 ELSE 0 END), 0) AS "followUp",
+               NVL(SUM(CASE WHEN NEED_CLARIFY = 'Y' THEN 1 ELSE 0 END), 0) AS "needClarify"
+          FROM CHATBI_ROUTE_LOG
+         WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+    </select>
+
+    <select id="trend" resultType="java.util.LinkedHashMap">
+        SELECT TO_CHAR(TRUNC(CREATE_TIME), 'MM-DD') AS "day",
+               COUNT(1) AS "total",
+               NVL(SUM(CASE WHEN HIT_MODE = 'NONE' THEN 1 ELSE 0 END), 0) AS "noMatch",
+               NVL(SUM(CASE WHEN HIT_MODE = 'DIRECT' THEN 1 ELSE 0 END), 0) AS "direct"
+          FROM CHATBI_ROUTE_LOG
+         WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+         GROUP BY TRUNC(CREATE_TIME)
+         ORDER BY TRUNC(CREATE_TIME)
+    </select>
+
+    <select id="findUnmatched" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT QUESTION AS "question",
+                   COUNT(1) AS "count",
+                   TO_CHAR(MAX(CREATE_TIME), 'YYYY-MM-DD HH24:MI:SS') AS "lastTime"
+              FROM CHATBI_ROUTE_LOG
+             WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+               AND (SELECTED_METRIC IS NULL OR HIT_MODE = 'NONE')
+             GROUP BY QUESTION
+             ORDER BY COUNT(1) DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="topMetrics" resultType="java.util.LinkedHashMap">
+        SELECT NVL(SELECTED_METRIC, '(none)') AS "metric",
+               COUNT(1) AS "count"
+          FROM CHATBI_ROUTE_LOG
+         WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+         GROUP BY SELECTED_METRIC
+         ORDER BY COUNT(1) DESC
+    </select>
+
+</mapper>

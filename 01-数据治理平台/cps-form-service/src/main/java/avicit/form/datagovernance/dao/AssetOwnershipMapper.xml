@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetOwnershipMapper - 资产权属 Mapper
+    功能说明：
+        管理业务对象的三类权属角色（归属方/处理方/运营方）的增删改查与分页，
+        每类权属含部门ID/名称与用户ID/名称。权属状态包括：
+        registered-已登记 / pending-待确认 / transferred-已移交。
+    所属表：DG_ASSET_OWNERSHIP
+    主键序列：SEQ_DG_ASSET_OWNERSHIP
+    命名空间：avicit.form.datagovernance.dao.AssetOwnershipDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetOwnershipDao">
+
+    <!-- 复用：资产权属查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetOwnershipColumns">
+        ID                          AS "id",
+        BUSINESS_OBJECT_ID          AS "businessObjectId",
+        HOLDING_DEPT_ID             AS "holdingDeptId",
+        COALESCE(HOLDING_DEPT_NAME, '')     AS "holdingDeptName",
+        HOLDING_USER_ID             AS "holdingUserId",
+        COALESCE(HOLDING_USER_NAME, '')     AS "holdingUserName",
+        PROCESSING_DEPT_ID          AS "processingDeptId",
+        COALESCE(PROCESSING_DEPT_NAME, '')  AS "processingDeptName",
+        PROCESSING_USER_ID          AS "processingUserId",
+        COALESCE(PROCESSING_USER_NAME, '')  AS "processingUserName",
+        OPERATING_DEPT_ID           AS "operatingDeptId",
+        COALESCE(OPERATING_DEPT_NAME, '')   AS "operatingDeptName",
+        OPERATING_USER_ID           AS "operatingUserId",
+        COALESCE(OPERATING_USER_NAME, '')   AS "operatingUserName",
+        COALESCE(OWNERSHIP_STATUS, '')      AS "ownershipStatus",
+        COALESCE(OWNERSHIP_DESC, '')        AS "ownershipDesc",
+        CREATE_TIME                 AS "createTime",
+        UPDATE_TIME                 AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <!-- 复用：动态查询条件（被 selectPage / selectCount 共享，统一访问 #{condition.xxx}） -->
+    <sql id="conditionWhere">
+        <where>
+            <if test="condition.businessObjectId != null">
+                AND BUSINESS_OBJECT_ID = #{condition.businessObjectId}
+            </if>
+            <if test="condition.holdingUserId != null">
+                AND HOLDING_USER_ID = #{condition.holdingUserId}
+            </if>
+            <if test="condition.processingUserId != null">
+                AND PROCESSING_USER_ID = #{condition.processingUserId}
+            </if>
+            <if test="condition.operatingUserId != null">
+                AND OPERATING_USER_ID = #{condition.operatingUserId}
+            </if>
+            <if test="condition.ownershipStatus != null and condition.ownershipStatus != ''">
+                AND OWNERSHIP_STATUS = #{condition.ownershipStatus}
+            </if>
+            <if test="condition.holdingDeptId != null">
+                AND HOLDING_DEPT_ID = #{condition.holdingDeptId}
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        查询所有资产权属记录
+        说明：按业务对象ID、ID 升序排列。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.AssetOwnership">
+        SELECT <include refid="assetOwnershipColumns"/>
+        FROM DG_ASSET_OWNERSHIP
+        ORDER BY BUSINESS_OBJECT_ID ASC, ID ASC
+    </select>
+
+    <!--
+        根据业务对象ID查询权属信息
+        说明：一个业务对象对应一条权属记录，按业务对象ID唯一定位。
+    -->
+    <select id="findByBusinessObjectId" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetOwnership">
+        SELECT <include refid="assetOwnershipColumns"/>
+        FROM DG_ASSET_OWNERSHIP
+        WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+    </select>
+
+    <!--
+        新增资产权属（登记确权）
+        说明：使用序列 SEQ_DG_ASSET_OWNERSHIP 在 INSERT 之前生成主键并回写到 params.id，
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_OWNERSHIP.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_OWNERSHIP (
+            ID, BUSINESS_OBJECT_ID,
+            HOLDING_DEPT_ID, HOLDING_DEPT_NAME, HOLDING_USER_ID, HOLDING_USER_NAME,
+            PROCESSING_DEPT_ID, PROCESSING_DEPT_NAME, PROCESSING_USER_ID, PROCESSING_USER_NAME,
+            OPERATING_DEPT_ID, OPERATING_DEPT_NAME, OPERATING_USER_ID, OPERATING_USER_NAME,
+            OWNERSHIP_STATUS, OWNERSHIP_DESC, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{businessObjectId},
+            #{holdingDeptId}, #{holdingDeptName}, #{holdingUserId}, #{holdingUserName},
+            #{processingDeptId}, #{processingDeptName}, #{processingUserId}, #{processingUserName},
+            #{operatingDeptId}, #{operatingDeptName}, #{operatingUserId}, #{operatingUserName},
+            #{ownershipStatus}, #{ownershipDesc}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        更新资产权属（仅更新非空字段，如权属移交）
+        说明：使用 &lt;if&gt; 动态拼接 SET 子句，避免覆盖为 NULL；
+              更新时间自动置为 SYSDATE。
+    -->
+    <update id="update" parameterType="map">
+        UPDATE DG_ASSET_OWNERSHIP
+        <set>
+            <if test="businessObjectId != null">BUSINESS_OBJECT_ID = #{businessObjectId},</if>
+            <if test="holdingDeptId != null">HOLDING_DEPT_ID = #{holdingDeptId},</if>
+            <if test="holdingDeptName != null">HOLDING_DEPT_NAME = #{holdingDeptName},</if>
+            <if test="holdingUserId != null">HOLDING_USER_ID = #{holdingUserId},</if>
+            <if test="holdingUserName != null">HOLDING_USER_NAME = #{holdingUserName},</if>
+            <if test="processingDeptId != null">PROCESSING_DEPT_ID = #{processingDeptId},</if>
+            <if test="processingDeptName != null">PROCESSING_DEPT_NAME = #{processingDeptName},</if>
+            <if test="processingUserId != null">PROCESSING_USER_ID = #{processingUserId},</if>
+            <if test="processingUserName != null">PROCESSING_USER_NAME = #{processingUserName},</if>
+            <if test="operatingDeptId != null">OPERATING_DEPT_ID = #{operatingDeptId},</if>
+            <if test="operatingDeptName != null">OPERATING_DEPT_NAME = #{operatingDeptName},</if>
+            <if test="operatingUserId != null">OPERATING_USER_ID = #{operatingUserId},</if>
+            <if test="operatingUserName != null">OPERATING_USER_NAME = #{operatingUserName},</if>
+            <if test="ownershipStatus != null">OWNERSHIP_STATUS = #{ownershipStatus},</if>
+            <if test="ownershipDesc != null">OWNERSHIP_DESC = #{ownershipDesc},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        分页查询资产权属
+        说明：使用 Oracle 12c+ 语法 OFFSET ... FETCH NEXT；
+              当 offset 为 null 时不分页（返回全部符合条件的记录）。
+    -->
+    <select id="selectPage" parameterType="map" resultType="avicit.form.datagovernance.entity.AssetOwnership">
+        SELECT <include refid="assetOwnershipColumns"/>
+        FROM DG_ASSET_OWNERSHIP
+        <include refid="conditionWhere"/>
+        ORDER BY BUSINESS_OBJECT_ID ASC, ID ASC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!--
+        统计符合条件的资产权属总数
+        说明：与 selectPage 共享 conditionWhere 条件片段，保证分页计数一致。
+    -->
+    <select id="selectCount" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_ASSET_OWNERSHIP
+        <include refid="conditionWhere"/>
+    </select>
+
+</mapper>

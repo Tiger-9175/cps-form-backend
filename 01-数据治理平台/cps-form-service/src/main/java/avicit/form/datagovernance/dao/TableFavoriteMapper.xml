@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    TableFavoriteMapper - 用户表收藏 Mapper
+    功能说明：
+        管理用户对数据表的收藏关系，支持添加收藏、取消收藏、
+        查询收藏列表、检查收藏状态、统计收藏次数。
+    所属表：DG_TABLE_FAVORITE
+    命名空间：avicit.form.datagovernance.dao.TableFavoriteDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.TableFavoriteDao">
+
+    <!--
+        根据用户名和表名查询收藏记录
+    -->
+    <select id="findByUserAndTable" parameterType="map" resultType="avicit.form.datagovernance.entity.TableFavorite">
+        SELECT
+            ID AS "id",
+            USER_NAME AS "userName",
+            TABLE_NAME AS "tableName",
+            FAV_TIME AS "favTime"
+        FROM DG_TABLE_FAVORITE
+        WHERE USER_NAME = #{userName}
+          AND TABLE_NAME = #{tableName}
+    </select>
+
+    <!--
+        查询用户的所有收藏列表（关联表元数据获取业务名/域/标签）
+    -->
+    <select id="findFavoritesByUser" parameterType="string" resultType="map">
+        SELECT
+            f.ID AS "id",
+            f.USER_NAME AS "userName",
+            f.TABLE_NAME AS "tableName",
+            f.FAV_TIME AS "favTime",
+            COALESCE(t.TABLE_ALIAS, f.TABLE_NAME) AS "tableAlias",
+            COALESCE(t.DESCRIPTION, '') AS "description",
+            COALESCE(t.BUSINESS_TAGS, '') AS "businessTags",
+            COALESCE(t.SENSITIVE_LEVEL, '') AS "sensitiveLevel",
+            COALESCE(d.DOMAIN_NAME, '') AS "domainName"
+        FROM DG_TABLE_FAVORITE f
+        LEFT JOIN DG_TABLE_BUSINESS_META t ON f.TABLE_NAME = t.TABLE_NAME
+        LEFT JOIN DG_BUSINESS_DOMAIN d ON t.DOMAIN_ID = d.ID
+        WHERE f.USER_NAME = #{userName}
+        ORDER BY f.FAV_TIME DESC
+    </select>
+
+    <!--
+        新增收藏
+        说明：使用序列 SEQ_DG_TABLE_FAVORITE 生成主键 ID
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_TABLE_FAVORITE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_TABLE_FAVORITE (ID, USER_NAME, TABLE_NAME, FAV_TIME)
+        VALUES (#{ID}, #{userName}, #{tableName}, SYSDATE)
+    </insert>
+
+    <!--
+        取消收藏
+    -->
+    <delete id="deleteByUserAndTable">
+        DELETE FROM DG_TABLE_FAVORITE
+        WHERE USER_NAME = #{userName}
+          AND TABLE_NAME = #{tableName}
+    </delete>
+
+    <!--
+        检查是否已收藏（返回记录数，0=未收藏，1=已收藏）
+    -->
+    <select id="existsByUserAndTable" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_FAVORITE
+        WHERE USER_NAME = #{userName}
+          AND TABLE_NAME = #{tableName}
+    </select>
+
+    <!--
+        查询某表被收藏的总次数
+    -->
+    <select id="countByTableName" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_FAVORITE
+        WHERE TABLE_NAME = #{tableName}
+    </select>
+
+</mapper>

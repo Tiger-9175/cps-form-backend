@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentReviewDao - 智能体评分评论 Mapper
+    所属表：DG_AGENT_REVIEW
+    命名空间：avicit.form.agentmarket.dao.AgentReviewDao
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentReviewDao">
+
+    <!-- 新增评分评论，使用序列 SEQ_DG_AGENT_REVIEW 生成主键；PARENT_ID/REPLY_TO 可空 -->
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.AgentReview">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_REVIEW.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_REVIEW (ID, AGENT_ID, USER_ID, USER_NAME, RATING, CONTENT,
+                                     PARENT_ID, REPLY_TO, REPLY_TO_USER_NAME, CREATE_TIME)
+        VALUES (#{id}, #{agentId}, #{userId}, #{userName, jdbcType=VARCHAR}, #{rating},
+                #{content, jdbcType=VARCHAR},
+                #{parentId, jdbcType=NUMERIC}, #{replyTo, jdbcType=NUMERIC},
+                #{replyToUserName, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <!--
+        分页查询某智能体的顶级评论（PARENT_ID IS NULL），
+        携带 replyCount（直接回复数 = 交互数），按交互数降序、评价时间倒序。
+        两层 ROWNUM 分页。
+    -->
+    <select id="findPage" resultType="avicit.form.agentmarket.entity.AgentReview">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    r.ID AS "id",
+                    r.AGENT_ID AS "agentId",
+                    r.USER_ID AS "userId",
+                    r.USER_NAME AS "userName",
+                    r.RATING AS "rating",
+                    r.CONTENT AS "content",
+                    r.PARENT_ID AS "parentId",
+                    r.CREATE_TIME AS "createTime",
+                    (SELECT COUNT(1) FROM DG_AGENT_REVIEW c WHERE c.PARENT_ID = r.ID) AS "replyCount"
+                FROM DG_AGENT_REVIEW r
+                WHERE r.AGENT_ID = #{agentId}
+                  AND r.PARENT_ID IS NULL
+                ORDER BY "replyCount" DESC, r.CREATE_TIME DESC
+            ) T
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!-- 统计某智能体的顶级评论数（TOP10 分页的 total） -->
+    <select id="countTopByAgent" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_REVIEW
+        WHERE AGENT_ID = #{agentId} AND PARENT_ID IS NULL
+    </select>
+
+    <!-- 查询某顶级评论的回复列表（含对回复的回复，按时间升序） -->
+    <select id="findReplies" resultType="avicit.form.agentmarket.entity.AgentReview">
+        SELECT
+            ID AS "id",
+            AGENT_ID AS "agentId",
+            USER_ID AS "userId",
+            USER_NAME AS "userName",
+            RATING AS "rating",
+            CONTENT AS "content",
+            PARENT_ID AS "parentId",
+            REPLY_TO AS "replyTo",
+            REPLY_TO_USER_NAME AS "replyToUserName",
+            CREATE_TIME AS "createTime"
+        FROM DG_AGENT_REVIEW
+        WHERE PARENT_ID = #{parentId}
+        ORDER BY CREATE_TIME ASC
+    </select>
+
+    <!-- 统计某智能体的评论总数（含回复，删除级联用） -->
+    <select id="countByAgent" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_REVIEW
+        WHERE AGENT_ID = #{agentId}
+    </select>
+
+    <!-- 按主键查评论（回复时校验父评论归属） -->
+    <select id="findById" resultType="avicit.form.agentmarket.entity.AgentReview">
+        SELECT
+            ID AS "id",
+            AGENT_ID AS "agentId",
+            USER_ID AS "userId",
+            USER_NAME AS "userName",
+            RATING AS "rating",
+            CONTENT AS "content",
+            PARENT_ID AS "parentId",
+            REPLY_TO AS "replyTo",
+            REPLY_TO_USER_NAME AS "replyToUserName",
+            CREATE_TIME AS "createTime"
+        FROM DG_AGENT_REVIEW
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 删除某智能体的全部评论（删除智能体时级联清理） -->
+    <delete id="deleteByAgent">
+        DELETE FROM DG_AGENT_REVIEW WHERE AGENT_ID = #{agentId}
+    </delete>
+
+</mapper>

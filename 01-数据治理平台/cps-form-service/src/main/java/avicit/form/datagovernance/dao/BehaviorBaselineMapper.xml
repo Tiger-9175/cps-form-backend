@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.BehaviorBaselineMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(USER_ID, '')           AS "userId",
+        COALESCE(BASELINE_TYPE, '')     AS "baselineType",
+        COALESCE(TIME_RANGE_START, '')  AS "timeRangeStart",
+        COALESCE(TIME_RANGE_END, '')    AS "timeRangeEnd",
+        AVG_QUERY_COUNT AS "avgQueryCount",
+        AVG_DATA_VOLUME AS "avgDataVolume",
+        AVG_TABLE_COUNT AS "avgTableCount",
+        COALESCE(WEEKDAY_PATTERN, '')   AS "weekdayPattern",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.BehaviorBaseline">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_BEHAVIOR_BASELINE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_BEHAVIOR_BASELINE (ID, USER_ID, BASELINE_TYPE, TIME_RANGE_START, TIME_RANGE_END, AVG_QUERY_COUNT, AVG_DATA_VOLUME, AVG_TABLE_COUNT, WEEKDAY_PATTERN, UPDATE_TIME)
+        VALUES (#{id}, #{userId}, #{baselineType}, #{timeRangeStart}, #{timeRangeEnd}, #{avgQueryCount}, #{avgDataVolume}, #{avgTableCount}, #{weekdayPattern}, SYSDATE)
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.BehaviorBaseline">
+        UPDATE DG_BEHAVIOR_BASELINE
+        <set>
+            <if test="userId != null">USER_ID = #{userId},</if>
+            <if test="baselineType != null">BASELINE_TYPE = #{baselineType},</if>
+            <if test="timeRangeStart != null">TIME_RANGE_START = #{timeRangeStart},</if>
+            <if test="timeRangeEnd != null">TIME_RANGE_END = #{timeRangeEnd},</if>
+            <if test="avgQueryCount != null">AVG_QUERY_COUNT = #{avgQueryCount},</if>
+            <if test="avgDataVolume != null">AVG_DATA_VOLUME = #{avgDataVolume},</if>
+            <if test="avgTableCount != null">AVG_TABLE_COUNT = #{avgTableCount},</if>
+            <if test="weekdayPattern != null">WEEKDAY_PATTERN = #{weekdayPattern},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_BEHAVIOR_BASELINE WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.BehaviorBaseline">
+        SELECT <include refid="baseColumns"/> FROM DG_BEHAVIOR_BASELINE WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.BehaviorBaseline">
+        SELECT <include refid="baseColumns"/> FROM DG_BEHAVIOR_BASELINE ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.BehaviorBaseline">
+        SELECT <include refid="baseColumns"/> FROM DG_BEHAVIOR_BASELINE ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_BEHAVIOR_BASELINE
+    </select>
+</mapper>

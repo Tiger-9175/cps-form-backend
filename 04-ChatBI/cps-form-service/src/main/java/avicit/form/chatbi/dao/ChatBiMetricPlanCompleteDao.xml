@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricPlanCompleteDao">
+
+    <select id="findByPeriod" resultType="java.util.LinkedHashMap">
+        SELECT WORKSHOP AS "workshop",
+               RIGID_RATE AS "rigidRate",
+               BREAK_RATE AS "breakRate"
+          FROM CHATBI_METRIC_PLAN_COMPLETE
+         WHERE PERIOD = #{period}
+         ORDER BY WORKSHOP
+    </select>
+
+    <select id="findLatestPeriod" resultType="string">
+        SELECT MAX(PERIOD) FROM CHATBI_METRIC_PLAN_COMPLETE
+    </select>
+
+</mapper>

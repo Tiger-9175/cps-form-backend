@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  问答审计 Mapper
+  分页：Oracle 两层 ROWNUM（与 agentMarket 同写法）。
+-->
+<mapper namespace="avicit.form.chatbi.dao.ChatBiQueryLogDao">
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiQueryLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_QUERY_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_QUERY_LOG (
+            ID, SESSION_ID, QUESTION, SQL_TEXT, DURATION_MS, STATUS, ERROR_MSG,
+            ENGINE_MODE, CHART_TYPE, ROW_COUNT, USER_ID, USER_NAME, DEPT_ID, CLIENT_IP,
+            HIT_MODE, CANDIDATE_SCORE, SESSION_TURN, CREATE_TIME
+        ) VALUES (
+            #{id}, #{sessionId, jdbcType=VARCHAR}, #{question, jdbcType=VARCHAR},
+            #{sqlText, jdbcType=VARCHAR}, #{durationMs, jdbcType=NUMERIC},
+            #{status, jdbcType=VARCHAR}, #{errorMsg, jdbcType=VARCHAR},
+            #{engineMode, jdbcType=VARCHAR}, #{chartType, jdbcType=VARCHAR},
+            #{rowCount, jdbcType=NUMERIC}, #{userId, jdbcType=VARCHAR},
+            #{userName, jdbcType=VARCHAR}, #{deptId, jdbcType=VARCHAR},
+            #{clientIp, jdbcType=VARCHAR}, #{hitMode, jdbcType=VARCHAR},
+            #{candidateScore, jdbcType=NUMERIC}, #{sessionTurn, jdbcType=NUMERIC}, SYSDATE
+        )
+    </insert>
+
+    <sql id="pageWhere">
+        <where>
+            <if test="status != null and status != ''">
+                AND l.STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (UPPER(l.QUESTION) LIKE '%' || UPPER(#{keyword}) || '%'
+                     OR UPPER(NVL(l.ERROR_MSG, ' ')) LIKE '%' || UPPER(#{keyword}) || '%')
+            </if>
+            <if test="userId != null and userId != ''">
+                AND l.USER_ID = #{userId}
+            </if>
+            <if test="deptId != null and deptId != ''">
+                AND l.DEPT_ID = #{deptId}
+            </if>
+            <if test="startTime != null and startTime != ''">
+                AND l.CREATE_TIME &gt;= TO_DATE(#{startTime}, 'YYYY-MM-DD')
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND l.CREATE_TIME &lt; TO_DATE(#{endTime}, 'YYYY-MM-DD') + 1
+            </if>
+        </where>
+    </sql>
+
+    <select id="findPage" resultType="avicit.form.chatbi.entity.ChatBiQueryLog">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT l.ID              AS "id",
+                       l.SESSION_ID      AS "sessionId",
+                       l.QUESTION        AS "question",
+                       l.SQL_TEXT        AS "sqlText",
+                       l.DURATION_MS     AS "durationMs",
+                       l.STATUS          AS "status",
+                       l.ERROR_MSG       AS "errorMsg",
+                       l.ENGINE_MODE     AS "engineMode",
+                       l.CHART_TYPE      AS "chartType",
+                       l.ROW_COUNT       AS "rowCount",
+                       l.USER_ID         AS "userId",
+                       l.USER_NAME       AS "userName",
+                       l.DEPT_ID         AS "deptId",
+                       l.CLIENT_IP       AS "clientIp",
+                       l.HIT_MODE        AS "hitMode",
+                       l.CANDIDATE_SCORE AS "candidateScore",
+                       l.SESSION_TURN    AS "sessionTurn",
+                       TO_CHAR(l.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+                  FROM CHATBI_QUERY_LOG l
+                  <include refid="pageWhere"/>
+                 ORDER BY l.CREATE_TIME DESC, l.ID DESC
+            ) T
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <select id="countPage" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_QUERY_LOG l
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="statsToday" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(1) AS "todayCount",
+               NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS "todaySuccess",
+               NVL(ROUND(AVG(l.DURATION_MS)), 0) AS "avgDurationMs"
+          FROM CHATBI_QUERY_LOG l
+         WHERE l.CREATE_TIME &gt;= TRUNC(SYSDATE)
+    </select>
+
+    <select id="p95Today" resultType="java.lang.Long">
+        SELECT NVL(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY DURATION_MS)), 0)
+          FROM CHATBI_QUERY_LOG
+         WHERE CREATE_TIME &gt;= TRUNC(SYSDATE)
+           AND DURATION_MS IS NOT NULL
+    </select>
+
+    <select id="trend7d" resultType="java.util.LinkedHashMap">
+        SELECT TO_CHAR(TRUNC(l.CREATE_TIME), 'MM-DD') AS "day",
+               COUNT(1) AS "count",
+               SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END) AS "success"
+          FROM CHATBI_QUERY_LOG l
+         WHERE l.CREATE_TIME &gt;= TRUNC(SYSDATE) - 6
+         GROUP BY TRUNC(l.CREATE_TIME)
+         ORDER BY TRUNC(l.CREATE_TIME)
+    </select>
+</mapper>

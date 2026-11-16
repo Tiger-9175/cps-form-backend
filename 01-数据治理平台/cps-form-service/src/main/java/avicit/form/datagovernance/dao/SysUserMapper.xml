@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.SysUserDao">
+
+    <resultMap id="SysUserMap" type="avicit.form.datagovernance.entity.SysUser">
+        <id column="ID" property="id"/>
+        <result column="USER_CODE" property="userCode"/>
+        <result column="USER_NAME" property="userName"/>
+        <result column="EMAIL" property="email"/>
+        <result column="PHONE" property="phone"/>
+        <result column="STATUS" property="status"/>
+        <result column="DEFAULT_ORG_ID" property="defaultOrgId"/>
+        <result column="MAPPING_HR_ID" property="mappingHrId"/>
+        <result column="MAPPING_HR_ACCOUNT" property="mappingHrAccount"/>
+        <result column="MAPPING_LAST_SYNC" property="mappingLastSync"/>
+        <result column="CREATE_TIME" property="createTime"/>
+        <result column="UPDATE_TIME" property="updateTime"/>
+        <result column="REMARK" property="remark"/>
+    </resultMap>
+
+    <select id="findById" resultMap="SysUserMap">
+        SELECT * FROM DG_SYS_USER WHERE ID = #{id}
+    </select>
+
+    <select id="findByCode" resultMap="SysUserMap">
+        SELECT * FROM DG_SYS_USER WHERE USER_CODE = #{userCode}
+    </select>
+
+    <select id="findByOrgId" resultMap="SysUserMap">
+        SELECT u.* FROM DG_SYS_USER u
+        INNER JOIN DG_SYS_USER_ORG uo ON u.ID = uo.USER_ID
+        WHERE uo.ORG_ID = #{orgId}
+        ORDER BY u.USER_CODE
+    </select>
+
+    <select id="findAll" resultMap="SysUserMap">
+        SELECT * FROM DG_SYS_USER
+        <where>
+            <if test="status != null and status != ''">
+                STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY USER_CODE
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.SysUser">
+        INSERT INTO DG_SYS_USER (ID, USER_CODE, USER_NAME, EMAIL, PHONE, STATUS, DEFAULT_ORG_ID,
+            MAPPING_HR_ID, MAPPING_HR_ACCOUNT, MAPPING_LAST_SYNC, CREATE_TIME, UPDATE_TIME, REMARK)
+        VALUES (#{id}, #{userCode}, #{userName}, #{email}, #{phone}, #{status}, #{defaultOrgId},
+            #{mappingHrId}, #{mappingHrAccount}, #{mappingLastSync}, #{createTime}, #{updateTime}, #{remark})
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.SysUser">
+        UPDATE DG_SYS_USER SET
+            USER_NAME = #{userName}, EMAIL = #{email}, PHONE = #{phone},
+            STATUS = #{status}, DEFAULT_ORG_ID = #{defaultOrgId},
+            MAPPING_HR_ID = #{mappingHrId}, MAPPING_HR_ACCOUNT = #{mappingHrAccount},
+            MAPPING_LAST_SYNC = #{mappingLastSync}, UPDATE_TIME = #{updateTime}, REMARK = #{remark}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM DG_SYS_USER WHERE ID = #{id}
+    </delete>
+
+    <select id="countByOrgId" resultType="int">
+        SELECT COUNT(1) FROM DG_SYS_USER_ORG WHERE ORG_ID = #{orgId}
+    </select>
+
+</mapper>

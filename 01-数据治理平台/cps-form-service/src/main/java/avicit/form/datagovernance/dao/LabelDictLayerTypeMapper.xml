@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.LabelDictLayerTypeDao">
+
+    <sql id="columns">
+        ID AS "id",
+        CODE AS "code",
+        NAME AS "name",
+        COALESCE(DESCRIPTION, '') AS "description",
+        SORT_ORDER AS "sortOrder",
+        ENABLED AS "enabled",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findAllEnabled" resultType="avicit.form.datagovernance.entity.LabelDictLayerType">
+        SELECT <include refid="columns"/>
+        FROM DG_LABEL_DICT_LAYER_TYPE
+        WHERE ENABLED = 1
+        ORDER BY SORT_ORDER
+    </select>
+
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.LabelDictLayerType">
+        SELECT <include refid="columns"/>
+        FROM DG_LABEL_DICT_LAYER_TYPE
+        ORDER BY SORT_ORDER
+    </select>
+
+    <select id="findByCode" parameterType="string" resultType="avicit.form.datagovernance.entity.LabelDictLayerType">
+        SELECT <include refid="columns"/>
+        FROM DG_LABEL_DICT_LAYER_TYPE
+        WHERE CODE = #{code}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.LabelDictLayerType">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_LABEL_DICT_LAYER_TYPE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_LABEL_DICT_LAYER_TYPE (ID, CODE, NAME, DESCRIPTION, SORT_ORDER, ENABLED, CREATE_TIME)
+        VALUES (#{id}, #{code}, #{name}, #{description}, #{sortOrder}, #{enabled}, SYSDATE)
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.LabelDictLayerType">
+        UPDATE DG_LABEL_DICT_LAYER_TYPE
+        SET CODE = #{code},
+            NAME = #{name},
+            DESCRIPTION = #{description},
+            SORT_ORDER = #{sortOrder},
+            ENABLED = #{enabled},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_LABEL_DICT_LAYER_TYPE WHERE ID = #{id}
+    </delete>
+</mapper>

@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    MdmDistributionMapper - 主数据分发管理 Mapper
+    功能说明：
+        管理主数据分发配置和分发日志。
+        支持按域查询分发配置、记录分发日志、
+        更新重试状态等操作。
+    所属表：DG_MDM_DISTRIBUTION_CONFIG / DG_MDM_DISTRIBUTION_LOG
+    命名空间：avicit.form.datagovernance.mdm.dao.MdmDistributionDao
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmDistributionDao">
+
+    <!-- ======================== DG_MDM_DISTRIBUTION_CONFIG 分发配置 ======================== -->
+
+    <!-- 查询域下的所有分发配置 -->
+    <select id="findConfigsByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionConfig">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            CONFIG_NAME     AS "configName",
+            COALESCE(TARGET_SYSTEM, '')  AS "targetSystem",
+            TARGET_URL      AS "targetUrl",
+            COALESCE(HTTP_METHOD, 'POST') AS "method",
+            COALESCE(HEADERS, '')        AS "headers",
+            COALESCE(ENABLED, 'Y')       AS "enabled",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_DISTRIBUTION_CONFIG
+        WHERE DOMAIN_ID = #{domainId}
+        ORDER BY ID ASC
+    </select>
+
+    <!-- 根据ID查询分发配置 -->
+    <select id="findConfigById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionConfig">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            CONFIG_NAME     AS "configName",
+            COALESCE(TARGET_SYSTEM, '')  AS "targetSystem",
+            TARGET_URL      AS "targetUrl",
+            COALESCE(HTTP_METHOD, 'POST') AS "method",
+            COALESCE(HEADERS, '')        AS "headers",
+            COALESCE(ENABLED, 'Y')       AS "enabled",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_DISTRIBUTION_CONFIG
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增分发配置 -->
+    <insert id="insertConfig">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_DISTRIBUTION_CONFIG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_DISTRIBUTION_CONFIG (
+            ID, DOMAIN_ID, CONFIG_NAME, TARGET_SYSTEM,
+            TARGET_URL, HTTP_METHOD, HEADERS, ENABLED, CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainId}, #{configName}, #{targetSystem, jdbcType=VARCHAR},
+            #{targetUrl, jdbcType=VARCHAR}, #{method, jdbcType=VARCHAR}, #{headers, jdbcType=VARCHAR}, #{enabled, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新分发配置 -->
+    <update id="updateConfig">
+        UPDATE DG_MDM_DISTRIBUTION_CONFIG
+        SET
+            CONFIG_NAME     = #{configName},
+            TARGET_SYSTEM   = #{targetSystem, jdbcType=VARCHAR},
+            TARGET_URL      = #{targetUrl, jdbcType=VARCHAR},
+            HTTP_METHOD     = #{method, jdbcType=VARCHAR},
+            HEADERS         = #{headers, jdbcType=VARCHAR},
+            ENABLED         = #{enabled, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除分发配置 -->
+    <delete id="deleteConfig" parameterType="long">
+        DELETE FROM DG_MDM_DISTRIBUTION_CONFIG WHERE ID = #{id}
+    </delete>
+
+    <!-- ======================== DG_MDM_DISTRIBUTION_LOG 分发日志 ======================== -->
+
+    <!-- 新增分发日志 -->
+    <insert id="insertDistLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_DISTRIBUTION_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_DISTRIBUTION_LOG (
+            ID, CONFIG_ID, RECORD_ID, RECORD_CODE,
+            DIST_TIME, STATUS, RESPONSE_CODE, RESPONSE_BODY, ERROR_MSG
+        ) VALUES (
+            #{id}, #{configId, jdbcType=NUMERIC}, #{recordId, jdbcType=NUMERIC}, #{recordCode, jdbcType=VARCHAR},
+            SYSDATE, #{status, jdbcType=VARCHAR}, #{responseCode, jdbcType=NUMERIC}, #{responseBody, jdbcType=VARCHAR}, #{errorMsg, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <!-- 查询分发日志（支持按配置ID、记录ID过滤） -->
+    <select id="findDistLogs" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionLog">
+        SELECT
+            ID              AS "id",
+            CONFIG_ID       AS "configId",
+            RECORD_ID       AS "recordId",
+            COALESCE(RECORD_CODE, '')    AS "recordCode",
+            DIST_TIME       AS "distTime",
+            COALESCE(STATUS, 'PENDING')  AS "status",
+            RESPONSE_CODE   AS "responseCode",
+            COALESCE(RESPONSE_BODY, '')  AS "responseBody",
+            COALESCE(ERROR_MSG, '')      AS "errorMsg",
+            COALESCE(RETRY_COUNT, 0)     AS "retryCount"
+        FROM DG_MDM_DISTRIBUTION_LOG
+        <where>
+            <if test="configId != null">
+                CONFIG_ID = #{configId}
+            </if>
+            <if test="recordId != null">
+                AND RECORD_ID = #{recordId}
+            </if>
+        </where>
+        ORDER BY DIST_TIME DESC
+    </select>
+
+    <!-- 根据ID查询分发日志 -->
+    <select id="findDistLogById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionLog">
+        SELECT
+            ID              AS "id",
+            CONFIG_ID       AS "configId",
+            RECORD_ID       AS "recordId",
+            COALESCE(RECORD_CODE, '')    AS "recordCode",
+            DIST_TIME       AS "distTime",
+            COALESCE(STATUS, 'PENDING')  AS "status",
+            RESPONSE_CODE   AS "responseCode",
+            COALESCE(RESPONSE_BODY, '')  AS "responseBody",
+            COALESCE(ERROR_MSG, '')      AS "errorMsg",
+            COALESCE(RETRY_COUNT, 0)     AS "retryCount"
+        FROM DG_MDM_DISTRIBUTION_LOG
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 更新分发日志重试状态 -->
+    <update id="updateDistLogRetry">
+        UPDATE DG_MDM_DISTRIBUTION_LOG
+        SET
+            STATUS          = #{status, jdbcType=VARCHAR},
+            RESPONSE_CODE   = #{responseCode, jdbcType=NUMERIC},
+            RESPONSE_BODY   = #{responseBody, jdbcType=VARCHAR},
+            ERROR_MSG       = #{errorMsg, jdbcType=VARCHAR},
+            RETRY_COUNT     = COALESCE(RETRY_COUNT, 0) + 1
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

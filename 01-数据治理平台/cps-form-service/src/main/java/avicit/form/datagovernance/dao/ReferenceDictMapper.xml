@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ReferenceDictDao">
+
+    <!-- 根据 ID 查询码表详情 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ReferenceDict">
+        SELECT
+            ID            AS "id",
+            CODE          AS "code",
+            NAME          AS "name",
+            SYSTEM_CODE   AS "systemCode",
+            SYSTEM_NAME   AS "systemName",
+            DESCRIPTION   AS "description",
+            STATUS        AS "status",
+            ENABLED       AS "enabled",
+            EFFECTIVE_DATE AS "effectiveDate",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_REFERENCE_DICT
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增码表 -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_REFERENCE_DICT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_REFERENCE_DICT (
+            ID, CODE, NAME, SYSTEM_CODE, SYSTEM_NAME, DESCRIPTION,
+            STATUS, ENABLED, EFFECTIVE_DATE, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{code,jdbcType=VARCHAR}, #{name,jdbcType=VARCHAR},
+            #{systemCode,jdbcType=VARCHAR}, #{systemName,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR},
+            #{status,jdbcType=VARCHAR}, #{enabled,jdbcType=NUMERIC}, #{effectiveDate,jdbcType=VARCHAR},
+            SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新码表 -->
+    <update id="update" parameterType="map">
+        UPDATE DG_REFERENCE_DICT
+        SET
+            CODE           = #{code, jdbcType=VARCHAR},
+            NAME           = #{name, jdbcType=VARCHAR},
+            SYSTEM_CODE    = #{systemCode, jdbcType=VARCHAR},
+            SYSTEM_NAME    = #{systemName, jdbcType=VARCHAR},
+            DESCRIPTION    = #{description, jdbcType=VARCHAR},
+            STATUS         = #{status, jdbcType=VARCHAR},
+            ENABLED        = #{enabled, jdbcType=NUMERIC},
+            EFFECTIVE_DATE = #{effectiveDate, jdbcType=VARCHAR},
+            UPDATE_TIME    = SYSDATE
+        WHERE ID = #{id, jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除码表 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_REFERENCE_DICT WHERE ID = #{id}
+    </delete>
+
+    <!-- 动态条件分页查询码表 -->
+    <select id="findPage" parameterType="map" resultType="avicit.form.datagovernance.entity.ReferenceDict">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM RN FROM (
+                SELECT
+                    ID AS "id", CODE AS "code", NAME AS "name",
+                    SYSTEM_CODE AS "systemCode", SYSTEM_NAME AS "systemName",
+                    DESCRIPTION AS "description", STATUS AS "status", ENABLED AS "enabled",
+                    EFFECTIVE_DATE AS "effectiveDate",
+                    TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+                FROM DG_REFERENCE_DICT
+                <where>
+                    <if test="status != null and status != ''">
+                        AND STATUS = #{status}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (CODE LIKE '%' || #{keyword} || '%'
+                             OR NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                </where>
+                ORDER BY ID ASC
+            ) A WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE RN &gt; #{offset}
+    </select>
+
+    <!-- 动态条件统计码表总数 -->
+    <select id="countPage" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_REFERENCE_DICT
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (CODE LIKE '%' || #{keyword} || '%'
+                     OR NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+</mapper>

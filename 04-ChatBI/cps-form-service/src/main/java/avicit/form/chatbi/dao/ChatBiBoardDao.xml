@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  用户看板 Mapper
+  安全约定：除插入外，所有读写都必须带 OWNER_USER_ID，禁止跨用户访问。
+-->
+<mapper namespace="avicit.form.chatbi.dao.ChatBiBoardDao">
+
+    <sql id="cols">
+        b.ID              AS "id",
+        b.TITLE           AS "title",
+        b.OWNER_USER_ID   AS "ownerUserId",
+        b.OWNER_USER_NAME AS "ownerUserName",
+        b.DEL_FLAG        AS "delFlag",
+        b.CREATE_BY       AS "createBy",
+        TO_CHAR(b.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        b.UPDATE_BY       AS "updateBy",
+        TO_CHAR(b.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        (SELECT COUNT(1) FROM CHATBI_BOARD_ITEM i WHERE i.BOARD_ID = b.ID) AS "itemCount"
+    </sql>
+
+    <select id="findByOwner" resultType="avicit.form.chatbi.entity.ChatBiBoard">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_BOARD b
+         WHERE b.OWNER_USER_ID = #{userId}
+           AND b.DEL_FLAG = '0'
+         ORDER BY b.CREATE_TIME DESC, b.ID DESC
+    </select>
+
+    <select id="findByIdAndOwner" resultType="avicit.form.chatbi.entity.ChatBiBoard">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_BOARD b
+         WHERE b.ID = #{id}
+           AND b.OWNER_USER_ID = #{userId}
+           AND b.DEL_FLAG = '0'
+    </select>
+
+    <select id="findFirstByOwner" resultType="avicit.form.chatbi.entity.ChatBiBoard">
+        SELECT * FROM (
+            SELECT <include refid="cols"/>
+              FROM CHATBI_BOARD b
+             WHERE b.OWNER_USER_ID = #{userId}
+               AND b.DEL_FLAG = '0'
+             ORDER BY b.ID
+        ) WHERE ROWNUM = 1
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiBoard">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_BOARD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_BOARD (
+            ID, TITLE, OWNER_USER_ID, OWNER_USER_NAME, DEL_FLAG,
+            CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{title}, #{ownerUserId}, #{ownerUserName, jdbcType=VARCHAR}, '0',
+            #{createBy, jdbcType=VARCHAR}, SYSDATE, #{createBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="countByOwner" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_BOARD b
+         WHERE b.OWNER_USER_ID = #{userId} AND b.DEL_FLAG = '0'
+    </select>
+
+    <select id="countItemsByOwner" resultType="int">
+        SELECT COUNT(1)
+          FROM CHATBI_BOARD_ITEM i
+          JOIN CHATBI_BOARD b ON b.ID = i.BOARD_ID
+         WHERE b.OWNER_USER_ID = #{userId}
+           AND b.DEL_FLAG = '0'
+    </select>
+</mapper>

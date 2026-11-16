@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ProfileMetricDefMapper - 剖析指标定义 Mapper
+    功能说明：
+        管理数据剖析指标定义（Profile Metric Definition）的增删改查，
+        包括指标编码、名称、类型、描述、SQL模板、适用数据类型、结果类型、是否启用、排序等。
+        支持按类型查询、动态条件查询、启用状态切换等功能。
+    所属表：DG_PROFILE_METRIC_DEF
+    命名空间：avicit.form.datagovernance.dao.ProfileMetricDefDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ProfileMetricDefDao">
+
+    <!--
+        查询所有剖析指标定义
+        说明：查询所有剖析指标定义，
+              按排序号和ID升序排列，用于指标列表展示。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.ProfileMetricDef">
+        SELECT
+            ID              AS "id",
+            METRIC_CODE     AS "metricCode",
+            METRIC_NAME     AS "metricName",
+            METRIC_TYPE     AS "metricType",
+            COALESCE(METRIC_DESC, '') AS "metricDesc",
+            SQL_TEMPLATE    AS "sqlTemplate",
+            APPLY_DATA_TYPE AS "applyDataType",
+            RESULT_TYPE     AS "resultType",
+            ENABLED         AS "enabled",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_PROFILE_METRIC_DEF
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        根据ID查询剖析指标详情
+        说明：根据主键ID查询单个剖析指标的详细信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ProfileMetricDef">
+        SELECT
+            ID              AS "id",
+            METRIC_CODE     AS "metricCode",
+            METRIC_NAME     AS "metricName",
+            METRIC_TYPE     AS "metricType",
+            COALESCE(METRIC_DESC, '') AS "metricDesc",
+            SQL_TEMPLATE    AS "sqlTemplate",
+            APPLY_DATA_TYPE AS "applyDataType",
+            RESULT_TYPE     AS "resultType",
+            ENABLED         AS "enabled",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_PROFILE_METRIC_DEF
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        动态条件查询剖析指标
+        说明：支持按指标类型和启用状态动态筛选，
+              使用 MyBatis 的 <where> 和 <if> 标签构建动态 SQL。
+              按排序号和ID升序排列。
+    -->
+    <select id="findByConditions" resultType="avicit.form.datagovernance.entity.ProfileMetricDef">
+        SELECT
+            ID              AS "id",
+            METRIC_CODE     AS "metricCode",
+            METRIC_NAME     AS "metricName",
+            METRIC_TYPE     AS "metricType",
+            COALESCE(METRIC_DESC, '') AS "metricDesc",
+            SQL_TEMPLATE    AS "sqlTemplate",
+            APPLY_DATA_TYPE AS "applyDataType",
+            RESULT_TYPE     AS "resultType",
+            ENABLED         AS "enabled",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_PROFILE_METRIC_DEF
+        <where>
+            <!-- 动态条件：指标类型不为空时按类型筛选 -->
+            <if test="metricType != null and metricType != ''">
+                AND METRIC_TYPE = #{metricType}
+            </if>
+            <!-- 动态条件：启用状态不为空时按状态筛选 -->
+            <if test="enabled != null">
+                AND ENABLED = #{enabled}
+            </if>
+        </where>
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        查询所有启用的剖析指标
+        说明：查询所有已启用的剖析指标，
+              按排序号和ID升序排列，用于数据剖析任务。
+    -->
+    <select id="findAllEnabled" resultType="avicit.form.datagovernance.entity.ProfileMetricDef">
+        SELECT
+            ID              AS "id",
+            METRIC_CODE     AS "metricCode",
+            METRIC_NAME     AS "metricName",
+            METRIC_TYPE     AS "metricType",
+            COALESCE(METRIC_DESC, '') AS "metricDesc",
+            SQL_TEMPLATE    AS "sqlTemplate",
+            APPLY_DATA_TYPE AS "applyDataType",
+            RESULT_TYPE     AS "resultType",
+            ENABLED         AS "enabled",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_PROFILE_METRIC_DEF
+        WHERE ENABLED = 1
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        新增剖析指标定义
+        说明：使用序列 SEQ_DG_PROFILE_METRIC_DEF 生成主键 ID，
+              创建新的剖析指标定义。
+    -->
+    <insert id="insert">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_PROFILE_METRIC_DEF.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_PROFILE_METRIC_DEF (
+            ID, METRIC_CODE, METRIC_NAME, METRIC_TYPE,
+            METRIC_DESC, SQL_TEMPLATE, APPLY_DATA_TYPE, RESULT_TYPE,
+            ENABLED, SORT_ORDER, CREATE_TIME
+        ) VALUES (
+            #{id},
+            #{metricCode,jdbcType=VARCHAR},
+            #{metricName,jdbcType=VARCHAR},
+            #{metricType,jdbcType=VARCHAR},
+            #{metricDesc,jdbcType=VARCHAR},
+            #{sqlTemplate,jdbcType=CLOB},
+            #{applyDataType,jdbcType=VARCHAR},
+            #{resultType,jdbcType=VARCHAR},
+            #{enabled,jdbcType=NUMERIC},
+            #{sortOrder,jdbcType=NUMERIC},
+            SYSDATE
+        )
+    </insert>
+
+    <!--
+        更新剖析指标定义
+        说明：根据主键ID更新剖析指标的基本信息，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="update">
+        UPDATE DG_PROFILE_METRIC_DEF
+        SET
+            METRIC_CODE     = #{metricCode,jdbcType=VARCHAR},
+            METRIC_NAME     = #{metricName,jdbcType=VARCHAR},
+            METRIC_TYPE     = #{metricType,jdbcType=VARCHAR},
+            METRIC_DESC     = #{metricDesc,jdbcType=VARCHAR},
+            SQL_TEMPLATE    = #{sqlTemplate,jdbcType=CLOB},
+            APPLY_DATA_TYPE = #{applyDataType,jdbcType=VARCHAR},
+            RESULT_TYPE     = #{resultType,jdbcType=VARCHAR},
+            ENABLED         = #{enabled,jdbcType=NUMERIC},
+            SORT_ORDER      = #{sortOrder,jdbcType=NUMERIC},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        删除剖析指标定义
+        说明：根据主键ID删除剖析指标定义。
+    -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_PROFILE_METRIC_DEF WHERE ID = #{id}
+    </delete>
+
+    <!--
+        切换指标启用状态
+        说明：根据ID快速切换指标的启用/禁用状态，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="toggleEnabled">
+        UPDATE DG_PROFILE_METRIC_DEF
+        SET
+            ENABLED         = #{enabled},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

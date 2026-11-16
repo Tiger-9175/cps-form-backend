@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.DataPropertyRightMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(DATA_OBJECT_TYPE, '') AS "dataObjectType",
+        DATA_OBJECT_ID              AS "dataObjectId",
+        COALESCE(DATA_OBJECT_NAME, '') AS "dataObjectName",
+        COALESCE(RIGHT_TYPE, '')    AS "rightType",
+        COALESCE(RIGHT_HOLDER, '')  AS "rightHolder",
+        COALESCE(HOLDER_DEPT, '')   AS "holderDept",
+        NVL(TO_CHAR(START_DATE,'YYYY-MM-DD HH24:MI:SS'),'')    AS "startDate",
+        NVL(TO_CHAR(END_DATE,'YYYY-MM-DD HH24:MI:SS'),'')      AS "endDate",
+        COALESCE(TERM_TYPE, '')     AS "termType",
+        SCOPE_DESC                  AS "scopeDesc",
+        COALESCE(LICENSE_NO, '')    AS "licenseNo",
+        COALESCE(STATUS, '')        AS "status",
+        COALESCE(APPROVE_BY, '')    AS "approveBy",
+        NVL(TO_CHAR(APPROVE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')  AS "approveTime",
+        COALESCE(DESCRIPTION, '')   AS "description",
+        NVL(TO_CHAR(CREATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "createTime",
+        NVL(TO_CHAR(UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataPropertyRight">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_PROPERTY_RIGHT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_PROPERTY_RIGHT (
+            ID, DATA_OBJECT_TYPE, DATA_OBJECT_ID, DATA_OBJECT_NAME, RIGHT_TYPE, RIGHT_HOLDER,
+            HOLDER_DEPT, START_DATE, END_DATE, TERM_TYPE, SCOPE_DESC, LICENSE_NO, STATUS,
+            APPROVE_BY, APPROVE_TIME, DESCRIPTION, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{dataObjectType}, #{dataObjectId}, #{dataObjectName}, #{rightType},
+            #{rightHolder}, #{holderDept}, #{startDate}, #{endDate}, #{termType},
+            #{scopeDesc,jdbcType=CLOB}, #{licenseNo}, #{status}, #{approveBy}, #{approveTime},
+            #{description}, #{createTime}, #{createBy}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.DataPropertyRight">
+        UPDATE DG_DATA_PROPERTY_RIGHT
+        SET
+            DATA_OBJECT_TYPE = #{dataObjectType},
+            DATA_OBJECT_ID   = #{dataObjectId},
+            DATA_OBJECT_NAME = #{dataObjectName},
+            RIGHT_TYPE       = #{rightType},
+            RIGHT_HOLDER     = #{rightHolder},
+            HOLDER_DEPT      = #{holderDept},
+            START_DATE       = #{startDate},
+            END_DATE         = #{endDate},
+            TERM_TYPE        = #{termType},
+            SCOPE_DESC       = #{scopeDesc,jdbcType=CLOB},
+            LICENSE_NO       = #{licenseNo},
+            STATUS           = #{status},
+            APPROVE_BY       = #{approveBy},
+            APPROVE_TIME     = #{approveTime},
+            DESCRIPTION      = #{description},
+            UPDATE_TIME      = #{updateTime},
+            UPDATE_BY        = #{updateBy}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DATA_PROPERTY_RIGHT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataPropertyRight">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.DataPropertyRight">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.DataPropertyRight">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_DATA_PROPERTY_RIGHT
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DATA_PROPERTY_RIGHT
+    </select>
+
+</mapper>

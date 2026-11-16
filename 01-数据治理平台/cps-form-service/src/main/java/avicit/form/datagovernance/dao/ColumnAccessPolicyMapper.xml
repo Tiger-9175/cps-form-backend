@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ColumnAccessPolicyMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(TABLE_NAME, '')        AS "tableName",
+        COALESCE(COLUMN_NAME, '')       AS "columnName",
+        COALESCE(ACCESS_LEVEL, '')      AS "accessLevel",
+        COALESCE(ROLE_CODE, '')         AS "roleCode",
+        COALESCE(STATUS, '')            AS "status",
+        COALESCE(DESCRIPTION, '')       AS "description",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')         AS "createBy",
+        COALESCE(UPDATE_BY, '')         AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_COLUMN_ACCESS_POLICY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_COLUMN_ACCESS_POLICY (ID, TABLE_NAME, COLUMN_NAME, ACCESS_LEVEL, ROLE_CODE, STATUS, DESCRIPTION, CREATE_TIME, CREATE_BY)
+        VALUES (#{id}, #{tableName}, #{columnName}, #{accessLevel}, #{roleCode}, #{status}, #{description}, SYSDATE, #{createBy})
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        UPDATE DG_COLUMN_ACCESS_POLICY
+        <set>
+            <if test="tableName != null">TABLE_NAME = #{tableName},</if>
+            <if test="columnName != null">COLUMN_NAME = #{columnName},</if>
+            <if test="accessLevel != null">ACCESS_LEVEL = #{accessLevel},</if>
+            <if test="roleCode != null">ROLE_CODE = #{roleCode},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="description != null">DESCRIPTION = #{description},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            ID = #{id}, UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_COLUMN_ACCESS_POLICY WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        SELECT <include refid="baseColumns"/> FROM DG_COLUMN_ACCESS_POLICY WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        SELECT <include refid="baseColumns"/> FROM DG_COLUMN_ACCESS_POLICY ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        SELECT <include refid="baseColumns"/> FROM DG_COLUMN_ACCESS_POLICY ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_COLUMN_ACCESS_POLICY
+    </select>
+
+
+        <select id="selectByTable" resultType="avicit.form.datagovernance.entity.ColumnAccessPolicy">
+        SELECT <include refid="baseColumns"/> FROM DG_COLUMN_ACCESS_POLICY
+        WHERE TABLE_NAME = #{tableName}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByTable" resultType="long">
+        SELECT COUNT(*) FROM DG_COLUMN_ACCESS_POLICY WHERE TABLE_NAME = #{tableName}
+    </select>
+</mapper>

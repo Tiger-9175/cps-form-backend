@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricIssueDao">
+
+    <select id="findByPeriod" resultType="java.util.LinkedHashMap">
+        SELECT PERIOD AS "period", RATE AS "rate"
+          FROM CHATBI_METRIC_ISSUE_MONTHLY
+         WHERE METRIC_CODE = #{metricCode}
+           AND PERIOD = #{period}
+    </select>
+
+    <select id="findRecent" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT PERIOD AS "period", RATE AS "rate"
+              FROM CHATBI_METRIC_ISSUE_MONTHLY
+             WHERE METRIC_CODE = #{metricCode}
+               AND PERIOD &lt;= #{endPeriod}
+             ORDER BY PERIOD DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findLatestPeriod" resultType="string">
+        SELECT MAX(PERIOD)
+          FROM CHATBI_METRIC_ISSUE_MONTHLY
+         WHERE METRIC_CODE = #{metricCode}
+    </select>
+
+</mapper>

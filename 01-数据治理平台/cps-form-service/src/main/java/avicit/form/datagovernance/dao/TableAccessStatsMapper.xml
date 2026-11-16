@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    TableAccessStatsMapper - 资产访问统计 Mapper
+    功能说明：
+        记录数据资产的访问行为（搜索/查看/预览/订阅/收藏），
+        用于热度计算、热门排行、资产统计概览。
+    所属表：DG_TABLE_ACCESS_STATS
+    命名空间：avicit.form.datagovernance.dao.TableAccessStatsDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.TableAccessStatsDao">
+
+    <!--
+        记录一次访问行为
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_TABLE_ACCESS_STATS.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_TABLE_ACCESS_STATS (ID, TABLE_NAME, USER_NAME, ACCESS_TYPE, ACCESS_TIME)
+        VALUES (#{ID}, #{tableName}, #{userName}, #{accessType}, SYSDATE)
+    </insert>
+
+    <!--
+        获取热门表 TOP N（按近 30 天加权访问次数降序）
+        热度权重：SEARCH=0.5, VIEW=1.0, PREVIEW=1.5, FAVORITE=3.0, SUBSCRIBE=2.0
+        时间衰减：近7天×1.0，8-30天×0.5
+    -->
+    <select id="getPopularTables" parameterType="int" resultType="map">
+        SELECT
+            TABLE_NAME AS "tableName",
+            SUM(
+                CASE ACCESS_TYPE
+                    WHEN 'SEARCH'    THEN 0.5
+                    WHEN 'VIEW'      THEN 1.0
+                    WHEN 'PREVIEW'   THEN 1.5
+                    WHEN 'FAVORITE'  THEN 3.0
+                    WHEN 'SUBSCRIBE' THEN 2.0
+                    ELSE 0.5
+                END *
+                CASE
+                    WHEN ACCESS_TIME >= SYSDATE - 7  THEN 1.0
+                    WHEN ACCESS_TIME >= SYSDATE - 30 THEN 0.5
+                    ELSE 0.2
+                END
+            ) AS "heatScore"
+        FROM DG_TABLE_ACCESS_STATS
+        WHERE ACCESS_TIME >= SYSDATE - 30
+        GROUP BY TABLE_NAME
+        ORDER BY "heatScore" DESC
+    </select>
+
+    <!--
+        获取资产统计概览
+        返回：总表数（已编目）、敏感表数、总收藏数
+        【P1 修复 2026-07-29】原 SQL 敏感表子查询使用 NOT IN ('公开','未标记','')，
+        在 Oracle 中 '' 等价于 NULL，NOT IN 列表含 NULL 导致整个子查询永远返回 0（R7 根因）。
+        修复：移除 ''（Oracle 空串即 NULL），显式处理 NULL 值（SENSITIVE_LEVEL IS NOT NULL）。
+    -->
+    <select id="getStats" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META) AS "totalTables",
+            (SELECT COUNT(*) FROM DG_TABLE_BUSINESS_META
+             WHERE SENSITIVE_LEVEL IS NOT NULL
+               AND SENSITIVE_LEVEL NOT IN ('公开','未标记')) AS "sensitiveTables",
+            (SELECT COUNT(DISTINCT TABLE_NAME) FROM DG_TABLE_FAVORITE) AS "favoritedTables",
+            (SELECT COUNT(*) FROM DG_TABLE_FAVORITE) AS "totalFavorites",
+            (SELECT COUNT(DISTINCT TABLE_NAME) FROM DG_TABLE_ACCESS_STATS WHERE ACCESS_TIME >= SYSDATE - 7) AS "activeTables7d",
+            (SELECT COUNT(*) FROM DG_TABLE_ACCESS_STATS WHERE ACCESS_TIME >= SYSDATE - 7) AS "totalAccess7d"
+        FROM DUAL
+    </select>
+
+    <!--
+        获取所有已用的业务标签及使用频次（Oracle兼容版）
+        返回逗号分隔的原始标签字符串，由 CatalogService 进行拆分和统计
+        【P1 修复 2026-07-29】原 SQL 使用 TRIM(BUSINESS_TAGS) != '' 过滤空值，
+        在 Oracle 中 '' 等价于 NULL，TRIM(...) != NULL 恒返回 NULL（WHERE 子句中视为 FALSE），
+        导致 getTags 永远返回空结果集，标签云功能完全失效。
+        修复：改为 TRIM(BUSINESS_TAGS) IS NOT NULL。
+    -->
+    <select id="getTags" resultType="map">
+        SELECT
+            BUSINESS_TAGS AS "tag",
+            1 AS "count"
+        FROM DG_TABLE_BUSINESS_META
+        WHERE BUSINESS_TAGS IS NOT NULL
+          AND BUSINESS_TAGS != 'N/A'
+          AND TRIM(BUSINESS_TAGS) IS NOT NULL
+        ORDER BY BUSINESS_TAGS
+    </select>
+
+    <!--
+        批量删除过期访问记录（保留最近 N 天）
+    -->
+    <delete id="deleteOldRecords" parameterType="int">
+        DELETE FROM DG_TABLE_ACCESS_STATS
+        WHERE ACCESS_TIME &lt; SYSDATE - #{days}
+    </delete>
+
+</mapper>

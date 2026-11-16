@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessObjectTableMapper - 业务对象-表映射 Mapper
+    功能说明：
+        管理业务对象与物理表的多对多映射关系，
+        支持按业务对象ID查询关联物理表、单条/批量新增、按业务对象ID清除关联。
+        表在业务对象中承担的角色：master-主表 / fact-事实表 / dim-维度表 / ref-参考表。
+    所属表：DG_BUSINESS_OBJECT_TABLE
+    主键序列：SEQ_DG_BUSINESS_OBJECT_TABLE
+    命名空间：avicit.form.datagovernance.dao.BusinessObjectTableDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessObjectTableDao">
+
+    <!-- 复用：业务对象-表映射查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="businessObjectTableColumns">
+        ID                  AS "id",
+        BUSINESS_OBJECT_ID  AS "businessObjectId",
+        COALESCE(TABLE_NAME, '')       AS "tableName",
+        COALESCE(TABLESPACE_NAME, '')  AS "tablespaceName",
+        COALESCE(BUSINESS_ROLE, '')    AS "businessRole",
+        COALESCE(DESCRIPTION, '')      AS "description",
+        CREATE_TIME         AS "createTime",
+        UPDATE_TIME         AS "updateTime",
+        COALESCE(CREATE_BY, '') AS "createBy",
+        COALESCE(UPDATE_BY, '') AS "updateBy"
+    </sql>
+
+    <!--
+        根据业务对象ID查询其关联的物理表映射列表
+        说明：按业务角色、ID 升序排列，便于按角色分组展示。
+    -->
+    <select id="findByBusinessObjectId" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessObjectTable">
+        SELECT <include refid="businessObjectTableColumns"/>
+        FROM DG_BUSINESS_OBJECT_TABLE
+        WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+        ORDER BY BUSINESS_ROLE ASC, ID ASC
+    </select>
+
+    <!--
+        按表名批量查询映射（2026-11-07 新增）
+        用途：表元数据列表需要展示标签，而标签挂在业务对象上：
+              TABLE_NAME → BUSINESS_OBJECT_ID → DG_ASSET_TAG_RELATION → DG_ASSET_TAG
+        一次 IN 查询，避免逐行反查（N+1）。
+    -->
+    <select id="findByTableNames" resultType="avicit.form.datagovernance.entity.BusinessObjectTable">
+        SELECT <include refid="businessObjectTableColumns"/>
+        FROM DG_BUSINESS_OBJECT_TABLE
+        WHERE UPPER(TABLE_NAME) IN
+        <foreach collection="tableNames" item="tn" open="(" separator="," close=")">
+            #{tn}
+        </foreach>
+    </select>
+
+    <!--
+        新增业务对象-表映射
+        说明：使用序列 SEQ_DG_BUSINESS_OBJECT_TABLE 在 INSERT 之前生成主键并回写到 params.id，
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_BUSINESS_OBJECT_TABLE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_BUSINESS_OBJECT_TABLE (
+            ID, BUSINESS_OBJECT_ID, TABLE_NAME, TABLESPACE_NAME,
+            BUSINESS_ROLE, DESCRIPTION, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{businessObjectId}, #{tableName}, #{tablespaceName},
+            #{businessRole}, #{description}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        根据业务对象ID删除其所有关联的物理表映射
+        说明：业务对象重新绑定物理表时先清除旧关联，再批量插入新关联。
+    -->
+    <delete id="deleteByBusinessObjectId" parameterType="long">
+        DELETE FROM DG_BUSINESS_OBJECT_TABLE WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+    </delete>
+
+    <!--
+        批量新增业务对象-表映射
+        说明：使用 Oracle 单语句批量 INSERT（SELECT SEQ.NEXTVAL, t.* FROM (UNION ALL 子查询)），
+              为每行生成独立序列主键，避免多次往返；创建时间统一置为 SYSDATE。
+              当 list 为空时 foreach 不生成任何 SQL，调用方应自行判空。
+    -->
+    <insert id="batchInsert" parameterType="map">
+        INSERT INTO DG_BUSINESS_OBJECT_TABLE (
+            ID, BUSINESS_OBJECT_ID, TABLE_NAME, TABLESPACE_NAME,
+            BUSINESS_ROLE, DESCRIPTION, CREATE_TIME, CREATE_BY
+        )
+        SELECT SEQ_DG_BUSINESS_OBJECT_TABLE.NEXTVAL, t.* FROM (
+            <foreach collection="list" item="item" separator="UNION ALL">
+                SELECT
+                    #{item.businessObjectId}    AS BUSINESS_OBJECT_ID,
+                    #{item.tableName}           AS TABLE_NAME,
+                    #{item.tablespaceName}      AS TABLESPACE_NAME,
+                    #{item.businessRole}        AS BUSINESS_ROLE,
+                    #{item.description}         AS DESCRIPTION,
+                    #{item.createBy}            AS CREATE_BY
+                FROM DUAL
+            </foreach>
+        ) t
+    </insert>
+
+</mapper>

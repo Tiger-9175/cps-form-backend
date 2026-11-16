@@ -1,0 +1,455 @@
+-- ============================================================================
+--  02-ddl-tables.sql
+--  成果信息共享查询平台 · 第 2 步：全部表 + 序列 + 主键/外键/唯一/检查约束
+--                              + 索引 + COMMENT ON TABLE/COLUMN
+--
+--  ★★ 本脚本是全套建库脚本的核心交付，表结构 100% 对齐：
+--       02-架构设计.md §3.1.3（9 张表 DDL 草案）与 §3.2（附件表）
+--
+--  执行身份：以 schema 用户 **RESULT_SHARE 直连 PDB XEPDB1** 执行
+--  执行方式：
+--      docker cp 02-ddl-tables.sql oracletrae:/tmp/02.sql
+--      docker exec -e NLS_LANG=AMERICAN_AMERICA.AL32UTF8 oracletrae \
+--             sqlplus -S "RESULT_SHARE/RESULT_SHARE@//localhost:1521/XEPDB1" "@/tmp/02.sql"
+--
+--  幂等：所有 CREATE 走 ddl() 助手，捕获 ORA-00955（对象已存在）静默跳过；
+--        COMMENT ON 天然幂等。**重复执行输出「已存在，跳过」，不报错、不重复建。**
+--  约定：布尔存 CHAR(1)（'1'/'0'）；时间列 DATE（DEFAULT SYSDATE），
+--        与 dg 现有表（V5.4_001_document_tables.sql 等）逐列核对一致。
+-- ============================================================================
+
+SET DEFINE OFF
+SET SERVEROUTPUT ON SIZE UNLIMITED
+SET PAGESIZE 500
+SET LINESIZE 300
+
+-- 安全守卫：必须在 PDB XEPDB1 会话中执行（防止误连 CDB 根把表建到 SYSTEM）
+DECLARE
+  v_con VARCHAR2(30);
+BEGIN
+  SELECT SYS_CONTEXT('USERENV','CON_NAME') INTO v_con FROM DUAL;
+  IF v_con <> 'XEPDB1' THEN
+    RAISE_APPLICATION_ERROR(-20001, '请在 XEPDB1 会话中以 RESULT_SHARE 用户执行本脚本（当前容器='||v_con||'）');
+  END IF;
+END;
+/
+
+ALTER SESSION SET CURRENT_SCHEMA = RESULT_SHARE;
+
+-- ===========================================================================
+--  PART 1：序列 + 表（幂等：ddl() 捕获 ORA-00955）
+-- ===========================================================================
+DECLARE
+  PROCEDURE ddl(p_sql VARCHAR2) IS
+  BEGIN
+    EXECUTE IMMEDIATE p_sql;
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLCODE = -955 THEN          -- ORA-00955: name is already used by an existing object
+        DBMS_OUTPUT.PUT_LINE('CPS-INIT[rs-ddl]: 已存在，跳过 -> '||SUBSTR(p_sql,1,60));
+      ELSE
+        RAISE;
+      END IF;
+  END;
+BEGIN
+  --------------------------------------------------------------------------
+  -- 序列（主键由 Oracle 序列 + MyBatis <selectKey order=BEFORE> 生成，同 dg）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE SEQUENCE SEQ_RS_CATEGORY      START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_FIELD_DEF     START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_FIELD_OPTION  START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_DICT          START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_DICT_ITEM     START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_RECORD        START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_FIELD_VALUE   START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_ATTACHMENT    START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_RS_OPERATION_LOG START WITH 1 INCREMENT BY 1 NOCACHE]');
+
+  --------------------------------------------------------------------------
+  -- 表 1. 成果种类树节点（三层：L1 大类 / L2 种类 / L3 细分）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_CATEGORY (
+    ID                NUMBER(19)     NOT NULL,
+    CATEGORY_CODE     VARCHAR2(64)   NOT NULL,
+    CATEGORY_NAME     VARCHAR2(200)  NOT NULL,
+    PARENT_ID         NUMBER(19),
+    LEVEL_NO          NUMBER(2)      NOT NULL,
+    CAN_HOLD_DATA     CHAR(1)        DEFAULT '0' NOT NULL,
+    IS_SYSTEM         CHAR(1)        DEFAULT '0' NOT NULL,
+    ALLOW_USER_UPLOAD CHAR(1)        DEFAULT '1' NOT NULL,
+    ALLOW_USER_CREATE CHAR(1)        DEFAULT '0' NOT NULL,
+    SORT_NO           NUMBER(10)     DEFAULT 0,
+    STATUS            VARCHAR2(16)   DEFAULT 'ENABLED' NOT NULL,
+    REMARK            VARCHAR2(500),
+    CREATE_TIME       DATE           DEFAULT SYSDATE,
+    UPDATE_TIME       DATE,
+    CREATE_BY         VARCHAR2(64),
+    UPDATE_BY         VARCHAR2(64),
+    CONSTRAINT PK_RESULT_CATEGORY   PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_CAT_PARENT FOREIGN KEY (PARENT_ID) REFERENCES RS_CATEGORY (ID),
+    CONSTRAINT CK_RESULT_CAT_LEVEL  CHECK (LEVEL_NO IN (1,2,3)),
+    CONSTRAINT CK_RESULT_CAT_HOLD   CHECK (CAN_HOLD_DATA IN ('0','1')),
+    CONSTRAINT CK_RESULT_CAT_SYS    CHECK (IS_SYSTEM IN ('0','1')),
+    CONSTRAINT CK_RESULT_CAT_UPLOAD CHECK (ALLOW_USER_UPLOAD IN ('0','1')),
+    CONSTRAINT CK_RESULT_CAT_CREATE CHECK (ALLOW_USER_CREATE IN ('0','1')),
+    CONSTRAINT CK_RESULT_CAT_STATUS CHECK (STATUS IN ('ENABLED','DISABLED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 2. 字段定义（元数据一等公民）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_FIELD_DEF (
+    ID               NUMBER(19)     NOT NULL,
+    CATEGORY_ID      NUMBER(19)     NOT NULL,
+    FIELD_KEY        VARCHAR2(64)   NOT NULL,
+    FIELD_NAME       VARCHAR2(200)  NOT NULL,
+    FIELD_TYPE       VARCHAR2(32)   NOT NULL,
+    IS_REQUIRED      CHAR(1)        DEFAULT '0',
+    VALIDATE_RULE    VARCHAR2(1000),
+    VALIDATE_MESSAGE VARCHAR2(500),
+    SHOW_IN_LIST     CHAR(1)        DEFAULT '1',
+    SHOW_IN_FORM     CHAR(1)        DEFAULT '1',
+    SHOW_IN_DETAIL   CHAR(1)        DEFAULT '1',
+    IS_FILTERABLE    CHAR(1)        DEFAULT '0',
+    IS_SEARCHABLE    CHAR(1)        DEFAULT '0',
+    LIST_WIDTH       NUMBER(6),
+    SORT_NO          NUMBER(10)     DEFAULT 0,
+    PLACEHOLDER      VARCHAR2(200),
+    DEFAULT_VALUE    VARCHAR2(500),
+    OPTIONS_SOURCE   VARCHAR2(16)   DEFAULT 'NONE',
+    DICT_CODE        VARCHAR2(64),
+    IS_SENSITIVE     CHAR(1)        DEFAULT '0',
+    STATUS           VARCHAR2(16)   DEFAULT 'ENABLED' NOT NULL,
+    IS_SYSTEM        CHAR(1)        DEFAULT '0',
+    CREATE_TIME      DATE           DEFAULT SYSDATE,
+    UPDATE_TIME      DATE,
+    CREATE_BY        VARCHAR2(64),
+    UPDATE_BY        VARCHAR2(64),
+    CONSTRAINT PK_RESULT_FIELD_DEF PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_FD_CAT    FOREIGN KEY (CATEGORY_ID) REFERENCES RS_CATEGORY (ID),
+    CONSTRAINT CK_RESULT_FD_TYPE   CHECK (FIELD_TYPE IN
+      ('TEXT','TEXTAREA','RICH_TEXT','NUMBER','DATE','DATETIME',
+       'SELECT','MULTI_SELECT','USER','ORG','ATTACHMENT','TAGS')),
+    CONSTRAINT CK_RESULT_FD_OPT_SRC CHECK (OPTIONS_SOURCE IN ('NONE','STATIC','DICT')),
+    CONSTRAINT CK_RESULT_FD_STATUS CHECK (STATUS IN ('ENABLED','DISABLED')),
+    CONSTRAINT CK_RESULT_FD_FLAGS  CHECK (
+        IS_REQUIRED IN ('0','1') AND SHOW_IN_LIST IN ('0','1') AND SHOW_IN_FORM IN ('0','1')
+        AND SHOW_IN_DETAIL IN ('0','1') AND IS_FILTERABLE IN ('0','1')
+        AND IS_SEARCHABLE IN ('0','1') AND IS_SENSITIVE IN ('0','1') AND IS_SYSTEM IN ('0','1'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 3. 静态枚举选项（OPTIONS_SOURCE=STATIC）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_FIELD_OPTION (
+    ID           NUMBER(19)    NOT NULL,
+    FIELD_ID     NUMBER(19)    NOT NULL,
+    OPTION_VALUE VARCHAR2(200) NOT NULL,
+    OPTION_LABEL VARCHAR2(200) NOT NULL,
+    SORT_NO      NUMBER(10)    DEFAULT 0,
+    STATUS       VARCHAR2(16)  DEFAULT 'ENABLED' NOT NULL,
+    CREATE_TIME  DATE          DEFAULT SYSDATE,
+    UPDATE_TIME  DATE,
+    CONSTRAINT PK_RESULT_FIELD_OPTION PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_FO_FD        FOREIGN KEY (FIELD_ID) REFERENCES RS_FIELD_DEF (ID),
+    CONSTRAINT CK_RESULT_FO_STATUS    CHECK (STATUS IN ('ENABLED','DISABLED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 4. 字典（OPTIONS_SOURCE=DICT，跨字段复用）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_DICT (
+    ID          NUMBER(19)    NOT NULL,
+    DICT_CODE   VARCHAR2(64)  NOT NULL,
+    DICT_NAME   VARCHAR2(200) NOT NULL,
+    REMARK      VARCHAR2(500),
+    STATUS      VARCHAR2(16)  DEFAULT 'ENABLED' NOT NULL,
+    CREATE_TIME DATE          DEFAULT SYSDATE,
+    UPDATE_TIME DATE,
+    CONSTRAINT PK_RESULT_DICT       PRIMARY KEY (ID),
+    CONSTRAINT UQ_RESULT_DICT_CODE  UNIQUE (DICT_CODE),
+    CONSTRAINT CK_RESULT_DICT_STATUS CHECK (STATUS IN ('ENABLED','DISABLED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 5. 字典项
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_DICT_ITEM (
+    ID          NUMBER(19)    NOT NULL,
+    DICT_CODE   VARCHAR2(64)  NOT NULL,
+    ITEM_VALUE  VARCHAR2(200) NOT NULL,
+    ITEM_LABEL  VARCHAR2(200) NOT NULL,
+    SORT_NO     NUMBER(10)    DEFAULT 0,
+    STATUS      VARCHAR2(16)  DEFAULT 'ENABLED' NOT NULL,
+    CREATE_TIME DATE          DEFAULT SYSDATE,
+    UPDATE_TIME DATE,
+    CONSTRAINT PK_RESULT_DICT_ITEM PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_DI_DICT   FOREIGN KEY (DICT_CODE) REFERENCES RS_DICT (DICT_CODE),
+    CONSTRAINT CK_RESULT_DI_STATUS CHECK (STATUS IN ('ENABLED','DISABLED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 6. 成果记录主表（含冗余高频检索列）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_RECORD (
+    ID            NUMBER(19)     NOT NULL,
+    CATEGORY_ID   NUMBER(19)     NOT NULL,
+    CATEGORY_CODE VARCHAR2(64)   NOT NULL,
+    RESULT_CODE   VARCHAR2(200),
+    RESULT_NAME   VARCHAR2(500),
+    YEAR_NO       VARCHAR2(8),
+    OWNER_USER    VARCHAR2(200),
+    OWNER_ORG     VARCHAR2(200),
+    TAGS_TEXT     VARCHAR2(1000),
+    SEARCH_TEXT   VARCHAR2(2000),
+    STATUS        VARCHAR2(16)   DEFAULT 'DRAFT' NOT NULL,
+    DEL_FLAG      CHAR(1)        DEFAULT '0' NOT NULL,
+    PUBLISH_TIME  DATE,
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    UPDATE_TIME   DATE,
+    CREATE_BY     VARCHAR2(64),
+    UPDATE_BY     VARCHAR2(64),
+    CONSTRAINT PK_RESULT_RECORD    PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_REC_CAT   FOREIGN KEY (CATEGORY_ID) REFERENCES RS_CATEGORY (ID),
+    CONSTRAINT CK_RESULT_REC_STATUS CHECK (STATUS IN ('DRAFT','PUBLISHED','UNPUBLISHED')),
+    CONSTRAINT CK_RESULT_REC_DEL    CHECK (DEL_FLAG IN ('0','1'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 7. 动态字段值（EAV）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_FIELD_VALUE (
+    ID          NUMBER(19)    NOT NULL,
+    RESULT_ID   NUMBER(19)    NOT NULL,
+    CATEGORY_ID NUMBER(19)    NOT NULL,
+    FIELD_KEY   VARCHAR2(64)  NOT NULL,
+    FIELD_TYPE  VARCHAR2(32),
+    VALUE_TEXT  VARCHAR2(2000),
+    VALUE_NUM   NUMBER(19,6),
+    VALUE_DATE  DATE,
+    SORT_NO     NUMBER(10)    DEFAULT 0,
+    CREATE_TIME DATE          DEFAULT SYSDATE,
+    UPDATE_TIME DATE,
+    CONSTRAINT PK_RESULT_FIELD_VALUE PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_FV_RESULT   FOREIGN KEY (RESULT_ID) REFERENCES RS_RECORD (ID),
+    CONSTRAINT CK_RESULT_FV_TYPE     CHECK (FIELD_TYPE IS NULL OR FIELD_TYPE IN
+      ('TEXT','TEXTAREA','RICH_TEXT','NUMBER','DATE','DATETIME',
+       'SELECT','MULTI_SELECT','USER','ORG','ATTACHMENT','TAGS'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 8. 成果附件（ATTACHMENT 为"槽位"语义：FIELD_KEY = 材料类别）
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_ATTACHMENT (
+    ID            NUMBER(19)     NOT NULL,
+    RESULT_ID     NUMBER(19)     NOT NULL,
+    CATEGORY_ID   NUMBER(19),
+    FIELD_KEY     VARCHAR2(64)   NOT NULL,
+    MATERIAL_NAME VARCHAR2(200),
+    FILE_NAME     VARCHAR2(500)  NOT NULL,
+    FILE_TYPE     VARCHAR2(32),
+    FILE_SIZE     NUMBER(19),
+    STORAGE_PATH  VARCHAR2(1000) NOT NULL,
+    FILE_HASH     VARCHAR2(64),
+    UPLOAD_BY     VARCHAR2(64),
+    UPLOAD_TIME   DATE           DEFAULT SYSDATE,
+    PREVIEWABLE   CHAR(1)        DEFAULT '0',
+    DEL_FLAG      CHAR(1)        DEFAULT '0' NOT NULL,
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    UPDATE_TIME   DATE,
+    CONSTRAINT PK_RESULT_ATTACHMENT PRIMARY KEY (ID),
+    CONSTRAINT FK_RESULT_ATT_RESULT FOREIGN KEY (RESULT_ID) REFERENCES RS_RECORD (ID),
+    CONSTRAINT CK_RESULT_ATT_DEL    CHECK (DEL_FLAG IN ('0','1')),
+    CONSTRAINT CK_RESULT_ATT_PREV   CHECK (PREVIEWABLE IN ('0','1'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 表 9. 操作日志
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE RS_OPERATION_LOG (
+    ID           NUMBER(19)    NOT NULL,
+    OPERATOR     VARCHAR2(64),
+    ACTION       VARCHAR2(32),
+    TARGET_TYPE  VARCHAR2(32),
+    TARGET_ID    NUMBER(19),
+    TARGET_NAME  VARCHAR2(500),
+    BEFORE_VALUE CLOB,
+    AFTER_VALUE  CLOB,
+    OP_TIME      DATE          DEFAULT SYSDATE,
+    CONSTRAINT PK_RESULT_OP_LOG PRIMARY KEY (ID)
+  )]');
+END;
+/
+
+-- ===========================================================================
+--  PART 2：表/列注释（COMMENT ON 天然幂等）
+-- ===========================================================================
+COMMENT ON TABLE  RS_CATEGORY IS '成果种类树（三层：L1 大类/L2 种类/L3 细分）';
+COMMENT ON COLUMN RS_CATEGORY.CATEGORY_CODE     IS '种类标识，创建后不可修改';
+COMMENT ON COLUMN RS_CATEGORY.CATEGORY_NAME     IS '显示名，可修改';
+COMMENT ON COLUMN RS_CATEGORY.PARENT_ID         IS '父节点，NULL=根';
+COMMENT ON COLUMN RS_CATEGORY.LEVEL_NO          IS '层级：1/2/3（最多 3 层，PRD Q8）';
+COMMENT ON COLUMN RS_CATEGORY.CAN_HOLD_DATA     IS '是否可挂成果：L1=0，L2/L3=1';
+COMMENT ON COLUMN RS_CATEGORY.IS_SYSTEM         IS '是否系统预置（预置不可删，仅可停用）';
+COMMENT ON COLUMN RS_CATEGORY.ALLOW_USER_UPLOAD IS 'business 端可否上传附件';
+COMMENT ON COLUMN RS_CATEGORY.ALLOW_USER_CREATE IS 'business 端可否新增成果（默认否，PRD Q2 / 决策 A6）';
+COMMENT ON COLUMN RS_CATEGORY.STATUS            IS 'ENABLED/DISABLED（停用≠删除）';
+
+COMMENT ON TABLE  RS_FIELD_DEF IS '字段定义（元数据一等公民）：驱动列表列/筛选项/表单控件/详情项';
+COMMENT ON COLUMN RS_FIELD_DEF.CATEGORY_ID      IS '归属成果种类（绑定到可挂成果节点）';
+COMMENT ON COLUMN RS_FIELD_DEF.FIELD_KEY        IS '字段键，系统生成（field_0001），创建后永不可改（墓碑机制基石）';
+COMMENT ON COLUMN RS_FIELD_DEF.FIELD_TYPE       IS 'TEXT/TEXTAREA/RICH_TEXT/NUMBER/DATE/DATETIME/SELECT/MULTI_SELECT/USER/ORG/ATTACHMENT/TAGS';
+COMMENT ON COLUMN RS_FIELD_DEF.IS_REQUIRED      IS '是否必填（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.SHOW_IN_LIST     IS '是否列表列显示（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.SHOW_IN_FORM     IS '是否表单显示（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.SHOW_IN_DETAIL   IS '是否详情页显示（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.IS_FILTERABLE    IS '是否作为筛选条件（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.IS_SEARCHABLE    IS '是否参与全局关键词检索（1/0）';
+COMMENT ON COLUMN RS_FIELD_DEF.OPTIONS_SOURCE   IS '选项来源：NONE/STATIC/DICT';
+COMMENT ON COLUMN RS_FIELD_DEF.DICT_CODE        IS 'OPTIONS_SOURCE=DICT 时的字典编码';
+COMMENT ON COLUMN RS_FIELD_DEF.IS_SENSITIVE     IS '预留：字段级权限（P2-06, PRD Q14）';
+COMMENT ON COLUMN RS_FIELD_DEF.STATUS           IS '停用后从列表/表单/详情/筛选消失，但值表数据原样保留';
+
+COMMENT ON TABLE  RS_FIELD_OPTION IS '下拉字段的静态枚举选项（选项只能停用不能删，PRD §5.5）';
+COMMENT ON COLUMN RS_FIELD_OPTION.OPTION_VALUE IS '选项值（存库值）';
+COMMENT ON COLUMN RS_FIELD_OPTION.OPTION_LABEL IS '选项显示名';
+COMMENT ON COLUMN RS_FIELD_OPTION.STATUS       IS 'ENABLED/DISABLED';
+
+COMMENT ON TABLE  RS_DICT IS '字典（OPTIONS_SOURCE=DICT 的下拉数据源，可跨字段复用）';
+COMMENT ON COLUMN RS_DICT.DICT_CODE IS '字典编码（唯一）';
+COMMENT ON COLUMN RS_DICT.DICT_NAME IS '字典名称';
+
+COMMENT ON TABLE  RS_DICT_ITEM IS '字典项';
+COMMENT ON COLUMN RS_DICT_ITEM.DICT_CODE  IS '所属字典编码';
+COMMENT ON COLUMN RS_DICT_ITEM.ITEM_VALUE IS '项值（存库值）';
+COMMENT ON COLUMN RS_DICT_ITEM.ITEM_LABEL IS '项显示名';
+
+COMMENT ON TABLE  RS_RECORD IS '成果记录主表';
+COMMENT ON COLUMN RS_RECORD.CATEGORY_CODE IS '分类冗余码（免 join）';
+COMMENT ON COLUMN RS_RECORD.RESULT_CODE   IS '冗余列：成果编号（高频检索，走索引）';
+COMMENT ON COLUMN RS_RECORD.RESULT_NAME   IS '冗余列：成果名称（高频检索）';
+COMMENT ON COLUMN RS_RECORD.YEAR_NO       IS '冗余列：年度（高频筛选）';
+COMMENT ON COLUMN RS_RECORD.OWNER_USER    IS '冗余列：负责人';
+COMMENT ON COLUMN RS_RECORD.OWNER_ORG     IS '冗余列：主承单位';
+COMMENT ON COLUMN RS_RECORD.TAGS_TEXT     IS '冗余列：标签聚合（空格分隔）';
+COMMENT ON COLUMN RS_RECORD.SEARCH_TEXT   IS '所有 is_searchable 字段值的聚合列，供全局 LIKE 检索（避免跨 EAV join）';
+COMMENT ON COLUMN RS_RECORD.STATUS        IS 'DRAFT/PUBLISHED/UNPUBLISHED（business 端仅见 PUBLISHED，P1-05）';
+COMMENT ON COLUMN RS_RECORD.DEL_FLAG      IS '软删除标记：0 正常 / 1 已删（回收站）';
+
+COMMENT ON TABLE  RS_FIELD_VALUE IS '成果动态字段值（EAV）。单值字段 1 行；多值字段(SELECT multi/TAGS/多值 ORG) 多行，按 SORT_NO 排序';
+COMMENT ON COLUMN RS_FIELD_VALUE.RESULT_ID  IS '归属成果';
+COMMENT ON COLUMN RS_FIELD_VALUE.CATEGORY_ID IS '分类冗余（筛选用）';
+COMMENT ON COLUMN RS_FIELD_VALUE.FIELD_KEY  IS '字段键，与 RS_FIELD_DEF.FIELD_KEY 对应（fieldKey 不可变）';
+COMMENT ON COLUMN RS_FIELD_VALUE.FIELD_TYPE IS '类型冗余（渲染/排序用）';
+COMMENT ON COLUMN RS_FIELD_VALUE.VALUE_TEXT IS '文本形态（TEXT/SELECT/...）';
+COMMENT ON COLUMN RS_FIELD_VALUE.VALUE_NUM  IS '数值形态（NUMBER/排序）';
+COMMENT ON COLUMN RS_FIELD_VALUE.VALUE_DATE IS '日期形态（DATE/DATETIME 排序）';
+COMMENT ON COLUMN RS_FIELD_VALUE.SORT_NO    IS '多值字段的序号';
+
+COMMENT ON TABLE  RS_ATTACHMENT IS '成果附件。FIELD_KEY 指向 ATTACHMENT 类字段，即"材料类别槽位"';
+COMMENT ON COLUMN RS_ATTACHMENT.FIELD_KEY     IS '附件类字段键（=材料类别）；一个成果/一个材料类别下可有多个附件';
+COMMENT ON COLUMN RS_ATTACHMENT.MATERIAL_NAME IS '材料类别显示名（=字段 fieldName 冗余，免 join）';
+COMMENT ON COLUMN RS_ATTACHMENT.FILE_NAME     IS '原始文件名（含中文）';
+COMMENT ON COLUMN RS_ATTACHMENT.FILE_TYPE     IS 'PDF/DOCX/XLSX/PNG/...（大写）';
+COMMENT ON COLUMN RS_ATTACHMENT.FILE_SIZE     IS '字节';
+COMMENT ON COLUMN RS_ATTACHMENT.STORAGE_PATH  IS '磁盘相对路径（{category}/{yyyy}/{MM}/{uuid}.{ext}；存储根见 result-share.document.upload-dir）';
+COMMENT ON COLUMN RS_ATTACHMENT.PREVIEWABLE   IS '1=可在线预览(PDF/PNG/JPG/JPEG) / 0=降级下载（决策 A7）';
+COMMENT ON COLUMN RS_ATTACHMENT.DEL_FLAG      IS '软删除标记：0 正常 / 1 已删';
+
+COMMENT ON TABLE  RS_OPERATION_LOG IS '操作日志（P1-06：字段配置变更、成果增删改、附件上传删除）';
+COMMENT ON COLUMN RS_OPERATION_LOG.ACTION      IS 'FIELD_CREATE/FIELD_DISABLE/RESULT_DELETE/ATTACH_UPLOAD ...';
+COMMENT ON COLUMN RS_OPERATION_LOG.TARGET_TYPE IS 'FIELD_DEF/RESULT/ATTACHMENT/CATEGORY';
+COMMENT ON COLUMN RS_OPERATION_LOG.BEFORE_VALUE IS '变更前快照（JSON）';
+COMMENT ON COLUMN RS_OPERATION_LOG.AFTER_VALUE  IS '变更后快照（JSON）';
+
+-- ===========================================================================
+--  PART 3：索引（幂等）
+-- ===========================================================================
+DECLARE
+  PROCEDURE ddl(p_sql VARCHAR2) IS
+  BEGIN
+    EXECUTE IMMEDIATE p_sql;
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLCODE = -955 THEN
+        DBMS_OUTPUT.PUT_LINE('CPS-INIT[rs-idx]: 已存在，跳过 -> '||SUBSTR(p_sql,1,60));
+      ELSE
+        RAISE;
+      END IF;
+  END;
+BEGIN
+  ddl(q'[CREATE UNIQUE INDEX UQ_RESULT_CATEGORY_CODE ON RS_CATEGORY (CATEGORY_CODE)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_CATEGORY_PARENT ON RS_CATEGORY (PARENT_ID, SORT_NO)]');
+
+  ddl(q'[CREATE UNIQUE INDEX UQ_RESULT_FIELD_DEF_KEY ON RS_FIELD_DEF (CATEGORY_ID, FIELD_KEY)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_FIELD_DEF_CAT ON RS_FIELD_DEF (CATEGORY_ID, STATUS, SORT_NO)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_FIELD_OPT_FD ON RS_FIELD_OPTION (FIELD_ID, STATUS, SORT_NO)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_DICT_ITEM ON RS_DICT_ITEM (DICT_CODE, STATUS, SORT_NO)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_RECORD_CAT   ON RS_RECORD (CATEGORY_ID, DEL_FLAG, STATUS)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_RECORD_CODE  ON RS_RECORD (RESULT_CODE)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_RECORD_NAME  ON RS_RECORD (RESULT_NAME)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_RECORD_OWNER ON RS_RECORD (OWNER_USER, OWNER_ORG)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_FV_RESULT ON RS_FIELD_VALUE (RESULT_ID)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_FV_FILTER ON RS_FIELD_VALUE (CATEGORY_ID, FIELD_KEY, VALUE_TEXT)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_ATT_RESULT   ON RS_ATTACHMENT (RESULT_ID, FIELD_KEY, DEL_FLAG)]');
+  ddl(q'[CREATE INDEX IDX_RESULT_ATT_UPLOADER ON RS_ATTACHMENT (UPLOAD_BY)]');
+
+  ddl(q'[CREATE INDEX IDX_RESULT_OP_LOG_TIME ON RS_OPERATION_LOG (OP_TIME)]');
+END;
+/
+
+-- ===========================================================================
+--  自检
+-- ===========================================================================
+PROMPT
+PROMPT ============================================================
+PROMPT  自检1：本次新建的表清单（期望 9 张）
+PROMPT ============================================================
+SELECT t.TABLE_NAME,
+       (SELECT COUNT(*) FROM USER_TAB_COLUMNS c WHERE c.TABLE_NAME = t.TABLE_NAME) AS COL_CNT
+  FROM USER_TABLES t
+ WHERE t.TABLE_NAME LIKE 'RESULT%'
+ ORDER BY t.TABLE_NAME;
+
+PROMPT
+PROMPT ============================================================
+PROMPT  自检2：序列（期望 9）与 UQ_/IDX_ 前缀索引（期望 16 = 15 显式 + 1 唯一约束）
+PROMPT ============================================================
+SELECT COUNT(*) AS SEQ_CNT FROM USER_SEQUENCES WHERE SEQUENCE_NAME LIKE 'SEQ_RESULT%';
+SELECT COUNT(*) AS EXPLICIT_IDX
+  FROM USER_INDEXES
+ WHERE TABLE_NAME LIKE 'RESULT%'
+   AND (INDEX_NAME LIKE 'UQ_%' OR INDEX_NAME LIKE 'IDX_%');
+
+PROMPT
+PROMPT ============================================================
+PROMPT  自检3：约束统计（期望 PK=9）
+PROMPT ============================================================
+SELECT CONSTRAINT_TYPE, COUNT(*) AS CNT
+  FROM USER_CONSTRAINTS WHERE TABLE_NAME LIKE 'RESULT%'
+ GROUP BY CONSTRAINT_TYPE ORDER BY CONSTRAINT_TYPE;
+
+PROMPT
+PROMPT ============================================================
+PROMPT  自检4：异常检查（以下两条均期望 0 行 / 0）
+PROMPT ============================================================
+-- 4.1 期望 0：无主键的表
+SELECT COUNT(*) AS TABLES_WITHOUT_PK
+  FROM USER_TABLES t
+ WHERE t.TABLE_NAME LIKE 'RESULT%'
+   AND NOT EXISTS (SELECT 1 FROM USER_CONSTRAINTS c
+                    WHERE c.TABLE_NAME = t.TABLE_NAME AND c.CONSTRAINT_TYPE = 'P');
+
+-- 4.2 期望 0：无表注释的表
+SELECT COUNT(*) AS TABLES_WITHOUT_COMMENT
+  FROM USER_TABLES t
+ WHERE t.TABLE_NAME LIKE 'RESULT%'
+   AND NOT EXISTS (SELECT 1 FROM USER_TAB_COMMENTS c
+                    WHERE c.TABLE_NAME = t.TABLE_NAME AND c.COMMENTS IS NOT NULL);
+
+EXIT

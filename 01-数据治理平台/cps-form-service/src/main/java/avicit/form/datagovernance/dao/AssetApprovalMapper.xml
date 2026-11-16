@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetApprovalMapper - 资产审批 Mapper
+    功能说明：
+        管理资产发布/变更/下线等操作的审批流程单据，支持待办查询（按审批人）、
+        按申请人查询、审批单新建/更新、分页查询。
+        审批类型：publish-发布 / change-变更 / offline-下线。
+        审批状态：pending-待审批 / approved-已通过 / rejected-已驳回。
+    所属表：DG_ASSET_APPROVAL
+    主键序列：SEQ_DG_ASSET_APPROVAL
+    命名空间：avicit.form.datagovernance.dao.AssetApprovalDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetApprovalDao">
+
+    <!-- 复用：资产审批单查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetApprovalColumns">
+        ID                          AS "id",
+        COALESCE(APPROVAL_CODE, '')         AS "approvalCode",
+        COALESCE(APPROVAL_TYPE, '')         AS "approvalType",
+        BUSINESS_OBJECT_ID          AS "businessObjectId",
+        COALESCE(BUSINESS_OBJECT_NAME, '')  AS "businessObjectName",
+        APPLICANT_USER_ID           AS "applicantUserId",
+        COALESCE(APPLICANT_USER_NAME, '')   AS "applicantUserName",
+        APPLICANT_DEPT_ID           AS "applicantDeptId",
+        COALESCE(APPLICANT_DEPT_NAME, '')   AS "applicantDeptName",
+        COALESCE(APPLY_REASON, '')          AS "applyReason",
+        NVL(TO_CHAR(APPLY_TIME,'YYYY-MM-DD HH24:MI:SS'),'')            AS "applyTime",
+        COALESCE(CURRENT_NODE, '')          AS "currentNode",
+        COALESCE(APPROVAL_STATUS, '')       AS "approvalStatus",
+        APPROVER_USER_ID            AS "approverUserId",
+        COALESCE(APPROVER_USER_NAME, '')    AS "approverUserName",
+        NVL(TO_CHAR(APPROVE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')          AS "approveTime",
+        COALESCE(APPROVE_COMMENT, '')       AS "approveComment",
+        COALESCE(CHANGE_DETAIL, '')         AS "changeDetail",
+        CREATE_TIME                 AS "createTime",
+        UPDATE_TIME                 AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <!-- 复用：动态查询条件（被 selectPage / selectCount 共享，统一访问 #{condition.xxx}） -->
+    <sql id="conditionWhere">
+        <where>
+            <if test="condition.approvalType != null and condition.approvalType != ''">
+                AND APPROVAL_TYPE = #{condition.approvalType}
+            </if>
+            <if test="condition.approvalStatus != null and condition.approvalStatus != ''">
+                AND APPROVAL_STATUS = #{condition.approvalStatus}
+            </if>
+            <if test="condition.applicantUserId != null">
+                AND APPLICANT_USER_ID = #{condition.applicantUserId}
+            </if>
+            <if test="condition.approverUserId != null">
+                AND APPROVER_USER_ID = #{condition.approverUserId}
+            </if>
+            <if test="condition.businessObjectId != null">
+                AND BUSINESS_OBJECT_ID = #{condition.businessObjectId}
+            </if>
+            <if test="condition.approvalCode != null and condition.approvalCode != ''">
+                AND APPROVAL_CODE LIKE '%' || #{condition.approvalCode} || '%'
+            </if>
+            <if test="condition.businessObjectName != null and condition.businessObjectName != ''">
+                AND BUSINESS_OBJECT_NAME LIKE '%' || #{condition.businessObjectName} || '%'
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        查询所有资产审批单
+        说明：按申请时间倒序、ID 倒序排列，最新单据在前。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.AssetApproval">
+        SELECT <include refid="assetApprovalColumns"/>
+        FROM DG_ASSET_APPROVAL
+        ORDER BY APPLY_TIME DESC, ID DESC
+    </select>
+
+    <!--
+        查询指定审批人的待办审批单
+        说明：筛选 APPROVER_USER_ID 匹配且状态为 pending 的单据，按申请时间正序排列（先申请先审批）。
+    -->
+    <select id="findTodo" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetApproval">
+        SELECT <include refid="assetApprovalColumns"/>
+        FROM DG_ASSET_APPROVAL
+        WHERE APPROVER_USER_ID = #{approverUserId}
+          AND APPROVAL_STATUS = 'pending'
+        ORDER BY APPLY_TIME ASC, ID ASC
+    </select>
+
+    <!--
+        查询指定申请人提交的审批单
+        说明：按申请时间倒序、ID 倒序排列，最新提交在前。
+    -->
+    <select id="findByApplicant" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetApproval">
+        SELECT <include refid="assetApprovalColumns"/>
+        FROM DG_ASSET_APPROVAL
+        WHERE APPLICANT_USER_ID = #{applicantUserId}
+        ORDER BY APPLY_TIME DESC, ID DESC
+    </select>
+
+    <!--
+        根据ID查询审批单详情
+        说明：按主键查询单个审批单完整信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetApproval">
+        SELECT <include refid="assetApprovalColumns"/>
+        FROM DG_ASSET_APPROVAL
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        新建资产审批单
+        说明：使用序列 SEQ_DG_ASSET_APPROVAL 在 INSERT 之前生成主键并回写到 params.id，
+              申请时间与创建时间统一置为 SYSDATE，初始状态由调用方传入（通常为 pending）。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_APPROVAL.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_APPROVAL (
+            ID, APPROVAL_CODE, APPROVAL_TYPE, BUSINESS_OBJECT_ID, BUSINESS_OBJECT_NAME,
+            APPLICANT_USER_ID, APPLICANT_USER_NAME, APPLICANT_DEPT_ID, APPLICANT_DEPT_NAME,
+            APPLY_REASON, APPLY_TIME, CURRENT_NODE, APPROVAL_STATUS,
+            APPROVER_USER_ID, APPROVER_USER_NAME, CHANGE_DETAIL, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{approvalCode}, #{approvalType}, #{businessObjectId}, #{businessObjectName},
+            #{applicantUserId}, #{applicantUserName}, #{applicantDeptId}, #{applicantDeptName},
+            #{applyReason}, SYSDATE, #{currentNode}, #{approvalStatus},
+            #{approverUserId}, #{approverUserName}, #{changeDetail}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        更新资产审批单（审批操作、状态流转，仅更新非空字段）
+        说明：使用 &lt;if&gt; 动态拼接 SET 子句，避免覆盖为 NULL；
+              更新时间自动置为 SYSDATE。审批通过/驳回时调用方可同时传入 approveTime 等。
+    -->
+    <update id="update" parameterType="map">
+        UPDATE DG_ASSET_APPROVAL
+        <set>
+            <if test="approvalType != null">APPROVAL_TYPE = #{approvalType},</if>
+            <if test="businessObjectId != null">BUSINESS_OBJECT_ID = #{businessObjectId},</if>
+            <if test="businessObjectName != null">BUSINESS_OBJECT_NAME = #{businessObjectName},</if>
+            <if test="applicantUserId != null">APPLICANT_USER_ID = #{applicantUserId},</if>
+            <if test="applicantUserName != null">APPLICANT_USER_NAME = #{applicantUserName},</if>
+            <if test="applicantDeptId != null">APPLICANT_DEPT_ID = #{applicantDeptId},</if>
+            <if test="applicantDeptName != null">APPLICANT_DEPT_NAME = #{applicantDeptName},</if>
+            <if test="applyReason != null">APPLY_REASON = #{applyReason},</if>
+            <if test="applyTime != null">APPLY_TIME = #{applyTime},</if>
+            <if test="currentNode != null">CURRENT_NODE = #{currentNode},</if>
+            <if test="approvalStatus != null">APPROVAL_STATUS = #{approvalStatus},</if>
+            <if test="approverUserId != null">APPROVER_USER_ID = #{approverUserId},</if>
+            <if test="approverUserName != null">APPROVER_USER_NAME = #{approverUserName},</if>
+            <if test="approveTime != null">APPROVE_TIME = #{approveTime},</if>
+            <if test="approveComment != null">APPROVE_COMMENT = #{approveComment},</if>
+            <if test="changeDetail != null">CHANGE_DETAIL = #{changeDetail},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        分页查询资产审批单
+        说明：使用 Oracle 12c+ 语法 OFFSET ... FETCH NEXT；
+              当 offset 为 null 时不分页（返回全部符合条件的记录）。
+    -->
+    <select id="selectPage" parameterType="map" resultType="avicit.form.datagovernance.entity.AssetApproval">
+        SELECT <include refid="assetApprovalColumns"/>
+        FROM DG_ASSET_APPROVAL
+        <include refid="conditionWhere"/>
+        ORDER BY APPLY_TIME DESC, ID DESC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!--
+        统计符合条件的资产审批单总数
+        说明：与 selectPage 共享 conditionWhere 条件片段，保证分页计数一致。
+    -->
+    <select id="selectCount" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_ASSET_APPROVAL
+        <include refid="conditionWhere"/>
+    </select>
+
+</mapper>

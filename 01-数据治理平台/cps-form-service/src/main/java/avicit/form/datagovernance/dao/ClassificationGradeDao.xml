@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ClassificationGradeMapper - 分级定义 Mapper
+    功能说明：
+        管理国家保密法 5 级制的数据分级定义（公开/内部/秘密/机密/绝密），
+        提供增删改查及规则引用统计。
+    所属表：DG_CLASSIFICATION_GRADE
+    命名空间：avicit.form.datagovernance.dao.ClassificationGradeDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ClassificationGradeDao">
+
+    <!-- 查询所有分级定义，按等级升序 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.ClassificationGrade">
+        SELECT
+            ID              AS "id",
+            GRADE_CODE      AS "gradeCode",
+            GRADE_NAME      AS "gradeName",
+            GRADE_LEVEL     AS "gradeLevel",
+            COALESCE(RISK_DESC, '')  AS "riskDesc",
+            COALESCE(COLOR, '')  AS "color",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_CLASSIFICATION_GRADE
+        ORDER BY SORT_ORDER ASC, GRADE_LEVEL ASC
+    </select>
+
+    <!-- 根据分级编码查询 -->
+    <select id="findByCode" parameterType="string" resultType="avicit.form.datagovernance.entity.ClassificationGrade">
+        SELECT
+            ID              AS "id",
+            GRADE_CODE      AS "gradeCode",
+            GRADE_NAME      AS "gradeName",
+            GRADE_LEVEL     AS "gradeLevel",
+            COALESCE(RISK_DESC, '')  AS "riskDesc",
+            COALESCE(COLOR, '')  AS "color",
+            SORT_ORDER      AS "sortOrder"
+        FROM DG_CLASSIFICATION_GRADE
+        WHERE GRADE_CODE = #{gradeCode}
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ClassificationGrade">
+        SELECT
+            ID              AS "id",
+            GRADE_CODE      AS "gradeCode",
+            GRADE_NAME      AS "gradeName",
+            GRADE_LEVEL     AS "gradeLevel",
+            COALESCE(RISK_DESC, '')  AS "riskDesc",
+            COALESCE(COLOR, '')  AS "color",
+            SORT_ORDER      AS "sortOrder",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_CLASSIFICATION_GRADE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增分级定义 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ClassificationGrade">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_CLASSIFICATION_GRADE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_CLASSIFICATION_GRADE (
+            ID, GRADE_CODE, GRADE_NAME, GRADE_LEVEL,
+            RISK_DESC, COLOR, SORT_ORDER, CREATE_TIME
+        ) VALUES (
+            #{id}, #{gradeCode}, #{gradeName}, #{gradeLevel},
+            #{riskDesc}, #{color}, #{sortOrder}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新分级定义 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.ClassificationGrade">
+        UPDATE DG_CLASSIFICATION_GRADE
+        SET
+            GRADE_NAME  = #{gradeName},
+            GRADE_LEVEL = #{gradeLevel},
+            RISK_DESC   = #{riskDesc},
+            COLOR       = #{color},
+            SORT_ORDER  = #{sortOrder},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除分级定义 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_CLASSIFICATION_GRADE WHERE ID = #{id}
+    </delete>
+
+    <!-- 统计使用该分级的规则数量 -->
+    <select id="countRulesByGrade" parameterType="string" resultType="int">
+        SELECT COUNT(*) FROM DG_CLASSIFICATION_RULE
+        WHERE TARGET_GRADE_CODE = #{gradeCode}
+    </select>
+
+</mapper>

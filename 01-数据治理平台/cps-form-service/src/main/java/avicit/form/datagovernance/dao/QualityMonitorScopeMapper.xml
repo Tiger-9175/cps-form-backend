@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityMonitorScopeMapper - 质量监控范围受控清单 Mapper
+    功能说明：
+        维护纳入质量监控的库（schema）/数据源清单。该清单是各 Mapper 中
+        owner 过滤条件的唯一取值来源，替代原先硬编码的
+        (OWNER LIKE 'CPS%' OR OWNER IN ('LCQD','DATAGOV'))，实现新增库免改代码。
+        提供清单查询、候选发现、状态变更（确认/排除）、对象数刷新能力。
+    所属表：DG_QUALITY_MONITOR_SCOPE（含序列 SEQ_DG_QUALITY_MONITOR_SCOPE）
+    涉及视图：ALL_USERS, ALL_TABLES
+    命名空间：avicit.form.datagovernance.dao.QualityMonitorScopeDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityMonitorScopeDao">
+
+    <!--
+        查询受控清单
+        说明：按状态筛选清单项，未传状态时返回全部；按状态、名称排序便于查看。
+    -->
+    <select id="findScopes" resultType="avicit.form.datagovernance.entity.QualityMonitorScope">
+        SELECT
+            ID              AS "id",
+            SCOPE_TYPE      AS "scopeType",
+            SCOPE_NAME      AS "scopeName",
+            SOURCE_ID       AS "sourceId",
+            TABLE_CNT       AS "tableCnt",
+            STATUS          AS "status",
+            ENABLED         AS "enabled",
+            TO_CHAR(DISCOVERED_AT, 'YYYY-MM-DD HH24:MI:SS') AS "discoveredAt",
+            CONFIRMED_BY    AS "confirmedBy",
+            TO_CHAR(CONFIRMED_AT, 'YYYY-MM-DD HH24:MI:SS')  AS "confirmedAt",
+            REMARK          AS "remark",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "updateTime"
+        FROM DG_QUALITY_MONITOR_SCOPE
+        <where>
+            <if test="status != null and status != ''">
+                STATUS = #{status}
+            </if>
+        </where>
+        ORDER BY SCOPE_TYPE, STATUS, SCOPE_NAME
+    </select>
+
+    <!--
+        按主键查询清单项
+    -->
+    <select id="findById" resultType="avicit.form.datagovernance.entity.QualityMonitorScope">
+        SELECT
+            ID              AS "id",
+            SCOPE_TYPE      AS "scopeType",
+            SCOPE_NAME      AS "scopeName",
+            SOURCE_ID       AS "sourceId",
+            TABLE_CNT       AS "tableCnt",
+            STATUS          AS "status",
+            ENABLED         AS "enabled",
+            TO_CHAR(DISCOVERED_AT, 'YYYY-MM-DD HH24:MI:SS') AS "discoveredAt",
+            CONFIRMED_BY    AS "confirmedBy",
+            TO_CHAR(CONFIRMED_AT, 'YYYY-MM-DD HH24:MI:SS')  AS "confirmedAt",
+            REMARK          AS "remark",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "updateTime"
+        FROM DG_QUALITY_MONITOR_SCOPE
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        发现候选库
+        说明：列出当前实例中"存在对象但尚未登记"的业务 schema。
+              业务判定依据 ORACLE_MAINTAINED='N'（Oracle 12c+ 官方标记），
+              低版本无该列时 NVL 兜底为 'N'，由人工在界面确认，避免误纳系统 schema。
+    -->
+    <select id="findCandidates" resultType="java.util.HashMap">
+        SELECT
+            u.USERNAME AS "scopeName",
+            (SELECT COUNT(*) FROM ALL_TABLES t WHERE t.OWNER = u.USERNAME) AS "tableCnt"
+        FROM ALL_USERS u
+        WHERE NVL(u.ORACLE_MAINTAINED, 'N') = 'N'
+          AND NOT EXISTS (
+                SELECT 1 FROM DG_QUALITY_MONITOR_SCOPE s
+                WHERE s.SCOPE_TYPE = 'SCHEMA'
+                  AND s.SCOPE_NAME = u.USERNAME
+              )
+        ORDER BY u.USERNAME
+    </select>
+
+    <!--
+        查询已启用的 owner 清单
+        说明：供其他 Mapper 的过滤条件取值；亦可用于界面展示当前生效范围。
+    -->
+    <select id="findEnabledScopeNames" resultType="java.lang.String">
+        SELECT SCOPE_NAME
+        FROM DG_QUALITY_MONITOR_SCOPE
+        WHERE SCOPE_TYPE = 'SCHEMA'
+          AND ENABLED = 1
+        ORDER BY SCOPE_NAME
+    </select>
+
+    <!--
+        统计指定 schema 的对象数
+    -->
+    <select id="countTablesByOwner" resultType="int">
+        SELECT COUNT(*) FROM ALL_TABLES WHERE OWNER = #{owner}
+    </select>
+
+    <!--
+        新增清单项
+        说明：ID 由序列 SEQ_DG_QUALITY_MONITOR_SCOPE 生成并回写到实体；
+              可空字段显式声明 jdbcType，避免 Oracle 下 NULL 类型推断异常。
+    -->
+    <insert id="insertScope" parameterType="avicit.form.datagovernance.entity.QualityMonitorScope">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_MONITOR_SCOPE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_MONITOR_SCOPE
+            (ID, SCOPE_TYPE, SCOPE_NAME, SOURCE_ID, TABLE_CNT, STATUS, ENABLED,
+             DISCOVERED_AT, CONFIRMED_BY, CONFIRMED_AT, REMARK, CREATE_TIME, UPDATE_TIME)
+        VALUES
+            (#{id,jdbcType=NUMERIC},
+             #{scopeType,jdbcType=VARCHAR},
+             #{scopeName,jdbcType=VARCHAR},
+             #{sourceId,jdbcType=NUMERIC},
+             #{tableCnt,jdbcType=NUMERIC},
+             NVL(#{status,jdbcType=VARCHAR}, 'DISCOVERED'),
+             NVL(#{enabled,jdbcType=NUMERIC}, 0),
+             SYSDATE,
+             #{confirmedBy,jdbcType=VARCHAR},
+             NULL,
+             #{remark,jdbcType=VARCHAR},
+             SYSDATE,
+             SYSDATE)
+    </insert>
+
+    <!--
+        更新清单项状态
+        说明：确认(ENABLED)时记录确认时间；备注为空时保留原值。
+    -->
+    <update id="updateStatus">
+        UPDATE DG_QUALITY_MONITOR_SCOPE
+        SET STATUS       = #{status,jdbcType=VARCHAR},
+            ENABLED      = #{enabled,jdbcType=NUMERIC},
+            CONFIRMED_BY = #{confirmedBy,jdbcType=VARCHAR},
+            CONFIRMED_AT = CASE WHEN #{enabled,jdbcType=NUMERIC} = 1 THEN SYSDATE ELSE CONFIRMED_AT END,
+            REMARK       = NVL(#{remark,jdbcType=VARCHAR}, REMARK),
+            UPDATE_TIME  = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        刷新清单项对象数
+    -->
+    <update id="updateTableCnt">
+        UPDATE DG_QUALITY_MONITOR_SCOPE
+        SET TABLE_CNT  = #{tableCnt,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

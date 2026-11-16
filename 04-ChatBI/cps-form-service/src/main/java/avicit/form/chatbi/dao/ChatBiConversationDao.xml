@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiConversationDao">
+
+    <select id="findByUser" resultType="avicit.form.chatbi.entity.ChatBiConversation">
+        SELECT c.ID              AS "id",
+               c.USER_ID         AS "userId",
+               c.USER_NAME       AS "userName",
+               c.TITLE           AS "title",
+               c.LAST_TIME       AS "lastTime",
+               c.CREATE_TIME     AS "createTime",
+               c.UPDATE_TIME     AS "updateTime",
+               c.DEL_FLAG        AS "delFlag",
+               (SELECT COUNT(1) FROM CHATBI_MESSAGE m WHERE m.CONVERSATION_ID = c.ID) AS "messageCount"
+          FROM CHATBI_CONVERSATION c
+         WHERE c.USER_ID = #{userId}
+           AND c.DEL_FLAG = '0'
+        <if test="keyword != null and keyword != ''">
+           AND (c.TITLE LIKE '%' || #{keyword} || '%'
+                OR EXISTS (SELECT 1 FROM CHATBI_MESSAGE m2
+                            WHERE m2.CONVERSATION_ID = c.ID
+                              AND m2.ROLE = 'user'
+                              AND m2.CONTENT LIKE '%' || #{keyword} || '%'))
+        </if>
+         ORDER BY c.LAST_TIME DESC NULLS LAST, c.CREATE_TIME DESC
+    </select>
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiConversation">
+        SELECT ID           AS "id",
+               USER_ID      AS "userId",
+               USER_NAME    AS "userName",
+               TITLE        AS "title",
+               LAST_TIME    AS "lastTime",
+               CREATE_TIME  AS "createTime",
+               UPDATE_TIME  AS "updateTime",
+               DEL_FLAG     AS "delFlag"
+          FROM CHATBI_CONVERSATION
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiConversation">
+        INSERT INTO CHATBI_CONVERSATION (
+            ID, USER_ID, USER_NAME, TITLE, LAST_TIME, CREATE_TIME, UPDATE_TIME, DEL_FLAG
+        ) VALUES (
+            #{id}, #{userId}, #{userName, jdbcType=VARCHAR}, #{title, jdbcType=VARCHAR},
+            SYSDATE, SYSDATE, SYSDATE, '0'
+        )
+    </insert>
+
+    <update id="touch">
+        UPDATE CHATBI_CONVERSATION
+           SET LAST_TIME = SYSDATE, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND DEL_FLAG = '0'
+    </update>
+
+    <update id="rename">
+        UPDATE CHATBI_CONVERSATION
+           SET TITLE = #{title}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND USER_ID = #{userId}
+           AND DEL_FLAG = '0'
+    </update>
+
+    <update id="updateTitleIfEmpty">
+        UPDATE CHATBI_CONVERSATION
+           SET TITLE = #{title}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND (TITLE IS NULL OR TITLE = '' OR TITLE = '新对话')
+    </update>
+
+    <update id="resetTitle">
+        UPDATE CHATBI_CONVERSATION
+           SET TITLE = '新对话', LAST_TIME = SYSDATE, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND USER_ID = #{userId}
+           AND DEL_FLAG = '0'
+    </update>
+
+    <update id="softDelete">
+        UPDATE CHATBI_CONVERSATION
+           SET DEL_FLAG = '1', UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND USER_ID = #{userId}
+           AND DEL_FLAG = '0'
+    </update>
+
+</mapper>

@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    RelationConfigMapper - 表关系配置 Mapper
+    功能说明：
+        管理表关系配置（Table Relation Config）的增删改查操作，
+        包括父子表关系、外键关系的配置和管理。
+        支持单条和批量操作，包括批量插入、批量软删除、
+        批量恢复、批量审批、批量拒绝等功能。
+    所属表：DG_TABLE_RELATION_CONFIG
+    命名空间：avicit.form.datagovernance.dao.RelationConfigDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.RelationConfigDao">
+
+    <!--
+        新增表关系配置
+        说明：使用序列 SEQ_DG_TABLE_RELATION_CONFIG 生成主键 ID，
+              创建新的表关系配置记录。
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.RelationConfig">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_TABLE_RELATION_CONFIG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_TABLE_RELATION_CONFIG (ID, CHILD_TABLE, CHILD_COLUMN, CHILD_TABLESPACE, PARENT_TABLE, PARENT_COLUMN, PARENT_TABLESPACE, CONFIDENCE, SOURCE, STATUS, RELATION_TYPE, DESCRIPTION, DISCOVER_TIME)
+        VALUES (#{id}, #{childTable}, #{childColumn}, #{childTablespace}, #{parentTable}, #{parentColumn}, #{parentTablespace}, #{confidence}, #{source}, #{status}, #{relationType}, #{description}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <!--
+        查询所有表关系配置
+        说明：查询所有状态的表关系配置，
+              按发现时间倒序排列，最新发现的在前。
+        【性能说明】selectAll 返回全部关系配置，无分页限制。
+        当数据量较大（如超过 1000 条）时，查询和传输开销增加。
+        优化建议：
+        1. 列表展示场景：使用 selectByStatus 按状态过滤（如只查 APPROVED）
+        2. 分页查询场景：后续可添加 selectAllPaged(limit) 方法支持分页
+        3. 如需限制返回数量，可在应用层使用 stream().limit(n) 截断
+        当前保持无限制，确保 getExistingRelationKeys() 能获取全部配置用于去重判断。
+    -->
+    <select id="selectAll" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT
+            ID                     AS "id",
+            CHILD_TABLE            AS "childTable",
+            COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+            CHILD_COLUMN           AS "childColumn",
+            PARENT_TABLE           AS "parentTable",
+            COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+            PARENT_COLUMN          AS "parentColumn",
+            COALESCE(KEY_NAME, '')      AS "keyName",
+            COALESCE(CONFIDENCE, 0)     AS "confidence",
+            COALESCE(SOURCE, 'MANUAL')  AS "source",
+            COALESCE(STATUS, 'APPROVED') AS "status",
+            COALESCE(RELATION_TYPE, '') AS "relationType",
+            COALESCE(DESCRIPTION, '')   AS "description",
+            DISCOVER_TIME AS "discoverTime"
+        FROM DG_TABLE_RELATION_CONFIG ORDER BY DISCOVER_TIME DESC
+    </select>
+
+    <!--
+        按子表名查询关系配置（性能优化：替代 selectAll 内存过滤）
+        说明：仅查询指定子表的关系配置，排除已删除(DELETED)状态，
+              避免加载全量 DG_TABLE_RELATION_CONFIG 后在应用层逐条过滤。
+    -->
+    <select id="selectByChildTable" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT
+            ID                     AS "id",
+            CHILD_TABLE            AS "childTable",
+            COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+            CHILD_COLUMN           AS "childColumn",
+            PARENT_TABLE           AS "parentTable",
+            COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+            PARENT_COLUMN          AS "parentColumn",
+            COALESCE(KEY_NAME, '')      AS "keyName",
+            COALESCE(CONFIDENCE, 0)     AS "confidence",
+            COALESCE(SOURCE, 'MANUAL')  AS "source",
+            COALESCE(STATUS, 'APPROVED') AS "status",
+            COALESCE(RELATION_TYPE, '') AS "relationType",
+            COALESCE(DESCRIPTION, '')   AS "description",
+            DISCOVER_TIME AS "discoverTime"
+        FROM DG_TABLE_RELATION_CONFIG
+        WHERE CHILD_TABLE = #{childTable}
+          AND STATUS != 'DELETED'
+        ORDER BY DISCOVER_TIME DESC
+    </select>
+
+    <!--
+        按状态查询表关系配置
+        说明：根据状态筛选表关系配置，
+              用于按状态分类展示关系列表。
+    -->
+    <select id="selectByStatus" parameterType="string" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT
+            ID                     AS "id",
+            CHILD_TABLE            AS "childTable",
+            COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+            CHILD_COLUMN           AS "childColumn",
+            PARENT_TABLE           AS "parentTable",
+            COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+            PARENT_COLUMN          AS "parentColumn",
+            COALESCE(KEY_NAME, '')      AS "keyName",
+            COALESCE(CONFIDENCE, 0)     AS "confidence",
+            COALESCE(SOURCE, 'MANUAL')  AS "source",
+            COALESCE(STATUS, 'APPROVED') AS "status",
+            COALESCE(RELATION_TYPE, '') AS "relationType",
+            COALESCE(DESCRIPTION, '')   AS "description",
+            DISCOVER_TIME AS "discoverTime"
+        FROM DG_TABLE_RELATION_CONFIG WHERE STATUS = #{status}
+    </select>
+
+    <!--
+        根据ID查询表关系配置详情
+        说明：根据主键ID查询单条表关系配置的详细信息。
+    -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT
+            ID                     AS "id",
+            CHILD_TABLE            AS "childTable",
+            COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+            CHILD_COLUMN           AS "childColumn",
+            PARENT_TABLE           AS "parentTable",
+            COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+            PARENT_COLUMN          AS "parentColumn",
+            COALESCE(KEY_NAME, '')      AS "keyName",
+            COALESCE(CONFIDENCE, 0)     AS "confidence",
+            COALESCE(SOURCE, 'MANUAL')  AS "source",
+            COALESCE(STATUS, 'APPROVED') AS "status",
+            COALESCE(RELATION_TYPE, '') AS "relationType",
+            COALESCE(DESCRIPTION, '')   AS "description",
+            DISCOVER_TIME AS "discoverTime"
+        FROM DG_TABLE_RELATION_CONFIG WHERE ID = #{id}
+    </select>
+
+    <!--
+        更新关系状态
+        说明：根据ID更新表关系的状态，
+              用于审批、拒绝、删除等状态变更操作。
+    -->
+    <update id="updateStatus" parameterType="map">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = #{status} WHERE ID = #{ID}
+    </update>
+
+    <!--
+        更新关系类型和描述
+        说明：根据ID更新表关系的类型和描述信息。
+    -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.RelationConfig">
+        UPDATE DG_TABLE_RELATION_CONFIG
+        SET RELATION_TYPE = #{relationType,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR}
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!--
+        查询指定子表+字段+父表+字段的配置（用于重复检查）
+        说明：根据子表、子字段、父表、父字段查询关系配置，
+              用于判断关系是否已存在，避免重复配置。
+    -->
+    <select id="selectByChildParent" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT
+            ID                     AS "id",
+            CHILD_TABLE            AS "childTable",
+            COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+            CHILD_COLUMN           AS "childColumn",
+            PARENT_TABLE           AS "parentTable",
+            COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+            PARENT_COLUMN          AS "parentColumn",
+            COALESCE(KEY_NAME, '')      AS "keyName",
+            COALESCE(CONFIDENCE, 0)     AS "confidence",
+            COALESCE(SOURCE, 'MANUAL')  AS "source",
+            COALESCE(STATUS, 'APPROVED') AS "status",
+            COALESCE(RELATION_TYPE, '') AS "relationType",
+            COALESCE(DESCRIPTION, '')   AS "description",
+            DISCOVER_TIME AS "discoverTime"
+        FROM DG_TABLE_RELATION_CONFIG
+        WHERE CHILD_TABLE = #{childTable} AND CHILD_COLUMN = #{childColumn}
+          AND PARENT_TABLE = #{parentTable} AND PARENT_COLUMN = #{parentColumn}
+    </select>
+
+    <!--
+        批量新增表关系配置
+        说明：使用 Oracle PL/SQL BEGIN ... END; 包裹多条独立 INSERT，每条单独调用 NEXTVAL
+              —— 方案B，避免 ORA-02287（UNION ALL 集合操作中不允许序列 NEXTVAL），
+              同时避免 ORA-00911（Oracle JDBC 默认不支持分号分隔的多条独立语句）。
+        字段集合与单条 insert 保持一致，所有参数指定 jdbcType 以防 NULL 值 Oracle 报错。
+        【P0 修复 2026-07-29】原 UNION ALL 版本：INSERT ... SELECT SEQ.NEXTVAL FROM DUAL UNION ALL ...
+              → Oracle 抛 ORA-02287: 此处不允许使用序列。
+        【P0 修复 2026-08-24】改为方案B（独立 INSERT + PL/SQL 包裹）。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        <if test="list != null and list.size() > 0">
+        BEGIN
+        <foreach collection="list" item="item" separator=";">
+            INSERT INTO DG_TABLE_RELATION_CONFIG
+                (ID, CHILD_TABLE, CHILD_COLUMN, CHILD_TABLESPACE, PARENT_TABLE, PARENT_COLUMN, PARENT_TABLESPACE, CONFIDENCE, SOURCE, STATUS, RELATION_TYPE, DESCRIPTION, DISCOVER_TIME)
+            VALUES (
+                SEQ_DG_TABLE_RELATION_CONFIG.NEXTVAL,
+                #{item.childTable,jdbcType=VARCHAR},
+                #{item.childColumn,jdbcType=VARCHAR},
+                #{item.childTablespace,jdbcType=VARCHAR},
+                #{item.parentTable,jdbcType=VARCHAR},
+                #{item.parentColumn,jdbcType=VARCHAR},
+                #{item.parentTablespace,jdbcType=VARCHAR},
+                #{item.confidence,jdbcType=NUMERIC},
+                #{item.source,jdbcType=VARCHAR},
+                #{item.status,jdbcType=VARCHAR},
+                #{item.relationType,jdbcType=VARCHAR},
+                #{item.description,jdbcType=VARCHAR},
+                SYSDATE
+            )
+        </foreach>
+        ;
+        END;
+        </if>
+    </insert>
+
+    <!--
+        更新置信度
+        说明：根据ID更新表关系的置信度，
+              用于抽样验证后调整置信度。
+    -->
+    <update id="updateConfidence" parameterType="map">
+        UPDATE DG_TABLE_RELATION_CONFIG SET CONFIDENCE = #{confidence} WHERE ID = #{ID}
+    </update>
+
+    <!--
+        批量软删除
+        说明：将指定ID列表的关系状态更新为 DELETED（软删除），
+              不是物理删除，而是通过状态标记删除。
+    -->
+    <update id="batchSoftDelete" parameterType="java.util.List">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = 'DELETED' WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量恢复
+        说明：将指定ID列表的关系状态恢复为 APPROVED，
+              用于撤销软删除操作。
+    -->
+    <update id="batchRestore" parameterType="java.util.List">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = 'APPROVED' WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量审批通过
+        说明：将指定ID列表的关系状态批量更新为 APPROVED，
+              用于批量审批操作。
+    -->
+    <update id="batchApprove" parameterType="java.util.List">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = 'APPROVED' WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        批量拒绝（设置为 REJECTED，与单条拒绝语义一致）
+        说明：将指定ID列表的关系状态批量更新为 REJECTED，
+              用于批量拒绝操作。
+    -->
+    <update id="batchReject" parameterType="java.util.List">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = 'REJECTED' WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        统计指定表作为子表或主表的已审批(APPROVED)关系数量
+        说明：查询 DG_TABLE_RELATION_CONFIG 表中，指定表名存在于 CHILD_TABLE 或 PARENT_TABLE
+              且状态为 APPROVED 的记录总数，用于数据可信度评分的关系性维度计算。
+    -->
+    <select id="countApprovedByTable" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE (CHILD_TABLE = #{tableName} OR PARENT_TABLE = #{tableName})
+          AND STATUS = 'APPROVED'
+    </select>
+
+    <!--
+        按当前状态批量更新状态
+        说明：根据当前状态和ID列表批量更新状态，
+              只更新当前状态匹配的记录，确保操作的准确性。
+    -->
+    <update id="batchUpdateStatusByCurrentStatus" parameterType="map">
+        UPDATE DG_TABLE_RELATION_CONFIG SET STATUS = #{newStatus}
+        WHERE STATUS = #{currentStatus} AND ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!--
+        H2/Oracle兼容分页查询（V2.0）：使用ROW_NUMBER()窗口函数替代ROWNUM，
+              同时支持H2 MODE=Oracle和原生Oracle。
+    -->
+    <select id="selectPage" parameterType="avicit.form.datagovernance.entity.RelationConfig" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT * FROM (
+            SELECT ROW_NUMBER() OVER (ORDER BY CREATE_TIME DESC) AS "rn",
+                ID                     AS "id",
+                CHILD_TABLE            AS "childTable",
+                COALESCE(CHILD_TABLESPACE, '') AS "childTablespace",
+                CHILD_COLUMN           AS "childColumn",
+                PARENT_TABLE           AS "parentTable",
+                COALESCE(PARENT_TABLESPACE, '') AS "parentTablespace",
+                PARENT_COLUMN          AS "parentColumn",
+                COALESCE(KEY_NAME, '')      AS "keyName",
+                COALESCE(CONFIDENCE, 0)     AS "confidence",
+                COALESCE(SOURCE, 'MANUAL')  AS "source",
+                COALESCE(STATUS, 'APPROVED') AS "status",
+                COALESCE(RELATION_TYPE, '') AS "relationType",
+                COALESCE(DESCRIPTION, '')   AS "description",
+                CREATE_TIME AS "discoverTime"
+            FROM DG_TABLE_RELATION_CONFIG
+            <trim prefix="WHERE" prefixOverrides="AND |OR ">
+                <if test="status != null and status != ''">
+                    STATUS = #{status}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                    AND (
+                        LOWER(CHILD_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(CHILD_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(PARENT_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(PARENT_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                    )
+                </if>
+            </trim>
+        ) WHERE "rn" &gt;= #{offset}+1 AND "rn" &lt;= #{offset}+#{pageSize}
+    </select>
+
+    <!--
+        SQL层总数统计（V2.0新增）：与selectPage使用相同的过滤条件
+    -->
+    <select id="countByParams" parameterType="avicit.form.datagovernance.entity.RelationConfig" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    LOWER(CHILD_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                    OR LOWER(CHILD_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                    OR LOWER(PARENT_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                    OR LOWER(PARENT_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                )
+            </if>
+        </where>
+    </select>
+
+    <!--
+        待审查关系分页查询（V3.9.2 修正）
+        说明：仅查询低置信度的自动发现关系（STATUS=PENDING, CONFIDENCE < 1.0）。
+        手动配置的关系（SOURCE=MANUAL, CONFIDENCE=1.0, STATUS=APPROVED）不会进入审查队列。
+        高置信度自动发现关系（STATUS=APPROVED）也不进入审查队列。
+    -->
+    <select id="selectPendingReviewPage" parameterType="avicit.form.datagovernance.entity.RelationConfig" resultType="avicit.form.datagovernance.entity.RelationConfig">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    ID AS "id",
+                    CHILD_TABLE AS "childTable",
+                    CHILD_COLUMN AS "childColumn",
+                    CHILD_TABLESPACE AS "childTablespace",
+                    PARENT_TABLE AS "parentTable",
+                    PARENT_COLUMN AS "parentColumn",
+                    PARENT_TABLESPACE AS "parentTablespace",
+                    STATUS AS "status",
+                    CONFIDENCE AS "confidence",
+                    SOURCE AS "source",
+                    DISCOVER_TIME AS "discoverTime"
+                FROM DG_TABLE_RELATION_CONFIG
+                WHERE STATUS = #{status}
+                  AND CONFIDENCE &lt; 1.0
+                <if test="keyword != null and keyword != ''">
+                    AND (
+                        LOWER(CHILD_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(CHILD_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(PARENT_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                        OR LOWER(PARENT_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                    )
+                </if>
+                ORDER BY DISCOVER_TIME DESC
+            ) T WHERE ROWNUM &lt;= #{pageSize} + #{offset}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!--
+        待审查关系总数统计（V3.9.2 修正）
+        说明：同上，只统计 STATUS=PENDING 且 CONFIDENCE < 1.0 的记录。
+    -->
+    <select id="countPendingReview" parameterType="avicit.form.datagovernance.entity.RelationConfig" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE STATUS = #{status}
+          AND CONFIDENCE &lt; 1.0
+        <if test="keyword != null and keyword != ''">
+            AND (
+                LOWER(CHILD_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                OR LOWER(CHILD_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+                OR LOWER(PARENT_TABLE) LIKE LOWER('%' || #{keyword} || '%')
+                OR LOWER(PARENT_COLUMN) LIKE LOWER('%' || #{keyword} || '%')
+            )
+        </if>
+    </select>
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!-- 统计有关系的表数量（去重，作为子表或父表） -->
+    <select id="countTablesWithAnyRelation" resultType="int">
+        SELECT COUNT(*) FROM (
+            SELECT DISTINCT CHILD_TABLE AS TABLE_NAME FROM DG_TABLE_RELATION_CONFIG
+            WHERE STATUS != 'DELETED'
+            <if test="tables != null and tables.size() > 0">
+                AND CHILD_TABLE IN
+                <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            </if>
+            UNION
+            SELECT DISTINCT PARENT_TABLE AS TABLE_NAME FROM DG_TABLE_RELATION_CONFIG
+            WHERE STATUS != 'DELETED'
+            <if test="tables != null and tables.size() > 0">
+                AND PARENT_TABLE IN
+                <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            </if>
+        )
+    </select>
+
+    <!-- 统计已审批关系数量 -->
+    <!--
+        【P1 修复 2026-07-29】原 SQL 仅用 CHILD_TABLE IN (tables) 过滤，
+        漏算指定表作为父表（PARENT_TABLE）的 APPROVED 关系。
+        同文件 countApprovedByTable 正确使用了 (CHILD_TABLE = x OR PARENT_TABLE = x)，
+        单表与多表版本语义不一致，导致 GovernanceScore "关系性维度"得分偏低。
+        修复：增加 OR PARENT_TABLE IN (tables) 分支，与单表版本一致。
+    -->
+    <select id="countApprovedRelationsByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE STATUS = 'APPROVED'
+        <if test="tables != null and tables.size() > 0">
+            AND (CHILD_TABLE IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            OR PARENT_TABLE IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            )
+        </if>
+    </select>
+
+    <!-- 统计关系总数（作为子表或父表） -->
+    <!--
+        【P0 修复 2026-07-29】原 SQL 引用 RELATION_STATUS 列不存在（DDL 实际列为 STATUS，
+        RELATION_STATUS 仅是约束名 CK_RELATION_STATUS），Oracle 报 ORA-00904: invalid identifier。
+        【P1 修复 2026-07-29】原 SQL 仅用 CHILD_TABLE IN (tables) 过滤，
+        漏算指定表作为父表（PARENT_TABLE）的关系。参考同文件 countTablesWithAnyRelation
+        的 UNION 设计（同时统计 CHILD_TABLE 和 PARENT_TABLE），增加 OR PARENT_TABLE IN 分支。
+    -->
+    <select id="countTotalRelationsByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_TABLE_RELATION_CONFIG
+        WHERE STATUS != 'DELETED'
+        <if test="tables != null and tables.size() > 0">
+            AND (CHILD_TABLE IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            OR PARENT_TABLE IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+            )
+        </if>
+    </select>
+</mapper>

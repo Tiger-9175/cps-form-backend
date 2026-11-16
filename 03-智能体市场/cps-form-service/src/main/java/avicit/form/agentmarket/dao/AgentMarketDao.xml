@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentMarketDao - 智能体市场 Mapper
+    功能说明：
+        将 Dify 平台中已发布的应用注册为智能体，提供注册、查询、状态管理。
+    所属表：DG_AGENT
+    命名空间：avicit.form.agentmarket.dao.AgentMarketDao
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentMarketDao">
+
+    <!-- 通用查询列 -->
+    <sql id="Base_Column_List">
+        ID, AGENT_CODE, AGENT_NAME, AVATAR_URL, CATEGORY, DESCRIPTION, STATUS, VERSION,
+        PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
+        SYSTEM_PROMPT, CAPABILITIES, TOOLS, EXAMPLES,
+        RATING, RATING_COUNT, USE_COUNT, FAVORITE_COUNT,
+        CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+    </sql>
+
+    <!-- 注册（新增）智能体，使用序列 SEQ_DG_AGENT 生成主键 -->
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.DataAgent">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT (
+            ID, AGENT_CODE, AGENT_NAME, AVATAR_URL, CATEGORY, DESCRIPTION, STATUS, VERSION,
+            PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
+            SYSTEM_PROMPT, CAPABILITIES, TOOLS, EXAMPLES,
+            RATING, RATING_COUNT, USE_COUNT, FAVORITE_COUNT, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{agentCode}, #{agentName}, #{avatarUrl, jdbcType=VARCHAR}, #{category, jdbcType=VARCHAR},
+            #{description, jdbcType=VARCHAR}, #{status}, #{version}, #{publisherId, jdbcType=VARCHAR},
+            #{publisherName, jdbcType=VARCHAR}, #{modelProvider, jdbcType=VARCHAR},
+            #{accessMode, jdbcType=VARCHAR},
+            #{difyBaseUrl, jdbcType=VARCHAR}, #{difyAppKey, jdbcType=VARCHAR}, #{agentUrl, jdbcType=VARCHAR},
+            #{systemPrompt, jdbcType=CLOB}, #{capabilities, jdbcType=VARCHAR}, #{tools, jdbcType=VARCHAR},
+            #{examples, jdbcType=CLOB}, #{rating}, #{ratingCount}, #{useCount}, #{favoriteCount},
+            #{createBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新智能体 -->
+    <update id="update" parameterType="avicit.form.agentmarket.entity.DataAgent">
+        UPDATE DG_AGENT
+        SET
+            AGENT_NAME    = #{agentName},
+            AVATAR_URL    = #{avatarUrl, jdbcType=VARCHAR},
+            CATEGORY      = #{category, jdbcType=VARCHAR},
+            DESCRIPTION   = #{description, jdbcType=VARCHAR},
+            VERSION       = #{version},
+            PUBLISHER_ID  = #{publisherId, jdbcType=VARCHAR},
+            PUBLISHER_NAME = #{publisherName, jdbcType=VARCHAR},
+            MODEL_PROVIDER = #{modelProvider, jdbcType=VARCHAR},
+            ACCESS_MODE   = #{accessMode, jdbcType=VARCHAR},
+            DIFY_BASE_URL = #{difyBaseUrl, jdbcType=VARCHAR},
+            DIFY_APP_KEY  = #{difyAppKey, jdbcType=VARCHAR},
+            AGENT_URL     = #{agentUrl, jdbcType=VARCHAR},
+            SYSTEM_PROMPT = #{systemPrompt, jdbcType=CLOB},
+            CAPABILITIES  = #{capabilities, jdbcType=VARCHAR},
+            TOOLS         = #{tools, jdbcType=VARCHAR},
+            EXAMPLES      = #{examples, jdbcType=CLOB},
+            UPDATE_BY     = #{updateBy, jdbcType=VARCHAR},
+            UPDATE_TIME   = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键查询智能体详情 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.agentmarket.entity.DataAgent">
+        SELECT
+            a.ID AS "id",
+            a.AGENT_CODE AS "agentCode",
+            a.AGENT_NAME AS "agentName",
+            a.AVATAR_URL AS "avatarUrl",
+            a.CATEGORY AS "category",
+            a.DESCRIPTION AS "description",
+            a.STATUS AS "status",
+            a.VERSION AS "version",
+            a.PUBLISHER_ID AS "publisherId",
+            a.PUBLISHER_NAME AS "publisherName",
+            a.MODEL_PROVIDER AS "modelProvider",
+            a.ACCESS_MODE AS "accessMode",
+            a.DIFY_BASE_URL AS "difyBaseUrl",
+            a.DIFY_APP_KEY AS "difyAppKey",
+            a.AGENT_URL AS "agentUrl",
+            CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
+                 THEN 1 ELSE 0 END AS "chatEnabled",
+            a.SYSTEM_PROMPT AS "systemPrompt",
+            a.CAPABILITIES AS "capabilities",
+            a.TOOLS AS "tools",
+            a.EXAMPLES AS "examples",
+            a.RATING AS "rating",
+            a.RATING_COUNT AS "ratingCount",
+            a.USE_COUNT AS "useCount",
+            a.FAVORITE_COUNT AS "favoriteCount",
+            (SELECT COUNT(1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = a.ID) AS "reviewCount",
+            a.CREATE_BY AS "createBy",
+            a.CREATE_TIME AS "createTime",
+            a.UPDATE_BY AS "updateBy",
+            a.UPDATE_TIME AS "updateTime"
+        FROM DG_AGENT a
+        WHERE a.ID = #{id}
+    </select>
+
+    <!-- 分页查询智能体列表（ROWNUM 两层分页，带评论次数 reviewCount） -->
+    <select id="findPage" resultType="avicit.form.agentmarket.entity.DataAgent">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    a.ID AS "id",
+                    a.AGENT_CODE AS "agentCode",
+                    a.AGENT_NAME AS "agentName",
+                    a.AVATAR_URL AS "avatarUrl",
+                    a.CATEGORY AS "category",
+                    COALESCE(a.DESCRIPTION, '') AS "description",
+                    a.STATUS AS "status",
+                    a.VERSION AS "version",
+                    a.PUBLISHER_ID AS "publisherId",
+                    a.PUBLISHER_NAME AS "publisherName",
+                    a.MODEL_PROVIDER AS "modelProvider",
+                    a.ACCESS_MODE AS "accessMode",
+                    a.DIFY_BASE_URL AS "difyBaseUrl",
+                    a.AGENT_URL AS "agentUrl",
+                    CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
+                         THEN 1 ELSE 0 END AS "chatEnabled",
+                    a.CAPABILITIES AS "capabilities",
+                    a.TOOLS AS "tools",
+                    a.RATING AS "rating",
+                    a.RATING_COUNT AS "ratingCount",
+                    a.USE_COUNT AS "useCount",
+                    a.FAVORITE_COUNT AS "favoriteCount",
+                    (SELECT COUNT(1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = a.ID) AS "reviewCount",
+                    a.CREATE_BY AS "createBy",
+                    a.CREATE_TIME AS "createTime",
+                    a.UPDATE_TIME AS "updateTime"
+                FROM DG_AGENT a
+                WHERE 1 = 1
+                <if test="publisherId != null and publisherId != ''">
+                    AND a.PUBLISHER_ID = #{publisherId}
+                </if>
+                <if test="status != null and status != ''">
+                    AND a.STATUS = #{status}
+                </if>
+                <if test="category != null and category != ''">
+                    AND a.CATEGORY = #{category}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                    AND (UPPER(a.AGENT_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                         OR UPPER(a.AGENT_CODE) LIKE '%' || UPPER(#{keyword}) || '%'
+                         OR UPPER(COALESCE(a.DESCRIPTION, '')) LIKE '%' || UPPER(#{keyword}) || '%')
+                </if>
+                ORDER BY
+                <choose>
+                    <when test="orderBy == 'useCount'">a.USE_COUNT DESC</when>
+                    <when test="orderBy == 'rating'">a.RATING DESC</when>
+                    <otherwise>a.CREATE_TIME DESC</otherwise>
+                </choose>
+            ) T
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!-- 分页查询总记录数 -->
+    <select id="countPage" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_AGENT
+        WHERE 1 = 1
+        <if test="publisherId != null and publisherId != ''">
+            AND PUBLISHER_ID = #{publisherId}
+        </if>
+        <if test="status != null and status != ''">
+            AND STATUS = #{status}
+        </if>
+        <if test="category != null and category != ''">
+            AND CATEGORY = #{category}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (UPPER(AGENT_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                 OR UPPER(AGENT_CODE) LIKE '%' || UPPER(#{keyword}) || '%'
+                 OR UPPER(COALESCE(DESCRIPTION, '')) LIKE '%' || UPPER(#{keyword}) || '%')
+        </if>
+    </select>
+
+    <!-- 更新智能体状态（发布/下架） -->
+    <update id="updateStatus">
+        UPDATE DG_AGENT
+        SET
+            STATUS      = #{status},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 使用次数 +1 -->
+    <update id="increaseUseCount">
+        UPDATE DG_AGENT
+        SET USE_COUNT = NVL(USE_COUNT, 0) + 1
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 收藏计数 +1 -->
+    <update id="increaseFavoriteCount">
+        UPDATE DG_AGENT
+        SET FAVORITE_COUNT = NVL(FAVORITE_COUNT, 0) + 1
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 收藏计数 -1（不低于 0） -->
+    <update id="decreaseFavoriteCount">
+        UPDATE DG_AGENT
+        SET FAVORITE_COUNT = GREATEST(NVL(FAVORITE_COUNT, 0) - 1, 0)
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除智能体 -->
+    <delete id="delete">
+        DELETE FROM DG_AGENT WHERE ID = #{id}
+    </delete>
+
+    <!-- 重算智能体平均评分与评分人数（仅顶级评论参与，回复不计入，避免 0 分拉低均分） -->
+    <update id="refreshRating">
+        UPDATE DG_AGENT
+        SET
+            RATING       = (SELECT NVL(AVG(RATING), 0) FROM DG_AGENT_REVIEW WHERE AGENT_ID = #{id} AND PARENT_ID IS NULL),
+            RATING_COUNT = (SELECT COUNT(*) FROM DG_AGENT_REVIEW WHERE AGENT_ID = #{id} AND PARENT_ID IS NULL),
+            UPDATE_TIME  = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

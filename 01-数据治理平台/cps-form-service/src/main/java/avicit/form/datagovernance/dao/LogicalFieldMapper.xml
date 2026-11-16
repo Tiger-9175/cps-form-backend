@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.LogicalFieldMapper">
+
+    <sql id="baseColumns">
+        ID                              AS "id",
+        TABLE_ID                        AS "tableId",
+        COALESCE(FIELD_NAME, '')        AS "fieldName",
+        COALESCE(FIELD_ALIAS, '')       AS "fieldAlias",
+        COALESCE(ABSTRACT_TYPE, '')     AS "abstractType",
+        FIELD_LENGTH                    AS "fieldLength",
+        FIELD_SCALE                     AS "fieldScale",
+        DATA_ELEMENT_ID                 AS "dataElementId",
+        COALESCE(DATA_ELEMENT_NAME, '') AS "dataElementName",
+        COALESCE(ANCHOR_KEY, '')        AS "anchorKey",
+        IS_PRIMARY_KEY                  AS "isPrimaryKey",
+        IS_FOREIGN_KEY                  AS "isForeignKey",
+        IS_NULLABLE                     AS "isNullable",
+        COALESCE(BUSINESS_RULE, '')     AS "businessRule",
+        COALESCE(DESCRIPTION, '')       AS "description",
+        SORT_ORDER                      AS "sortOrder",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')         AS "createBy",
+        COALESCE(UPDATE_BY, '')         AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.LogicalField">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_LOGICAL_FIELD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_LOGICAL_FIELD (
+            ID, TABLE_ID, FIELD_NAME, FIELD_ALIAS, ABSTRACT_TYPE, FIELD_LENGTH, FIELD_SCALE,
+            DATA_ELEMENT_ID, DATA_ELEMENT_NAME, ANCHOR_KEY, IS_PRIMARY_KEY, IS_FOREIGN_KEY, IS_NULLABLE,
+            BUSINESS_RULE, DESCRIPTION, SORT_ORDER, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id},
+            #{tableId,jdbcType=NUMERIC},
+            #{fieldName,jdbcType=VARCHAR},
+            #{fieldAlias,jdbcType=VARCHAR},
+            #{abstractType,jdbcType=VARCHAR},
+            #{fieldLength,jdbcType=NUMERIC},
+            #{fieldScale,jdbcType=NUMERIC},
+            #{dataElementId,jdbcType=NUMERIC},
+            #{dataElementName,jdbcType=VARCHAR},
+            #{anchorKey,jdbcType=VARCHAR},
+            #{isPrimaryKey,jdbcType=NUMERIC},
+            #{isForeignKey,jdbcType=NUMERIC},
+            #{isNullable,jdbcType=NUMERIC},
+            #{businessRule,jdbcType=VARCHAR},
+            #{description,jdbcType=VARCHAR},
+            #{sortOrder,jdbcType=NUMERIC},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.LogicalField">
+        UPDATE DG_DM_LOGICAL_FIELD SET
+            TABLE_ID = #{tableId,jdbcType=NUMERIC},
+            FIELD_NAME = #{fieldName,jdbcType=VARCHAR},
+            FIELD_ALIAS = #{fieldAlias,jdbcType=VARCHAR},
+            ABSTRACT_TYPE = #{abstractType,jdbcType=VARCHAR},
+            FIELD_LENGTH = #{fieldLength,jdbcType=NUMERIC},
+            FIELD_SCALE = #{fieldScale,jdbcType=NUMERIC},
+            DATA_ELEMENT_ID = #{dataElementId,jdbcType=NUMERIC},
+            DATA_ELEMENT_NAME = #{dataElementName,jdbcType=VARCHAR},
+            ANCHOR_KEY = #{anchorKey,jdbcType=VARCHAR},
+            IS_PRIMARY_KEY = #{isPrimaryKey,jdbcType=NUMERIC},
+            IS_FOREIGN_KEY = #{isForeignKey,jdbcType=NUMERIC},
+            IS_NULLABLE = #{isNullable,jdbcType=NUMERIC},
+            BUSINESS_RULE = #{businessRule,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            SORT_ORDER = #{sortOrder,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_FIELD WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalField">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_FIELD WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.LogicalField">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_FIELD ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.LogicalField">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_FIELD ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_LOGICAL_FIELD
+    </select>
+
+    <select id="findByTableId" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalField">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_FIELD
+        WHERE TABLE_ID = #{tableId}
+        ORDER BY SORT_ORDER ASC
+    </select>
+
+    <!--
+        批量新增字段
+        说明：使用 Oracle 单语句批量 INSERT（SELECT SEQ.NEXTVAL, t.* FROM (UNION ALL 子查询)），
+              为每行生成独立序列主键，避免多次往返；创建时间统一置为 SYSDATE。
+              当 list 为空时 foreach 不生成任何 SQL，调用方应自行判空。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO DG_DM_LOGICAL_FIELD (
+            ID, TABLE_ID, FIELD_NAME, FIELD_ALIAS, ABSTRACT_TYPE, FIELD_LENGTH, FIELD_SCALE,
+            DATA_ELEMENT_ID, DATA_ELEMENT_NAME, ANCHOR_KEY, IS_PRIMARY_KEY, IS_FOREIGN_KEY, IS_NULLABLE,
+            BUSINESS_RULE, DESCRIPTION, SORT_ORDER, CREATE_TIME, CREATE_BY
+        )
+        SELECT SEQ_DG_DM_LOGICAL_FIELD.NEXTVAL, t.* FROM (
+            <foreach collection="fields" item="item" separator="UNION ALL">
+                SELECT
+                    #{item.tableId,jdbcType=NUMERIC}            AS TABLE_ID,
+                    #{item.fieldName,jdbcType=VARCHAR}          AS FIELD_NAME,
+                    #{item.fieldAlias,jdbcType=VARCHAR}         AS FIELD_ALIAS,
+                    #{item.abstractType,jdbcType=VARCHAR}       AS ABSTRACT_TYPE,
+                    #{item.fieldLength,jdbcType=NUMERIC}        AS FIELD_LENGTH,
+                    #{item.fieldScale,jdbcType=NUMERIC}         AS FIELD_SCALE,
+                    #{item.dataElementId,jdbcType=NUMERIC}      AS DATA_ELEMENT_ID,
+                    #{item.dataElementName,jdbcType=VARCHAR}    AS DATA_ELEMENT_NAME,
+                    #{item.anchorKey,jdbcType=VARCHAR}          AS ANCHOR_KEY,
+                    #{item.isPrimaryKey,jdbcType=NUMERIC}       AS IS_PRIMARY_KEY,
+                    #{item.isForeignKey,jdbcType=NUMERIC}       AS IS_FOREIGN_KEY,
+                    #{item.isNullable,jdbcType=NUMERIC}         AS IS_NULLABLE,
+                    #{item.businessRule,jdbcType=VARCHAR}       AS BUSINESS_RULE,
+                    #{item.description,jdbcType=VARCHAR}        AS DESCRIPTION,
+                    #{item.sortOrder,jdbcType=NUMERIC}          AS SORT_ORDER,
+                    SYSDATE                    AS CREATE_TIME,
+                    #{item.createBy,jdbcType=VARCHAR}           AS CREATE_BY
+                FROM DUAL
+            </foreach>
+        ) t
+    </insert>
+
+    <delete id="deleteByTableId" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_FIELD WHERE TABLE_ID = #{tableId}
+    </delete>
+
+</mapper>

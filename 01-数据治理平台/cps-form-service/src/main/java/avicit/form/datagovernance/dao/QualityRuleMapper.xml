@@ -1,0 +1,127 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityRuleMapper - 质量检查规则 Mapper
+    功能说明：
+        管理数据质量检查规则，包括规则的增删改查操作。
+        规则支持表空间过滤、表名过滤、列名模式匹配等，
+        用于自动检测数据库中的数据质量问题。
+    所属表：DG_QUALITY_CHECK_RULE
+    命名空间：avicit.form.datagovernance.dao.QualityRuleDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityRuleDao">
+
+    <!--
+        获取全部规则列表
+        说明：查询所有质量检查规则，
+              按ID升序排列，用于规则列表展示。
+    -->
+    <select id="findAllRules" resultType="avicit.form.datagovernance.entity.QualityRule">
+        SELECT
+            ID              AS "id",
+            RULE_NAME       AS "ruleName",
+            RULE_TYPE       AS "ruleType",
+            DESCRIPTION     AS "description",
+            COALESCE(CHECK_LOGIC_DESC, '') AS "checkLogicDesc",
+            TABLESPACE_FILTER AS "tablespaceFilter",
+            TABLE_FILTER    AS "tableFilter",
+            COLUMN_PATTERN  AS "columnPattern",
+            SEVERITY        AS "severity",
+            ENABLED         AS "enabled",
+            CUSTOM_SQL      AS "customSql",
+            THRESHOLD_CONFIG AS "thresholdConfig",
+            <!-- P0-2：来源标识，前端据此区分手工/派生规则 -->
+            NVL(SOURCE_TYPE, 'MANUAL') AS "sourceType",
+            SOURCE_REF_ID   AS "sourceRefId",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_QUALITY_CHECK_RULE
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        P0-2 幂等判断：同一数据元在同一表同一字段上是否已生成过同类规则。
+        返回已存在的规则数，>0 则跳过生成。
+    -->
+    <select id="countDerivedRule" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_CHECK_RULE
+        WHERE SOURCE_TYPE = 'DERIVED'
+          AND SOURCE_REF_ID = #{sourceRefId,jdbcType=BIGINT}
+          AND NVL(TABLE_FILTER, '~') = NVL(#{tableFilter,jdbcType=VARCHAR}, '~')
+          AND NVL(COLUMN_PATTERN, '~') = NVL(#{columnPattern,jdbcType=VARCHAR}, '~')
+          AND RULE_TYPE = #{ruleType,jdbcType=VARCHAR}
+    </select>
+
+    <!--
+        按规则名称查找
+        说明：根据规则名称查询规则，
+              用于规则名称唯一性校验。
+    -->
+    <select id="findByRuleName" parameterType="string" resultType="avicit.form.datagovernance.entity.QualityRule">
+        SELECT
+            ID              AS "id",
+            RULE_NAME       AS "ruleName",
+            RULE_TYPE       AS "ruleType"
+        FROM DG_QUALITY_CHECK_RULE
+        WHERE RULE_NAME = #{ruleName}
+    </select>
+
+    <!--
+        新增规则
+        说明：使用序列 SEQ_DG_QUALITY_CHECK_RULE 生成主键 ID，
+              创建新的质量检查规则。
+    -->
+    <insert id="insertRule">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_CHECK_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_CHECK_RULE (
+            ID, RULE_NAME, RULE_TYPE, DESCRIPTION, CHECK_LOGIC_DESC,
+            TABLESPACE_FILTER, TABLE_FILTER, COLUMN_PATTERN,
+            SEVERITY, ENABLED, CUSTOM_SQL, THRESHOLD_CONFIG,
+            SOURCE_TYPE, SOURCE_REF_ID, CREATE_TIME
+        ) VALUES (
+            #{id}, #{ruleName,jdbcType=VARCHAR}, #{ruleType,jdbcType=VARCHAR},
+            #{description,jdbcType=VARCHAR}, #{checkLogicDesc,jdbcType=VARCHAR},
+            #{tablespaceFilter,jdbcType=VARCHAR}, #{tableFilter,jdbcType=VARCHAR},
+            #{columnPattern,jdbcType=VARCHAR},
+            #{severity,jdbcType=VARCHAR}, #{enabled,jdbcType=VARCHAR},
+            #{customSql,jdbcType=VARCHAR}, #{thresholdConfig,jdbcType=VARCHAR},
+            NVL(#{sourceType,jdbcType=VARCHAR}, 'MANUAL'), #{sourceRefId,jdbcType=BIGINT}, SYSDATE
+        )
+    </insert>
+
+    <!--
+        编辑规则（V3.0.2：允许编辑规则名称/类型及全部配置字段）
+        说明：根据ID更新质量检查规则的全部配置信息，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="updateRule">
+        UPDATE DG_QUALITY_CHECK_RULE
+        SET
+            RULE_NAME         = #{ruleName,jdbcType=VARCHAR},
+            RULE_TYPE         = #{ruleType,jdbcType=VARCHAR},
+            DESCRIPTION       = #{description,jdbcType=VARCHAR},
+            CHECK_LOGIC_DESC  = #{checkLogicDesc,jdbcType=VARCHAR},
+            TABLESPACE_FILTER = #{tablespaceFilter,jdbcType=VARCHAR},
+            TABLE_FILTER      = #{tableFilter,jdbcType=VARCHAR},
+            COLUMN_PATTERN    = #{columnPattern,jdbcType=VARCHAR},
+            SEVERITY          = #{severity,jdbcType=VARCHAR},
+            ENABLED           = #{enabled,jdbcType=VARCHAR},
+            CUSTOM_SQL        = #{customSql,jdbcType=VARCHAR},
+            THRESHOLD_CONFIG  = #{thresholdConfig,jdbcType=VARCHAR},
+            UPDATE_TIME       = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        删除规则
+        说明：根据主键ID删除质量检查规则。
+    -->
+    <delete id="deleteRule" parameterType="long">
+        DELETE FROM DG_QUALITY_CHECK_RULE WHERE ID = #{id}
+    </delete>
+
+</mapper>

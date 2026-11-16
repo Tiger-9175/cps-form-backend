@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentFavoriteDao - 智能体收藏关系 Mapper
+    所属表：DG_AGENT_FAVORITE
+    命名空间：avicit.form.agentmarket.dao.AgentFavoriteDao
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentFavoriteDao">
+
+    <!-- 新增收藏关系，使用序列 SEQ_DG_AGENT_FAVORITE 生成主键 -->
+    <insert id="insert">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_FAVORITE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_FAVORITE (ID, AGENT_ID, USER_ID, CREATE_TIME)
+        VALUES (#{id}, #{agentId}, #{userId}, SYSDATE)
+    </insert>
+
+    <!-- 删除收藏关系 -->
+    <delete id="delete">
+        DELETE FROM DG_AGENT_FAVORITE
+        WHERE AGENT_ID = #{agentId}
+          AND USER_ID = #{userId}
+    </delete>
+
+    <!-- 是否已收藏（返回记录数） -->
+    <select id="exists" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_FAVORITE
+        WHERE AGENT_ID = #{agentId}
+          AND USER_ID = #{userId}
+    </select>
+
+    <!-- 用户收藏的智能体列表（关联 DG_AGENT，按收藏时间倒序） -->
+    <select id="findAgentsByUser" resultType="avicit.form.agentmarket.entity.DataAgent">
+        SELECT
+            a.ID AS "id",
+            a.AGENT_CODE AS "agentCode",
+            a.AGENT_NAME AS "agentName",
+            a.AVATAR_URL AS "avatarUrl",
+            a.CATEGORY AS "category",
+            COALESCE(a.DESCRIPTION, '') AS "description",
+            a.STATUS AS "status",
+            a.VERSION AS "version",
+            a.PUBLISHER_ID AS "publisherId",
+            a.PUBLISHER_NAME AS "publisherName",
+            a.MODEL_PROVIDER AS "modelProvider",
+            a.ACCESS_MODE AS "accessMode",
+            CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
+                 THEN 1 ELSE 0 END AS "chatEnabled",
+            a.CAPABILITIES AS "capabilities",
+            a.RATING AS "rating",
+            a.RATING_COUNT AS "ratingCount",
+            a.USE_COUNT AS "useCount",
+            a.FAVORITE_COUNT AS "favoriteCount",
+            a.CREATE_TIME AS "createTime"
+        FROM DG_AGENT_FAVORITE f
+        INNER JOIN DG_AGENT a ON f.AGENT_ID = a.ID
+        WHERE f.USER_ID = #{userId}
+        ORDER BY f.CREATE_TIME DESC
+    </select>
+
+    <!-- 统计某智能体被收藏的总次数 -->
+    <select id="countByAgent" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_FAVORITE
+        WHERE AGENT_ID = #{agentId}
+    </select>
+
+    <!-- 删除某智能体的全部收藏关系（删除智能体时级联清理） -->
+    <delete id="deleteByAgent">
+        DELETE FROM DG_AGENT_FAVORITE WHERE AGENT_ID = #{agentId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricPermissionDao">
+
+    <select id="findAll" resultType="java.util.LinkedHashMap">
+        SELECT METRIC_CODE AS "metricCode",
+               SUBJECT_TYPE AS "subjectType",
+               SUBJECT_ID   AS "subjectId",
+               EFFECT       AS "effect"
+          FROM CHATBI_METRIC_PERMISSION
+         WHERE STATUS = 'ACTIVE'
+    </select>
+
+</mapper>

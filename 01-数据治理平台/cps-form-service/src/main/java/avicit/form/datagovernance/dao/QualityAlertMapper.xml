@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityAlertMapper - 质量预警 Mapper
+    所属表：DG_QUALITY_ALERT
+    命名空间：avicit.form.datagovernance.dao.QualityAlertMapper
+    通用方法：insert / updateById / deleteById / selectById / selectList / selectPage / selectCount
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityAlertMapper">
+
+    <!-- 公共列映射（已对齐权威 DDL：DG_QUALITY_ALERT 表使用 ALERT_TYPE/CREATED_AT/UPDATED_AT，无 CREATE_BY/UPDATE_BY/TYPE/CREATE_TIME/UPDATE_TIME） -->
+    <sql id="baseColumns">
+        ID                              AS "id",
+        RULE_ID                         AS "ruleId",
+        COALESCE(ALERT_TYPE, '')        AS "type",
+        COALESCE(SEVERITY, '')          AS "severity",
+        COALESCE(TABLE_NAME, '')        AS "tableName",
+        COALESCE(COLUMN_NAME, '')       AS "columnName",
+        COALESCE(TITLE, '')             AS "title",
+        COALESCE(DESCRIPTION, '')       AS "description",
+        COALESCE(DETECTED_VALUE, '')    AS "detectedValue",
+        COALESCE(THRESHOLD, '')         AS "threshold",
+        ACKNOWLEDGED                    AS "acknowledged",
+        COALESCE(ACKNOWLEDGED_BY, '')   AS "acknowledgedBy",
+        TO_CHAR(ACKNOWLEDGED_AT, 'YYYY-MM-DD HH24:MI:SS')  AS "acknowledgedAt",
+        TO_CHAR(CREATED_AT, 'YYYY-MM-DD HH24:MI:SS')       AS "createTime",
+        TO_CHAR(UPDATED_AT, 'YYYY-MM-DD HH24:MI:SS')       AS "updateTime"
+    </sql>
+
+    <!-- 新增（selectKey 通过 Oracle 序列 SEQ_DG_QUALITY_ALERT 回填主键；CREATED_AT/UPDATED_AT 由 DDL DEFAULT SYSDATE 处理） -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.QualityAlert">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_ALERT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_ALERT (
+            ID, RULE_ID, ALERT_TYPE, SEVERITY, TABLE_NAME, COLUMN_NAME, TITLE, DESCRIPTION, DETECTED_VALUE, THRESHOLD, ACKNOWLEDGED, ACKNOWLEDGED_BY, ACKNOWLEDGED_AT
+        ) VALUES (
+            #{id}, #{ruleId}, #{type}, #{severity}, #{tableName}, #{columnName}, #{title}, #{description}, #{detectedValue}, #{threshold}, #{acknowledged}, #{acknowledgedBy}, #{acknowledgedAt}
+        )
+    </insert>
+
+    <!-- 按主键更新（UPDATED_AT 由 DDL DEFAULT SYSDATE 维护，这里显式更新） -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.QualityAlert">
+        UPDATE DG_QUALITY_ALERT
+        SET
+            RULE_ID              = #{ruleId},
+            ALERT_TYPE           = #{type},
+            SEVERITY             = #{severity},
+            TABLE_NAME           = #{tableName},
+            COLUMN_NAME          = #{columnName},
+            TITLE                = #{title},
+            DESCRIPTION          = #{description},
+            DETECTED_VALUE       = #{detectedValue},
+            THRESHOLD            = #{threshold},
+            ACKNOWLEDGED         = #{acknowledged},
+            ACKNOWLEDGED_BY      = #{acknowledgedBy},
+            ACKNOWLEDGED_AT      = #{acknowledgedAt},
+            UPDATED_AT           = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键删除 -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_QUALITY_ALERT WHERE ID = #{id}
+    </delete>
+
+    <!-- 按主键查询 -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualityAlert">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ALERT
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 全量查询（按 ID 倒序） -->
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.QualityAlert">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ALERT
+        ORDER BY ID DESC
+    </select>
+
+    <!-- 分页查询（Oracle 12c+ OFFSET FETCH 语法） -->
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.QualityAlert">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ALERT
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <!-- 总数统计 -->
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_QUALITY_ALERT
+    </select>
+
+</mapper>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.SensitiveDiscoveryResultMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        TASK_ID     AS "taskId",
+        COALESCE(TABLE_NAME, '')        AS "tableName",
+        COALESCE(COLUMN_NAME, '')       AS "columnName",
+        COALESCE(SENSITIVE_TYPE, '')    AS "sensitiveType",
+        CONFIDENCE  AS "confidence",
+        COALESCE(SAMPLE_DATA, '')       AS "sampleData",
+        COALESCE(MATCH_RULE, '')        AS "matchRule",
+        COALESCE(STATUS, '')            AS "status",
+        COALESCE(CONFIRMED_TYPE, '')    AS "confirmedType",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_SENSITIVE_DISCOVERY_RESULT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_SENSITIVE_DISCOVERY_RESULT (ID, TASK_ID, TABLE_NAME, COLUMN_NAME, SENSITIVE_TYPE, CONFIDENCE, SAMPLE_DATA, MATCH_RULE, STATUS, CONFIRMED_TYPE, CREATE_TIME)
+        VALUES (#{id}, #{taskId}, #{tableName}, #{columnName}, #{sensitiveType}, #{confidence, jdbcType=NUMERIC}, #{sampleData, jdbcType=VARCHAR}, #{matchRule, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR}, #{confirmedType, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <!-- 按主键更新（动态 SQL：仅更新非 null 字段，支持单字段局部更新如状态确认；
+         修复：原全量 UPDATE 对 null 字段以 JdbcType.OTHER 绑定报 Oracle "无效的列类型: 1111"） -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        UPDATE DG_SENSITIVE_DISCOVERY_RESULT
+        <set>
+            <if test="taskId != null">TASK_ID = #{taskId},</if>
+            <if test="tableName != null">TABLE_NAME = #{tableName},</if>
+            <if test="columnName != null">COLUMN_NAME = #{columnName},</if>
+            <if test="sensitiveType != null">SENSITIVE_TYPE = #{sensitiveType},</if>
+            <if test="confidence != null">CONFIDENCE = #{confidence},</if>
+            <if test="sampleData != null">SAMPLE_DATA = #{sampleData},</if>
+            <if test="matchRule != null">MATCH_RULE = #{matchRule},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="confirmedType != null">CONFIRMED_TYPE = #{confirmedType},</if>
+            ID = #{id}
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_SENSITIVE_DISCOVERY_RESULT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_RESULT WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_RESULT ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_RESULT ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_SENSITIVE_DISCOVERY_RESULT
+    </select>
+
+
+        <select id="selectByTaskId" resultType="avicit.form.datagovernance.entity.SensitiveDiscoveryResult">
+        SELECT <include refid="baseColumns"/> FROM DG_SENSITIVE_DISCOVERY_RESULT
+        WHERE TASK_ID = #{taskId}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByTaskId" resultType="long">
+        SELECT COUNT(*) FROM DG_SENSITIVE_DISCOVERY_RESULT WHERE TASK_ID = #{taskId}
+    </select>
+
+        <select id="selectTypeStats" resultType="map">
+        SELECT NVL(SENSITIVE_TYPE, 'UNKNOWN') AS "name", COUNT(*) AS "cnt"
+        FROM DG_SENSITIVE_DISCOVERY_RESULT
+        GROUP BY SENSITIVE_TYPE
+        ORDER BY COUNT(*) DESC
+    </select>
+</mapper>

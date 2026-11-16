@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.GovernanceScoreDetailDao">
+
+    <resultMap id="detailResultMap" type="avicit.form.datagovernance.entity.GovernanceScoreDetail">
+        <id     property="id"         column="ID"/>
+        <result property="snapshotId"  column="SNAPSHOT_ID"/>
+        <result property="dimCode"    column="DIM_CODE"/>
+        <result property="dimScore"   column="DIM_SCORE"/>
+        <result property="dimWeight"  column="DIM_WEIGHT"/>
+        <result property="metricJson" column="METRIC_JSON"/>
+        <result property="issueJson"  column="ISSUE_JSON"/>
+        <result property="suggestion" column="SUGGESTION"/>
+    </resultMap>
+
+    <!--
+        批量插入维度明细
+        【P0 修复 2026-07-29】原 SQL 使用多行 VALUES 语法 "INSERT INTO ... VALUES (...), (...), (...)"，
+              仅 MySQL/PostgreSQL 支持，Oracle 报 ORA-00933: SQL command not properly ended。
+              改为 INSERT ... SELECT + UNION ALL 单条 SQL 批量插入。
+    -->
+    <insert id="insertDetails" parameterType="map">
+        INSERT INTO DG_GOVERNANCE_SCORE_DETAIL (
+            ID, SNAPSHOT_ID, DIM_CODE, DIM_SCORE, DIM_WEIGHT,
+            METRIC_JSON, ISSUE_JSON, SUGGESTION
+        )
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT
+                #{item.id, jdbcType=NUMERIC},
+                #{item.snapshotId, jdbcType=NUMERIC},
+                #{item.dimCode, jdbcType=VARCHAR},
+                #{item.dimScore, jdbcType=NUMERIC},
+                #{item.dimWeight, jdbcType=NUMERIC},
+                #{item.metricJson, jdbcType=CLOB},
+                #{item.issueJson, jdbcType=CLOB},
+                #{item.suggestion, jdbcType=VARCHAR}
+            FROM DUAL
+        </foreach>
+    </insert>
+
+    <!-- 根据快照ID查询维度明细 -->
+    <select id="findBySnapshotId" resultMap="detailResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_DETAIL
+        WHERE SNAPSHOT_ID = #{snapshotId}
+        ORDER BY ID ASC
+    </select>
+
+</mapper>

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.DataElementDao">
+
+    <!-- 根据 ID 查询数据元详情 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataElement">
+        SELECT
+            ID              AS "id",
+            ELEMENT_CODE    AS "elementCode",
+            CH_NAME         AS "chName",
+            EN_NAME         AS "enName",
+            DEFINITION      AS "definition",
+            DATA_TYPE       AS "dataType",
+            DATA_FORMAT     AS "dataFormat",
+            VALUE_DOMAIN    AS "valueDomain",
+            UNIT            AS "unit",
+            STANDARD_SOURCE AS "standardSource",
+            SENSITIVE_LEVEL AS "sensitiveLevel",
+            TERM_CODE       AS "termCode",
+            TERM_NAME       AS "termName",
+            STATUS          AS "status",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_DATA_ELEMENT
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增数据元 -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_ELEMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_ELEMENT (
+            ID, ELEMENT_CODE, CH_NAME, EN_NAME, DEFINITION, DATA_TYPE, DATA_FORMAT,
+            VALUE_DOMAIN, UNIT, STANDARD_SOURCE, SENSITIVE_LEVEL, TERM_CODE, TERM_NAME,
+            STATUS, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{elementCode,jdbcType=VARCHAR}, #{chName,jdbcType=VARCHAR},
+            #{enName,jdbcType=VARCHAR}, #{definition,jdbcType=VARCHAR}, #{dataType,jdbcType=VARCHAR},
+            #{dataFormat,jdbcType=VARCHAR}, #{valueDomain,jdbcType=VARCHAR}, #{unit,jdbcType=VARCHAR},
+            #{standardSource,jdbcType=VARCHAR}, #{sensitiveLevel,jdbcType=VARCHAR},
+            #{termCode,jdbcType=VARCHAR}, #{termName,jdbcType=VARCHAR}, #{status,jdbcType=VARCHAR},
+            SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新数据元 -->
+    <update id="update" parameterType="map">
+        UPDATE DG_DATA_ELEMENT
+        SET
+            ELEMENT_CODE    = #{elementCode, jdbcType=VARCHAR},
+            CH_NAME         = #{chName, jdbcType=VARCHAR},
+            EN_NAME         = #{enName, jdbcType=VARCHAR},
+            DEFINITION      = #{definition, jdbcType=VARCHAR},
+            DATA_TYPE       = #{dataType, jdbcType=VARCHAR},
+            DATA_FORMAT     = #{dataFormat, jdbcType=VARCHAR},
+            VALUE_DOMAIN    = #{valueDomain, jdbcType=VARCHAR},
+            UNIT            = #{unit, jdbcType=VARCHAR},
+            STANDARD_SOURCE = #{standardSource, jdbcType=VARCHAR},
+            SENSITIVE_LEVEL = #{sensitiveLevel, jdbcType=VARCHAR},
+            TERM_CODE       = #{termCode, jdbcType=VARCHAR},
+            TERM_NAME       = #{termName, jdbcType=VARCHAR},
+            STATUS          = #{status, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id, jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除数据元 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_DATA_ELEMENT WHERE ID = #{id}
+    </delete>
+
+    <!-- 动态条件分页查询数据元 -->
+    <select id="findPage" parameterType="map" resultType="avicit.form.datagovernance.entity.DataElement">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM RN FROM (
+                SELECT
+                    ID AS "id", ELEMENT_CODE AS "elementCode", CH_NAME AS "chName",
+                    EN_NAME AS "enName", DEFINITION AS "definition", DATA_TYPE AS "dataType",
+                    DATA_FORMAT AS "dataFormat", VALUE_DOMAIN AS "valueDomain", UNIT AS "unit",
+                    STANDARD_SOURCE AS "standardSource", SENSITIVE_LEVEL AS "sensitiveLevel",
+                    TERM_CODE AS "termCode", TERM_NAME AS "termName", STATUS AS "status",
+                    TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+                FROM DG_DATA_ELEMENT
+                <where>
+                    <if test="status != null and status != ''">
+                        AND STATUS = #{status}
+                    </if>
+                    <if test="dataType != null and dataType != ''">
+                        AND DATA_TYPE = #{dataType}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (CH_NAME LIKE '%' || #{keyword} || '%'
+                             OR ELEMENT_CODE LIKE '%' || #{keyword} || '%'
+                             OR EN_NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                </where>
+                ORDER BY ID ASC
+            ) A WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE RN &gt; #{offset}
+    </select>
+
+    <!-- 动态条件统计数据元总数 -->
+    <select id="countPage" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_ELEMENT
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (CH_NAME LIKE '%' || #{keyword} || '%'
+                     OR ELEMENT_CODE LIKE '%' || #{keyword} || '%'
+                     OR EN_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <!-- 查询全部数据元（供合规检查按编码匹配类型/格式） -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.DataElement">
+        SELECT
+            ID              AS "id",
+            ELEMENT_CODE    AS "elementCode",
+            CH_NAME         AS "chName",
+            EN_NAME         AS "enName",
+            DEFINITION      AS "definition",
+            DATA_TYPE       AS "dataType",
+            DATA_FORMAT     AS "dataFormat",
+            VALUE_DOMAIN    AS "valueDomain",
+            UNIT            AS "unit",
+            STANDARD_SOURCE AS "standardSource",
+            SENSITIVE_LEVEL AS "sensitiveLevel",
+            TERM_CODE       AS "termCode",
+            TERM_NAME       AS "termName",
+            STATUS          AS "status",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_DATA_ELEMENT
+        ORDER BY ID ASC
+    </select>
+
+</mapper>

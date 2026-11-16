@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    WarehouseQualityRuleMapper - 数仓分层质量门禁规则 Mapper
+    功能：管理分层质量门禁规则的CRUD操作
+    所属表：DG_WAREHOUSE_QUALITY_RULE
+    命名空间：avicit.form.datagovernance.dao.WarehouseQualityRuleDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.WarehouseQualityRuleDao">
+
+    <!-- 公共字段映射 -->
+    <sql id="qualityColumns">
+        ID AS "id",
+        RULE_NAME AS "ruleName",
+        LAYER_CODE AS "layerCode",
+        RULE_DIMENSION AS "ruleDimension",
+        RULE_SEVERITY AS "ruleSeverity",
+        NVL(RULE_SQL, EMPTY_CLOB()) AS "ruleSql",
+        COALESCE(RULE_OPERATOR, 'GT') AS "ruleOperator",
+        COALESCE(RULE_THRESHOLD, '') AS "ruleThreshold",
+        COALESCE(DESCRIPTION, '') AS "description",
+        ENABLED AS "enabled",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <!-- 查询所有质量规则（按分层排序） -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.WarehouseQualityRule">
+        SELECT <include refid="qualityColumns"/>
+        FROM DG_WAREHOUSE_QUALITY_RULE
+        ORDER BY LAYER_CODE, RULE_SEVERITY DESC, ID
+    </select>
+
+    <!-- 按分层查询启用的质量规则 -->
+    <select id="findEnabledByLayer" parameterType="string" resultType="avicit.form.datagovernance.entity.WarehouseQualityRule">
+        SELECT <include refid="qualityColumns"/>
+        FROM DG_WAREHOUSE_QUALITY_RULE
+        WHERE LAYER_CODE = #{layerCode}
+          AND ENABLED = 1
+        ORDER BY RULE_SEVERITY DESC, ID
+    </select>
+
+    <!-- 按ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.WarehouseQualityRule">
+        SELECT <include refid="qualityColumns"/>
+        FROM DG_WAREHOUSE_QUALITY_RULE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.WarehouseQualityRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_WAREHOUSE_QUALITY_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_WAREHOUSE_QUALITY_RULE (
+            ID, RULE_NAME, LAYER_CODE, RULE_DIMENSION, RULE_SEVERITY,
+            RULE_SQL, RULE_OPERATOR, RULE_THRESHOLD, DESCRIPTION, ENABLED, CREATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{ruleName,jdbcType=VARCHAR}, #{layerCode,jdbcType=VARCHAR}, #{ruleDimension,jdbcType=VARCHAR}, #{ruleSeverity,jdbcType=VARCHAR},
+            #{ruleSql,jdbcType=CLOB}, #{ruleOperator,jdbcType=VARCHAR}, #{ruleThreshold,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, #{enabled,jdbcType=NUMERIC}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.WarehouseQualityRule">
+        UPDATE DG_WAREHOUSE_QUALITY_RULE
+        SET
+            RULE_NAME = #{ruleName,jdbcType=VARCHAR},
+            LAYER_CODE = #{layerCode,jdbcType=VARCHAR},
+            RULE_DIMENSION = #{ruleDimension,jdbcType=VARCHAR},
+            RULE_SEVERITY = #{ruleSeverity,jdbcType=VARCHAR},
+            RULE_SQL = #{ruleSql,jdbcType=CLOB},
+            RULE_OPERATOR = #{ruleOperator,jdbcType=VARCHAR},
+            RULE_THRESHOLD = #{ruleThreshold,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            ENABLED = #{enabled,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_WAREHOUSE_QUALITY_RULE WHERE ID = #{id}
+    </delete>
+</mapper>

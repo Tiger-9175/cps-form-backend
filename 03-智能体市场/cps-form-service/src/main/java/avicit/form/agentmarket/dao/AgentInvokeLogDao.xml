@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentInvokeLogDao - 智能体调用日志 Mapper（用量看板）
+    所属表：DG_AGENT_INVOKE_LOG
+    命名空间：avicit.form.agentmarket.dao.AgentInvokeLogDao
+
+    约定：
+      · 统计列别名一律用双引号小写（AS "total"），MyBatis 返回 Map 键即小写；
+      · 所有查询共用 params：startDate / endDate（yyyy-MM-dd，含首含尾）/ agentId /
+        channel / status / excludeIframe（true 表示剔除 IFRAME 打开事件）；
+      · P50/P95 用 PERCENTILE_CONT，避免平均值被长尾拉偏（实测均值 3.5s、中位数仅 132ms）；
+      · 时间过滤写成 [start, end+1)，避免 DATE 带时分秒导致的边界丢行。
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentInvokeLogDao">
+
+    <!-- 埋点写入：主键取序列，CREATE_TIME 由库默认 SYSDATE 填充 -->
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.AgentInvokeLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_INVOKE_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_INVOKE_LOG (ID, AGENT_ID, AGENT_NAME, USER_ID, USER_NAME,
+                                         DEPT_ID, DEPT_NAME, UNIT_CODE, CONVERSATION_ID, TTFT_MS,
+                                         CHANNEL, STATUS, COST_MS, ERROR_MSG, CREATE_TIME)
+        VALUES (#{id}, #{agentId}, #{agentName, jdbcType=VARCHAR},
+                #{userId, jdbcType=VARCHAR}, #{userName, jdbcType=VARCHAR},
+                #{deptId, jdbcType=VARCHAR}, #{deptName, jdbcType=VARCHAR},
+                #{unitCode, jdbcType=VARCHAR}, #{conversationId, jdbcType=NUMERIC},
+                #{ttftMs, jdbcType=NUMERIC},
+                #{channel, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR},
+                #{costMs, jdbcType=NUMERIC}, #{errorMsg, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <!-- 时间窗 + 智能体：所有统计的公共前置条件（不含渠道/状态） -->
+    <sql id="timeRange">
+        l.CREATE_TIME &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+        AND l.CREATE_TIME &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1
+        <if test="agentId != null">
+            AND l.AGENT_ID = #{agentId}
+        </if>
+        <if test="deptId != null and deptId != ''">
+            AND l.DEPT_ID = #{deptId}
+        </if>
+    </sql>
+
+    <!-- 对话类统计口径：时间 + 智能体 + 渠道 + 状态 + 是否剔除 IFRAME -->
+    <sql id="dialogFilter">
+        <where>
+            <include refid="timeRange"/>
+            <if test="channel != null and channel != ''">
+                AND l.CHANNEL = #{channel}
+            </if>
+            <if test="status != null and status != ''">
+                AND l.STATUS = #{status}
+            </if>
+            <if test="excludeIframe">
+                AND NVL(l.CHANNEL, 'X') &lt;&gt; 'IFRAME'
+            </if>
+        </where>
+    </sql>
+
+    <!-- 概览：一次查询出全部 KPI（成功率/耗时在 Service 里换算） -->
+    <select id="overview" resultType="map">
+        SELECT COUNT(*)                                                        AS "total",
+               NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0)   AS "successCount",
+               NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)      AS "failCount",
+               NVL(ROUND(AVG(l.COST_MS)), 0)                                   AS "avgCostMs",
+               NVL(ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY l.COST_MS)), 0)  AS "p50CostMs",
+               NVL(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY l.COST_MS)), 0) AS "p95CostMs",
+               NVL(ROUND(AVG(l.TTFT_MS)), 0)                                   AS "avgTtftMs",
+               COUNT(DISTINCT l.USER_ID)                                       AS "userCount",
+               COUNT(DISTINCT l.AGENT_ID)                                      AS "agentCount"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+    </select>
+
+    <!-- IFRAME 打开次数：只统计「打开页面」事件，不参与对话成功率 -->
+    <select id="iframeCount" resultType="long">
+        SELECT COUNT(*)
+        FROM DG_AGENT_INVOKE_LOG l
+        <where>
+            <include refid="timeRange"/>
+            AND l.CHANNEL = 'IFRAME'
+        </where>
+    </select>
+
+    <!-- 按天趋势：day / total / success / fail / avgCostMs / p95CostMs -->
+    <select id="dailyTrend" resultType="map">
+        SELECT TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD')                            AS "day",
+               COUNT(*)                                                        AS "total",
+               NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0)    AS "success",
+               NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)       AS "fail",
+               NVL(ROUND(AVG(l.COST_MS)), 0)                                    AS "avgCostMs",
+               NVL(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY l.COST_MS)), 0) AS "p95CostMs"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+        GROUP BY TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD')
+        ORDER BY TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD')
+    </select>
+
+    <!-- 智能体健康分原始指标：成功率 / P95 / 用户数 / 评分（评分取全量评价，不受时间窗影响） -->
+    <select id="agentHealth" resultType="map">
+        SELECT l.AGENT_ID                                                    AS "agentId",
+               MAX(l.AGENT_NAME)                                             AS "agentName",
+               COUNT(*)                                                      AS "total",
+               NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0)  AS "success",
+               NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)     AS "fail",
+               NVL(ROUND(AVG(l.COST_MS)), 0)                                  AS "avgCostMs",
+               NVL(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY l.COST_MS)), 0) AS "p95CostMs",
+               NVL(ROUND(AVG(l.TTFT_MS)), 0)                                  AS "avgTtftMs",
+               COUNT(DISTINCT l.USER_ID)                                      AS "userCount",
+               (SELECT ROUND(AVG(r.RATING), 1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = l.AGENT_ID) AS "rating",
+               (SELECT COUNT(*) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = l.AGENT_ID)               AS "reviewCount"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+        GROUP BY l.AGENT_ID
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 单位维度：调用量 / 成功率 / 人数 / 覆盖智能体数（下钻入口） -->
+    <select id="byDept" resultType="map">
+        SELECT NVL(l.DEPT_ID, 'UNKNOWN')                                        AS "deptId",
+               NVL(l.DEPT_NAME, '未识别单位')                                    AS "deptName",
+               COUNT(*)                                                        AS "total",
+               NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0)    AS "success",
+               NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)       AS "fail",
+               NVL(ROUND(AVG(l.COST_MS)), 0)                                    AS "avgCostMs",
+               COUNT(DISTINCT l.USER_ID)                                       AS "userCount",
+               COUNT(DISTINCT l.AGENT_ID)                                      AS "agentCount"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+        GROUP BY NVL(l.DEPT_ID, 'UNKNOWN'), NVL(l.DEPT_NAME, '未识别单位')
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 时段热力图：周一=0…周日=6（IZ 与 NLS 无关）× 小时 -->
+    <select id="heatmap" resultType="map">
+        SELECT (TRUNC(l.CREATE_TIME) - TRUNC(l.CREATE_TIME, 'IW'))               AS "weekday",
+               TO_NUMBER(TO_CHAR(l.CREATE_TIME, 'HH24'))                         AS "hour",
+               COUNT(*)                                                         AS "total"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+        GROUP BY (TRUNC(l.CREATE_TIME) - TRUNC(l.CREATE_TIME, 'IW')),
+                 TO_NUMBER(TO_CHAR(l.CREATE_TIME, 'HH24'))
+        ORDER BY 1, 2
+    </select>
+
+    <!-- Top 用户：按调用量降序取前 N -->
+    <select id="topUsers" resultType="map">
+        SELECT * FROM (
+            SELECT l.USER_ID                                                   AS "userId",
+                   MAX(l.USER_NAME)                                            AS "userName",
+                   MAX(l.DEPT_NAME)                                            AS "deptName",
+                   COUNT(*)                                                    AS "total",
+                   NVL(SUM(CASE WHEN l.STATUS = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS "success",
+                   NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)    AS "fail",
+                   TO_CHAR(MAX(l.CREATE_TIME), 'MM-DD HH24:MI')                 AS "lastUse"
+            FROM DG_AGENT_INVOKE_LOG l
+            <include refid="dialogFilter"/>
+            GROUP BY l.USER_ID
+            ORDER BY COUNT(*) DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <!-- 渠道分布：不剔除 IFRAME（需要看到它占多少），仍受时间/智能体/状态约束 -->
+    <select id="channelDist" resultType="map">
+        SELECT NVL(l.CHANNEL, 'UNKNOWN')                                        AS "channel",
+               COUNT(*)                                                        AS "total",
+               NVL(SUM(CASE WHEN l.STATUS = 'FAIL' THEN 1 ELSE 0 END), 0)       AS "fail",
+               NVL(ROUND(AVG(l.COST_MS)), 0)                                    AS "avgCostMs"
+        FROM DG_AGENT_INVOKE_LOG l
+        <where>
+            <include refid="timeRange"/>
+            <if test="status != null and status != ''">
+                AND l.STATUS = #{status}
+            </if>
+        </where>
+        GROUP BY l.CHANNEL
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 失败归因：按 ERROR_MSG 规则归类；平台故障与业务失败在看板分层展示 -->
+    <select id="failCategories" resultType="map">
+        SELECT CAT AS "category", COUNT(*) AS "count" FROM (
+            SELECT CASE
+                     WHEN l.ERROR_MSG IS NULL THEN 'EMPTY'
+                     WHEN LOWER(l.ERROR_MSG) LIKE '%connection refused%' THEN 'NETWORK'
+                     WHEN LOWER(l.ERROR_MSG) LIKE '%connect timed out%' THEN 'NETWORK'
+                     WHEN LOWER(l.ERROR_MSG) LIKE '%timeout%' OR LOWER(l.ERROR_MSG) LIKE '%timed out%' THEN 'TIMEOUT'
+                     WHEN l.ERROR_MSG LIKE '%401%' OR LOWER(l.ERROR_MSG) LIKE '%unauthorized%' THEN 'AUTH'
+                     WHEN l.ERROR_MSG LIKE '%403%' THEN 'FORBIDDEN'
+                     WHEN l.ERROR_MSG LIKE '%404%' THEN 'NOT_FOUND'
+                     WHEN l.ERROR_MSG LIKE '%429%' THEN 'RATE_LIMIT'
+                     WHEN l.ERROR_MSG LIKE '%400%' THEN 'BAD_REQUEST'
+                     WHEN l.ERROR_MSG LIKE '%appKey%' OR l.ERROR_MSG LIKE '%DIFY_BASE_URL%' THEN 'CONFIG_MISSING'
+                     ELSE 'OTHER'
+                   END CAT
+            FROM DG_AGENT_INVOKE_LOG l
+            <where>
+                <include refid="timeRange"/>
+                AND l.STATUS = 'FAIL'
+                <if test="channel != null and channel != ''">
+                    AND l.CHANNEL = #{channel}
+                </if>
+                <if test="excludeIframe">
+                    AND NVL(l.CHANNEL, 'X') &lt;&gt; 'IFRAME'
+                </if>
+            </where>
+        ) GROUP BY CAT ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 时段分布：小时 × 调用量（前端可拼星期做热力图） -->
+    <select id="hourlyDist" resultType="map">
+        SELECT TO_CHAR(l.CREATE_TIME, 'HH24')  AS "hour",
+               COUNT(*)                        AS "total"
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+        GROUP BY TO_CHAR(l.CREATE_TIME, 'HH24')
+        ORDER BY TO_CHAR(l.CREATE_TIME, 'HH24')
+    </select>
+
+    <!-- 明细分页：两层 ROWNUM，按时间倒序 -->
+    <select id="records" resultType="map">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT l.AGENT_ID                                        AS "agentId",
+                       l.AGENT_NAME                                      AS "agentName",
+                       l.USER_ID                                         AS "userId",
+                       l.USER_NAME                                       AS "userName",
+                       NVL(l.DEPT_NAME, '未识别单位')                      AS "deptName",
+                       NVL(l.CHANNEL, 'UNKNOWN')                         AS "channel",
+                       l.STATUS                                          AS "status",
+                       NVL(l.COST_MS, 0)                                 AS "costMs",
+                       NVL(l.TTFT_MS, 0)                                 AS "ttftMs",
+                       l.ERROR_MSG                                       AS "errorMsg",
+                       TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')    AS "createTime"
+                FROM DG_AGENT_INVOKE_LOG l
+                <include refid="dialogFilter"/>
+                ORDER BY l.CREATE_TIME DESC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!-- 明细总数（与 records 同条件） -->
+    <select id="countRecords" resultType="int">
+        SELECT COUNT(*)
+        FROM DG_AGENT_INVOKE_LOG l
+        <include refid="dialogFilter"/>
+    </select>
+
+    <!-- 导出：最多 5000 条，字段与明细一致 -->
+    <select id="exportRecords" resultType="map">
+        SELECT * FROM (
+            SELECT l.AGENT_NAME                                      AS "agentName",
+                   l.USER_NAME                                       AS "userName",
+                   NVL(l.DEPT_NAME, '未识别单位')                      AS "deptName",
+                   NVL(l.CHANNEL, 'UNKNOWN')                         AS "channel",
+                   l.STATUS                                          AS "status",
+                   NVL(l.COST_MS, 0)                                 AS "costMs",
+                   NVL(l.TTFT_MS, 0)                                 AS "ttftMs",
+                   l.ERROR_MSG                                       AS "errorMsg",
+                   TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')    AS "createTime"
+            FROM DG_AGENT_INVOKE_LOG l
+            <include refid="dialogFilter"/>
+            ORDER BY l.CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= 5000
+    </select>
+
+    <!-- 最近失败明细：排障用，受时间/智能体约束 -->
+    <select id="recentFails" resultType="map">
+        SELECT * FROM (
+            SELECT l.AGENT_ID                                       AS "agentId",
+                   l.AGENT_NAME                                     AS "agentName",
+                   l.USER_NAME                                      AS "userName",
+                   NVL(l.CHANNEL, 'UNKNOWN')                        AS "channel",
+                   l.ERROR_MSG                                      AS "errorMsg",
+                   TO_CHAR(l.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS')   AS "createTime"
+            FROM DG_AGENT_INVOKE_LOG l
+            <where>
+                <include refid="timeRange"/>
+                AND l.STATUS = 'FAIL'
+            </where>
+            ORDER BY l.CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+</mapper>

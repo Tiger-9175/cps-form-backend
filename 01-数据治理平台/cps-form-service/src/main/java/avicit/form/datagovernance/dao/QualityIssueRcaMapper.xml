@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.QualityIssueRcaMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(ISSUE_ID, '')      AS "issueId",
+        RULE_ID                     AS "ruleId",
+        COALESCE(TABLE_NAME, '')    AS "tableName",
+        COALESCE(ISSUE_DESC, '')    AS "issueDesc",
+        ROOT_CAUSES                 AS "rootCauses",
+        RELATED_CHANGES             AS "relatedChanges",
+        RELATED_TABLES              AS "relatedTables",
+        RELATED_JOBS                AS "relatedJobs",
+        CONFIDENCE                  AS "confidence",
+        RECOMMENDATION              AS "recommendation",
+        COALESCE(ANALYST, '')       AS "analyst",
+        COALESCE(STATUS, '')        AS "status",
+        NVL(TO_CHAR(ANALYZE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')  AS "analyzeTime",
+        NVL(TO_CHAR(CREATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "createTime",
+        NVL(TO_CHAR(UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS'),'')   AS "updateTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.QualityIssueRca">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_ISSUE_RCA.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_ISSUE_RCA (
+            ID, ISSUE_ID, RULE_ID, TABLE_NAME, ISSUE_DESC, ROOT_CAUSES, RELATED_CHANGES,
+            RELATED_TABLES, RELATED_JOBS, CONFIDENCE, RECOMMENDATION, ANALYST, STATUS,
+            ANALYZE_TIME, CREATE_TIME
+        ) VALUES (
+            #{id}, #{issueId}, #{ruleId}, #{tableName}, #{issueDesc},
+            #{rootCauses,jdbcType=CLOB}, #{relatedChanges,jdbcType=CLOB},
+            #{relatedTables,jdbcType=CLOB}, #{relatedJobs,jdbcType=CLOB},
+            #{confidence}, #{recommendation,jdbcType=CLOB}, #{analyst}, #{status},
+            #{analyzeTime}, #{createTime}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.QualityIssueRca">
+        UPDATE DG_QUALITY_ISSUE_RCA
+        SET
+            ISSUE_ID        = #{issueId},
+            RULE_ID         = #{ruleId},
+            TABLE_NAME      = #{tableName},
+            ISSUE_DESC      = #{issueDesc},
+            ROOT_CAUSES     = #{rootCauses,jdbcType=CLOB},
+            RELATED_CHANGES = #{relatedChanges,jdbcType=CLOB},
+            RELATED_TABLES  = #{relatedTables,jdbcType=CLOB},
+            RELATED_JOBS    = #{relatedJobs,jdbcType=CLOB},
+            CONFIDENCE      = #{confidence},
+            RECOMMENDATION  = #{recommendation,jdbcType=CLOB},
+            ANALYST         = #{analyst},
+            STATUS          = #{status},
+            ANALYZE_TIME    = #{analyzeTime},
+            UPDATE_TIME     = #{updateTime}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_QUALITY_ISSUE_RCA WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualityIssueRca">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE_RCA
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.QualityIssueRca">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE_RCA
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.QualityIssueRca">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE_RCA
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE_RCA
+    </select>
+
+</mapper>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricQualityDao">
+
+    <insert id="insert">
+        INSERT INTO CHATBI_METRIC_QUALITY
+            (ID, METRIC_CODE, STATUS, ROW_COUNT, COLUMN_COUNT, NULL_RATE,
+             LATENCY_MS, MESSAGE, DETAIL_JSON, CHECKED_BY, CHECK_TIME)
+        VALUES (SEQ_CHATBI_METRIC_QUALITY.NEXTVAL, #{metricCode}, #{status},
+                #{rowCount, jdbcType=NUMERIC}, #{columnCount, jdbcType=NUMERIC},
+                #{nullRate, jdbcType=NUMERIC}, #{latencyMs, jdbcType=NUMERIC},
+                #{message, jdbcType=VARCHAR}, #{detailJson, jdbcType=CLOB},
+                #{checkedBy, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <select id="latest" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT STATUS AS "status",
+                   ROW_COUNT AS "rowCount",
+                   COLUMN_COUNT AS "columnCount",
+                   NULL_RATE AS "nullRate",
+                   LATENCY_MS AS "latencyMs",
+                   MESSAGE AS "message",
+                   TO_CHAR(CHECK_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "checkedTime",
+                   CHECKED_BY AS "checkedBy"
+              FROM CHATBI_METRIC_QUALITY
+             WHERE METRIC_CODE = #{metricCode}
+             ORDER BY ID DESC
+        ) WHERE ROWNUM = 1
+    </select>
+
+    <select id="history" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT STATUS AS "status",
+                   ROW_COUNT AS "rowCount",
+                   COLUMN_COUNT AS "columnCount",
+                   NULL_RATE AS "nullRate",
+                   LATENCY_MS AS "latencyMs",
+                   MESSAGE AS "message",
+                   TO_CHAR(CHECK_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "checkedTime",
+                   CHECKED_BY AS "checkedBy"
+              FROM CHATBI_METRIC_QUALITY
+             WHERE METRIC_CODE = #{metricCode}
+             ORDER BY ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="summary" resultType="java.util.LinkedHashMap">
+        SELECT METRIC_CODE AS "metricCode",
+               COUNT(1) AS "checks",
+               MAX(CHECK_TIME) AS "lastCheckTime",
+               MAX(CASE WHEN STATUS = 'PASS' THEN 1 ELSE 0 END) AS "everPassed"
+          FROM CHATBI_METRIC_QUALITY
+         GROUP BY METRIC_CODE
+    </select>
+
+</mapper>

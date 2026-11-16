@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultOperationLogMapper.xml —— 表 RS_OPERATION_LOG
+    namespace 指向 dao.ResultOperationLogDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultOperationLogDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        OPERATOR AS "operator",
+        ACTION AS "action",
+        TARGET_TYPE AS "targetType",
+        TARGET_ID AS "targetId",
+        TARGET_NAME AS "targetName",
+        BEFORE_VALUE AS "beforeValue",
+        AFTER_VALUE AS "afterValue",
+        OP_TIME AS "opTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultOperationLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_OPERATION_LOG
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultOperationLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_OPERATION_LOG
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultOperationLog">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_OPERATION_LOG
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_OPERATION_LOG
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_OPERATION_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_OPERATION_LOG (
+            ID, OPERATOR, ACTION, TARGET_TYPE, TARGET_ID, TARGET_NAME, BEFORE_VALUE, AFTER_VALUE, OP_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{operator,jdbcType=VARCHAR},
+            #{action,jdbcType=VARCHAR},
+            #{targetType,jdbcType=VARCHAR},
+            #{targetId,jdbcType=NUMERIC},
+            #{targetName,jdbcType=VARCHAR},
+            #{beforeValue,jdbcType=CLOB},
+            #{afterValue,jdbcType=CLOB},
+            <!-- ★ OP_TIME 是 DATE 列：按 VARCHAR 直绑会 ORA-01861（实测）。
+                 日志时间不允许为空，缺省落 SYSDATE，避免出现无时间的日志行。 -->
+            CASE WHEN #{opTime,jdbcType=VARCHAR} IS NULL THEN SYSDATE
+                 WHEN LENGTH(#{opTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{opTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{opTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_OPERATION_LOG
+           SET
+            OPERATOR = #{operator,jdbcType=VARCHAR},
+            ACTION = #{action,jdbcType=VARCHAR},
+            TARGET_TYPE = #{targetType,jdbcType=VARCHAR},
+            TARGET_ID = #{targetId,jdbcType=NUMERIC},
+            TARGET_NAME = #{targetName,jdbcType=VARCHAR},
+            BEFORE_VALUE = #{beforeValue,jdbcType=CLOB},
+            AFTER_VALUE = #{afterValue,jdbcType=CLOB},
+            OP_TIME = CASE WHEN #{opTime,jdbcType=VARCHAR} IS NULL THEN SYSDATE
+                           WHEN LENGTH(#{opTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{opTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                           ELSE TO_DATE(#{opTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_OPERATION_LOG WHERE ID = #{id}
+    </delete>
+
+</mapper>

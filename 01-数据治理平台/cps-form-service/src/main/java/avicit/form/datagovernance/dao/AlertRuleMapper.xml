@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AlertRuleMapper - 预警规则 Mapper
+    所属表：DG_ALERT_RULE
+    命名空间：avicit.form.datagovernance.dao.AlertRuleMapper
+    通用方法：insert / updateById / deleteById / selectById / selectList / selectPage / selectCount
+
+    P0 修复说明（2026-07-29）：
+        1. NAME → RULE_NAME（DDL 实际列名），别名保持 "name" 以维持前端契约
+        2. 移除 LAST_TRIGGER_TIME 列引用（DDL 中不存在，仅 49-generated-tables.sql 中存在）
+        3. CREATE_BY → CREATE_USER（DDL 实际列名），别名保持 "createBy" 以维持 BaseEntity 契约
+        4. 移除 UPDATE_BY 列引用（DDL 中 DG_ALERT_RULE 无此列，BaseEntity.updateBy 查询时不填充）
+        影响：selectById / selectList / selectPage / insert / updateById 共 5 条 SQL
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AlertRuleMapper">
+
+    <!-- 公共列映射（与权威 DDL 00-init-all.sql 严格对齐） -->
+    <sql id="baseColumns">
+        ID                              AS "id",
+        COALESCE(RULE_NAME, '')         AS "name",
+        COALESCE(RULE_TYPE, '')         AS "ruleType",
+        COALESCE(SEVERITY, '')          AS "severity",
+        COALESCE(TO_CHAR(CONDITION_JSON), '') AS "conditionJson",
+        ENABLED                         AS "enabled",
+        COALESCE(NOTIFY_CHANNELS, '')   AS "notifyChannels",
+        COALESCE(DESCRIPTION, '')       AS "description",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_USER, '')       AS "createBy"
+    </sql>
+
+    <!-- 新增（selectKey 通过 Oracle 序列 SEQ_DG_ALERT_RULE 回填主键） -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.AlertRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ALERT_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ALERT_RULE (
+            ID, RULE_NAME, RULE_TYPE, SEVERITY, CONDITION_JSON, ENABLED, NOTIFY_CHANNELS, DESCRIPTION, CREATE_USER, CREATE_TIME
+        ) VALUES (
+            #{id}, #{name}, #{ruleType}, #{severity}, #{conditionJson}, #{enabled}, #{notifyChannels}, #{description}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <!-- 按主键更新（动态 SQL：仅更新非 null 字段，支持单字段局部更新如 enabled 开关切换；
+         全量更新与局部更新共用，null 字段不覆盖原值） -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.AlertRule">
+        UPDATE DG_ALERT_RULE
+        <set>
+            <if test="name != null">RULE_NAME = #{name},</if>
+            <if test="ruleType != null">RULE_TYPE = #{ruleType},</if>
+            <if test="severity != null">SEVERITY = #{severity},</if>
+            <if test="conditionJson != null">CONDITION_JSON = #{conditionJson, jdbcType=CLOB},</if>
+            <if test="enabled != null">ENABLED = #{enabled},</if>
+            <if test="notifyChannels != null">NOTIFY_CHANNELS = #{notifyChannels},</if>
+            <if test="description != null">DESCRIPTION = #{description},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键删除 -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ALERT_RULE WHERE ID = #{id}
+    </delete>
+
+    <!-- 按主键查询 -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.AlertRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ALERT_RULE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 全量查询（按 ID 倒序） -->
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.AlertRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ALERT_RULE
+        ORDER BY ID DESC
+    </select>
+
+    <!-- 分页查询（Oracle 12c+ OFFSET FETCH 语法） -->
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.AlertRule">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ALERT_RULE
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <!-- 总数统计 -->
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_ALERT_RULE
+    </select>
+
+</mapper>

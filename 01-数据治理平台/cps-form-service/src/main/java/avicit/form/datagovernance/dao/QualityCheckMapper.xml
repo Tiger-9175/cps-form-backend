@@ -1,0 +1,777 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityCheckMapper - 质量检查 Mapper
+    功能说明：
+        提供数据质量检查相关的元数据查询功能，
+        包括表空间列表、表列表、字段列表、
+        外键约束查询、已配置子表查询等。
+        主要用于质量检查前的数据准备和元数据获取。
+    重要约定：本项目中 schema 参数代表表空间名（tablespace），而非 Oracle 用户名（owner）
+    涉及表/视图：ALL_TABLES, ALL_TAB_COLUMNS, ALL_COL_COMMENTS,
+                  ALL_CONSTRAINTS, ALL_CONS_COLUMNS,
+                  DG_TABLE_RELATION_CONFIG
+    命名空间：avicit.form.datagovernance.dao.QualityCheckDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityCheckDao">
+
+    <!--
+        获取所有表及其所属表空间（扁平结构，用于跨表空间选择）
+        说明：查询所有业务表空间下的所有表及其所属表空间，
+              只返回指定的监控表空间：CPS开头的所有表空间、LCQD、DATAGOV，
+              按表空间名和表名排序，便于按表空间分组展示。
+              schema 参数代表表空间名，不传则查询所有业务表空间。
+    -->
+    <select id="getAllTablesWithTablespace" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT DISTINCT TABLE_NAME AS "tableName", TABLESPACE_NAME AS "tablespace",
+               OWNER AS "ownerUser", NUM_ROWS AS "numRows"
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+        AND NOT EXISTS (
+            SELECT 1 FROM DG_QUALITY_EXCLUDE_RULE R
+            WHERE R.MATCH_TYPE = 'NAME_REGEX' AND R.ENABLED = 1
+              AND REGEXP_LIKE(TABLE_NAME, R.PATTERN, 'i')
+        )
+          AND TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY TABLESPACE_NAME, TABLE_NAME
+    </select>
+
+    <!--
+        获取表的字段列表（简化版）
+        说明：查询指定表空间下指定表的字段名、数据类型和注释，
+              用于质量检查规则的字段选择。
+              通过关联 ALL_TABLES 按表空间过滤。
+    -->
+    <select id="getTableColumns" resultType="avicit.form.datagovernance.entity.OracleColumnInfo">
+        SELECT C.COLUMN_NAME AS "columnName", C.DATA_TYPE AS "dataType", CC.COMMENTS AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        INNER JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        <!--
+            ★ 性能：ALL_COL_COMMENTS 先按治理白名单预过滤再 LEFT JOIN。
+              实测（本机 LCQD；ALL_COL_COMMENTS 全量 44890 行）：
+                · 全量列查询 getAllColumnsWithTableInfo   4.82s -> 2.66s（1.81x）
+                · 单表列查询（10 张表循环）               1.17s -> 0.72s（1.63x）
+              两处结果集均逐行一致（匹配键与外层白名单均未变，预过滤不改变匹配集合）。
+              原理：注释候选集从 44890 行降到治理范围内约 17655 行，哈希连接规模下降。
+              注意：匹配键仍是 (OWNER, TABLE_NAME, COLUMN_NAME) 三键，不得增删条件。
+        -->
+        LEFT JOIN (
+            SELECT CC.OWNER, CC.TABLE_NAME, CC.COLUMN_NAME, CC.COMMENTS
+              FROM ALL_COL_COMMENTS CC
+             WHERE CC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND C.TABLE_NAME = #{tableName}
+          AND T.TABLESPACE_NAME = #{tablespace}
+    </select>
+
+    <!--
+        获取表空间列表
+        说明：从 ALL_TABLES 中去重提取有业务表的表空间，
+              只返回指定的监控表空间：CPS开头的所有表空间、LCQD、DATAGOV，
+              确保用户有查询权限。
+              不限制 OWNER，返回所有有权访问的表空间。
+    -->
+    <select id="getTablespaces" resultType="string">
+        SELECT DISTINCT TABLESPACE_NAME
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+        ORDER BY TABLESPACE_NAME
+    </select>
+
+    <!--
+        获取纳入治理的 schema/Owner（Oracle 用户名）集合
+        用于字段血缘自动采集按多个 schema 扫描。同 getTablespaces 的治理边界。
+    -->
+    <select id="getGovernedOwners" resultType="string">
+        SELECT DISTINCT OWNER
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND OWNER IS NOT NULL
+        ORDER BY OWNER
+    </select>
+
+    <!--
+        监控条目驱动的检查范围（P1-5）
+        说明：scopeType='MONITOR_CONFIG' 时的唯一取数来源。
+              返回「表空间.表名」去重列表，由 Service 层转为过滤集合，
+              实现"检查严格按监控条目执行"——没配就不查。
+              范围不入任务快照，执行期实时解析：配置变更即时生效，
+              且避免大 JSON 撑爆 SCOPE_CONFIG(VARCHAR2(2000))。
+    -->
+    <select id="findEnabledMonitorTables" resultType="string">
+        SELECT DISTINCT TABLESPACE_NAME || '.' || TABLE_NAME
+        FROM DG_QUALITY_MONITOR_ITEM
+        WHERE STATUS = 'ENABLED'
+          AND TABLESPACE_NAME IS NOT NULL
+          AND TABLE_NAME IS NOT NULL
+    </select>
+
+    <!-- 监控条目覆盖表数（去重，供范围预览） -->
+    <select id="countEnabledMonitorTables" resultType="int">
+        SELECT COUNT(DISTINCT TABLESPACE_NAME || '.' || TABLE_NAME)
+        FROM DG_QUALITY_MONITOR_ITEM
+        WHERE STATUS = 'ENABLED'
+          AND TABLESPACE_NAME IS NOT NULL
+          AND TABLE_NAME IS NOT NULL
+    </select>
+
+    <!--
+        监控条目的检查项声明（A1：驱动"查什么"）
+        说明：返回启用条目的目标对象与 CHECK_ITEMS。表级条目的 COLUMN_NAME 为 null，
+              表示其检查项作用于整张表（含该表所有列）。
+              别名必须加双引号，避免 Oracle 折叠为大写导致 Java 侧取值为 null。
+    -->
+    <select id="findMonitorItemCheckItems" resultType="java.util.Map">
+        SELECT TABLESPACE_NAME AS "tablespace",
+               TABLE_NAME      AS "tableName",
+               COLUMN_NAME     AS "columnName",
+               CHECK_ITEMS     AS "checkItems",
+               SCOPE_LEVEL     AS "scopeLevel"
+        FROM DG_QUALITY_MONITOR_ITEM
+        WHERE STATUS = 'ENABLED'
+          AND TABLESPACE_NAME IS NOT NULL
+          AND TABLE_NAME IS NOT NULL
+          AND CHECK_ITEMS IS NOT NULL
+    </select>
+
+    <!--
+        监控条目绑定标准条目的格式/值域约束（A2）
+        说明：字段级监控条目（STANDARD_FIELD）绑定 STANDARD_ITEM_ID，
+              标准条目上带有 REGEX_PATTERN（格式）、MIN/MAX_VALUE、ENUM_VALUES（值域）。
+              FORMAT / VALUE_RANGE 检查据此判断"校验依据"，无需为每个字段单独配规则。
+        注意：ENUM_VALUES 为 CLOB，必须用 DBMS_LOB.SUBSTR 截取（直接 SELECT 会报 ORA-00932）；
+              别名统一加双引号，避免 Oracle 折叠为大写后 Java 侧取值为 null。
+    -->
+    <select id="findStandardBoundFields" resultType="java.util.Map">
+        SELECT mi.TABLESPACE_NAME AS "tablespace",
+               mi.TABLE_NAME      AS "tableName",
+               mi.COLUMN_NAME     AS "columnName",
+               s.ITEM_NAME        AS "standardName",
+               s.STANDARD_TYPE    AS "standardType",
+               s.VALUE_TYPE       AS "valueType",
+               s.REGEX_PATTERN    AS "regexPattern",
+               s.MIN_VALUE        AS "minValue",
+               s.MAX_VALUE        AS "maxValue",
+               DBMS_LOB.SUBSTR(s.ENUM_VALUES, 2000, 1) AS "enumValues"
+        FROM DG_QUALITY_MONITOR_ITEM mi
+        JOIN DG_DATA_STANDARD_ITEM s ON mi.STANDARD_ITEM_ID = s.ID
+        WHERE mi.STATUS = 'ENABLED'
+          AND mi.COLUMN_NAME IS NOT NULL
+          AND mi.TABLESPACE_NAME IS NOT NULL
+          AND mi.TABLE_NAME IS NOT NULL
+    </select>
+
+    <!--
+        每张表最近两个「有值」表行数快照（A4：量级突变检查）
+        说明：ROC_NUMBER 分区取每表最新 2 条 NUM_ROWS 非空的快照；rnk=1 为现状、rnk=2 为基准。
+              过滤 NUM_ROWS IS NULL 是为兼容历史缺陷数据（1946 条快照曾全部为 NULL）。
+        注意：快照表仅记录 TABLE_NAME（无 owner），跨库同名表会被视为同一对象。
+    -->
+    <select id="findRecentSnapshotPairs" resultType="java.util.Map">
+        SELECT TABLE_NAME AS "tableName",
+               NUM_ROWS   AS "numRows",
+               RNK        AS "rnk"
+        FROM (
+            SELECT TABLE_NAME,
+                   NUM_ROWS,
+                   ROW_NUMBER() OVER (PARTITION BY TABLE_NAME ORDER BY SNAPSHOT_TIME DESC, ID DESC) AS RNK
+            FROM DG_TABLE_GROWTH_SNAPSHOT
+            WHERE NUM_ROWS IS NOT NULL
+        )
+        WHERE RNK &lt;= 2
+    </select>
+
+    <!--
+        查询受控范围内「表名 → 真实 owner」映射
+        说明：用于质量问题上记录表所属库（真实 owner）。
+              原实现误将当前登录用户写为 TABLE_OWNER，导致无法按库区分与派单。
+              同名表跨库时取字典序最小的 owner，保证结果稳定。
+    -->
+    <select id="getTableOwnerList" resultType="java.util.HashMap">
+        SELECT TABLE_NAME AS "tableName",
+               MIN(OWNER) AS "owner"
+        FROM ALL_TABLES
+        WHERE OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND OWNER IS NOT NULL
+        GROUP BY TABLE_NAME
+    </select>
+
+    <!--
+        查询：表名+表空间（树加载优化 / 2026-10-03 性能优化）
+        说明：表名和表空间名在 Oracle 字典中为大写存储，入参由 Service 层转大写后传入。
+
+        【2026-10-03 性能优化】移除 PK/FK 两个聚合子查询：
+            原因：原实现对 ALL_CONS_COLUMNS ⋈ ALL_CONSTRAINTS 做 GROUP BY 聚合，
+                  该聚合在字典视图上固定约 2.7s 且与数据量无关（本机真机实测均值 3033ms）；
+                  给子查询加 OWNER 白名单过滤后 3123ms（无改善），行数与 MD5 完全一致。
+            收益：实测本机 3033ms → 343ms（约 8.8×），返回行数（609）与内容前后完全一致。
+            字段核实：pkColumn / fkCount 全端无任何消费方——前端仅 DataFlowMapView.vue 调用
+                     tables-tablespaces，且只读 tableName / tablespace。
+            如需 PK/FK 信息，请改走以下轻量接口（不要恢复本处聚合）：
+                · getPKConstraints / getFKConstraintsByTable
+                  （经 SchemaBrowserController 的 /api/form/schema/table/{tableName}）
+                · getAllPKColumns / getFKConstraints
+                  （经 /api/form/schema/columns-batch）
+            注：本 select 的方法名与 resultType 保持不变，避免扩大改动面（实体 pkColumn/fkCount 字段亦不动）。
+    -->
+    <select id="getAllTablesWithPKAndFK" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT
+            T.TABLE_NAME      AS "tableName",
+            T.TABLESPACE_NAME AS "tablespace"
+        FROM ALL_TABLES T
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+        AND NOT EXISTS (
+            SELECT 1 FROM DG_QUALITY_EXCLUDE_RULE R
+            WHERE R.MATCH_TYPE = 'NAME_REGEX' AND R.ENABLED = 1
+              AND REGEXP_LIKE(T.TABLE_NAME, R.PATTERN, 'i')
+        )
+          AND T.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY T.TABLE_NAME
+    </select>
+
+    <!--
+        按表空间获取表列表
+        说明：查询指定表空间下的所有表名，
+              使用 DISTINCT 去重，按表名排序。
+              不限制 OWNER，返回该表空间下所有有权访问的表。
+    -->
+    <select id="getTablesByTablespace" resultType="string">
+        SELECT DISTINCT TABLE_NAME FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME = #{tablespace}
+          AND TABLE_NAME NOT LIKE 'DG\_%' ESCAPE '\'
+          AND TABLE_NAME NOT LIKE 'RS\_%' ESCAPE '\'
+        ORDER BY TABLE_NAME
+    </select>
+
+    <!--
+        获取表字段详情（含长度、可空等）
+        说明：查询指定表空间下指定表的字段详细信息，
+              包括数据类型、长度、精度、是否可空、注释等。
+              左连接 ALL_COL_COMMENTS 获取字段注释。
+              通过关联 ALL_TABLES 按表空间过滤。
+    -->
+    <select id="getTableColumnsDetail" resultType="avicit.form.datagovernance.entity.OracleColumnInfo">
+        SELECT 
+            C.COLUMN_NAME AS "columnName",
+            C.DATA_TYPE AS "dataType",
+            C.DATA_LENGTH AS "dataLength",
+            C.DATA_PRECISION AS "dataPrecision",
+            C.DATA_SCALE AS "dataScale",
+            C.NULLABLE AS "nullable",
+            CC.COMMENTS AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        INNER JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        <!--
+            ★ 性能：ALL_COL_COMMENTS 先按治理白名单预过滤再 LEFT JOIN。
+              实测（本机 LCQD；ALL_COL_COMMENTS 全量 44890 行）：
+                · 全量列查询 getAllColumnsWithTableInfo   4.82s -> 2.66s（1.81x）
+                · 单表列查询（10 张表循环）               1.17s -> 0.72s（1.63x）
+              两处结果集均逐行一致（匹配键与外层白名单均未变，预过滤不改变匹配集合）。
+              原理：注释候选集从 44890 行降到治理范围内约 17655 行，哈希连接规模下降。
+              注意：匹配键仍是 (OWNER, TABLE_NAME, COLUMN_NAME) 三键，不得增删条件。
+        -->
+        LEFT JOIN (
+            SELECT CC.OWNER, CC.TABLE_NAME, CC.COLUMN_NAME, CC.COMMENTS
+              FROM ALL_COL_COMMENTS CC
+             WHERE CC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND C.TABLE_NAME = #{tableName}
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY C.COLUMN_ID
+    </select>
+
+    <!--
+        批量获取治理范围内所有表的主键列（配合 getAllColumnsWithTableInfo 做批量 isPK 标注）
+        说明：一次查询所有 P 约束的列，替代逐表查询 ALL_CONSTRAINTS。
+    -->
+    <select id="getAllPKColumns" resultType="map">
+        SELECT
+            ACC.TABLE_NAME AS "tableName",
+            ACC.COLUMN_NAME AS "columnName"
+        FROM ALL_CONS_COLUMNS ACC
+        JOIN ALL_CONSTRAINTS AC
+            ON ACC.CONSTRAINT_NAME = AC.CONSTRAINT_NAME
+            AND ACC.OWNER = AC.OWNER
+        WHERE AC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND ACC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND AC.CONSTRAINT_TYPE = 'P'
+        <if test="tablespace != null and tablespace != ''">
+          AND EXISTS (
+              SELECT 1 FROM ALL_TABLES T
+              WHERE T.OWNER = ACC.OWNER
+                AND T.TABLE_NAME = ACC.TABLE_NAME
+                AND T.TABLESPACE_NAME = #{tablespace}
+          )
+        </if>
+        ORDER BY ACC.TABLE_NAME, ACC.POSITION
+    </select>
+
+    <!--
+        批量获取治理范围内每张表的字段数（轻量聚合，用于表摘要/字段统计）
+        说明：只返回 每表一行(tableName, columnCount)，不返回逐列明细，
+              相较 getAllColumnsWithTableInfo（逐列 + 注释 JOIN）轻得多，
+              用于替代「全库字段明细预加载后前端数长度」的字段总数统计。
+    -->
+    <select id="getColumnCountByTable" resultType="map">
+        SELECT
+            C.TABLE_NAME AS "tableName",
+            COUNT(*) AS "columnCount"
+        FROM ALL_TAB_COLUMNS C
+        WHERE C.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        <if test="tablespace != null and tablespace != ''">
+          AND EXISTS (
+              SELECT 1 FROM ALL_TABLES T
+              WHERE T.OWNER = C.OWNER
+                AND T.TABLE_NAME = C.TABLE_NAME
+                AND T.TABLESPACE_NAME = #{tablespace}
+          )
+        </if>
+        GROUP BY C.OWNER, C.TABLE_NAME
+    </select>
+
+    <!--
+        批量获取治理范围内每张表的外键数（轻量聚合，用于表摘要 fkCount）
+        说明：外键约束的「子表」即 ALL_CONSTRAINTS.TABLE_NAME（约束所在表），
+              每条 CONSTRAINT_TYPE='R' 约束 = 子表一条外键关系，因此只需
+              ALL_CONSTRAINTS 单表按子表 GROUP BY 即可得到每表外键数。
+              替代 getFKConstraints 的 ALL_CONS_COLUMNS×2 + ALL_TABLES 四路 JOIN
+              （内网万表规模下那条 JOIN 实测 121s，是首屏超时的根因）。
+    -->
+    <select id="getFKCountByTable" resultType="map">
+        SELECT
+            C.TABLE_NAME AS "tableName",
+            COUNT(*) AS "fkCount"
+        FROM ALL_CONSTRAINTS C
+        WHERE C.CONSTRAINT_TYPE = 'R'
+          AND C.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        <if test="tablespace != null and tablespace != ''">
+          AND EXISTS (
+              SELECT 1 FROM ALL_TABLES T
+              WHERE T.OWNER = C.OWNER
+                AND T.TABLE_NAME = C.TABLE_NAME
+                AND T.TABLESPACE_NAME = #{tablespace}
+          )
+        </if>
+        GROUP BY C.OWNER, C.TABLE_NAME
+    </select>
+
+    <!--
+        一次性查询所有表和字段信息（替代 N+1 循环）
+        说明：查询所有业务表空间下所有表的所有字段信息，
+              包含表名、表空间、字段名、数据类型等。
+              使用一次查询替代循环查询，提升性能。
+              左连接 ALL_TABLES 获取表空间信息，
+              左连接 ALL_COL_COMMENTS 获取字段注释。
+              tablespace 参数可选，指定则只查该表空间。
+        注意：同时返回 OWNER（schema）与 TABLESPACE_NAME（存储表空间）——
+              两者不是一回事：内容类检查拼「schema.表名」时必须用 owner，
+              用 TABLESPACE_NAME 在存储于非默认表空间的表上会报 ORA-00942（2026-09-11 修复）。
+    -->
+    <select id="getAllColumnsWithTableInfo" resultType="avicit.form.datagovernance.entity.AllColumnsInfo">        SELECT * FROM (
+        SELECT 
+            C.TABLE_NAME AS "tableName",
+            COALESCE(T.TABLESPACE_NAME, '') AS "tablespace",
+            C.OWNER AS "owner",
+            C.COLUMN_NAME AS "columnName",
+            C.DATA_TYPE AS "dataType",
+            C.DATA_LENGTH AS "dataLength",
+            C.NULLABLE AS "nullable",
+            COALESCE(CC.COMMENTS, '') AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        INNER JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        <!--
+            ★ 性能：ALL_COL_COMMENTS 先按治理白名单预过滤再 LEFT JOIN。
+              实测（本机 LCQD；ALL_COL_COMMENTS 全量 44890 行）：
+                · 全量列查询 getAllColumnsWithTableInfo   4.82s -> 2.66s（1.81x）
+                · 单表列查询（10 张表循环）               1.17s -> 0.72s（1.63x）
+              两处结果集均逐行一致（匹配键与外层白名单均未变，预过滤不改变匹配集合）。
+              原理：注释候选集从 44890 行降到治理范围内约 17655 行，哈希连接规模下降。
+              注意：匹配键仍是 (OWNER, TABLE_NAME, COLUMN_NAME) 三键，不得增删条件。
+        -->
+        LEFT JOIN (
+            SELECT CC.OWNER, CC.TABLE_NAME, CC.COLUMN_NAME, CC.COMMENTS
+              FROM ALL_COL_COMMENTS CC
+             WHERE CC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+        AND NOT EXISTS (
+            SELECT 1 FROM DG_QUALITY_EXCLUDE_RULE R
+            WHERE R.MATCH_TYPE = 'NAME_REGEX' AND R.ENABLED = 1
+              AND REGEXP_LIKE(T.TABLE_NAME, R.PATTERN, 'i')
+        )
+          AND T.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY C.TABLE_NAME, C.COLUMN_ID
+        <!--
+            ★ 硬上限（防雪崩兜底）：原值为 50000。
+              内网治理范围字段量级约 10 万，50000 会把结果集**静默截断一半**且不报错
+              （前端只表现为"部分表字段为空"，极易被误判为显示 bug）。
+              这里提高到 200000 覆盖内网规模；若仍触顶，说明必须改为按表空间分片加载
+              （见 整体迁移方案\16-内网万表十万字段规模适配性评估.md 第 5 节 C 项）。
+              [待补] Service 层应在返回行数 == 200000 时打 WARN 日志，使触顶不再静默。
+        -->
+        ) WHERE ROWNUM &lt;= 200000
+    </select>
+
+    <!--
+        查询指定表的主键约束
+        说明：查询指定表空间和表下的主键约束字段，
+              通过 ALL_CONSTRAINTS (CONSTRAINT_TYPE='P') 和 ALL_CONS_COLUMNS 关联查询，
+              再关联 ALL_TABLES 按表空间过滤。
+    -->
+    <select id="getPKConstraints" resultType="map">
+        SELECT
+            ACC.COLUMN_NAME AS "columnName"
+        FROM ALL_CONS_COLUMNS ACC
+        JOIN ALL_CONSTRAINTS AC
+            ON AC.CONSTRAINT_NAME = ACC.CONSTRAINT_NAME
+            AND AC.OWNER = ACC.OWNER
+        WHERE AC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND ACC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND AC.CONSTRAINT_TYPE = 'P'
+          AND ACC.TABLE_NAME = #{tableName}
+        <if test="tablespace != null and tablespace != ''">
+          AND EXISTS (
+              SELECT 1 FROM ALL_TABLES T
+              WHERE T.OWNER = ACC.OWNER
+                AND T.TABLE_NAME = ACC.TABLE_NAME
+                AND T.TABLESPACE_NAME = #{tablespace}
+          )
+        </if>
+        ORDER BY ACC.POSITION
+    </select>
+
+    <!--
+        查询数据库已有的FK约束
+        说明：查询指定表空间下所有的外键约束，
+              包括约束名、子表、子字段、父约束名、父表、父字段、表空间等。
+              通过 ALL_CONSTRAINTS 和 ALL_CONS_COLUMNS 关联查询，
+              ACC.POSITION = PAC.POSITION 保证字段对应关系正确。
+              关联 ALL_TABLES 按子表的表空间过滤。
+              tablespace 参数可选，不传则查询所有业务表空间。
+    -->
+    <select id="getFKConstraints" resultType="avicit.form.datagovernance.entity.FKConstraintInfo">
+        SELECT
+            AC.CONSTRAINT_NAME AS "constraintName",
+            ACC.TABLE_NAME AS "childTable",
+            ACC.COLUMN_NAME AS "childColumn",
+            AC.R_CONSTRAINT_NAME AS "parentConstraintName",
+            PAC.TABLE_NAME AS "parentTable",
+            PAC.COLUMN_NAME AS "parentColumn",
+            AT.TABLESPACE_NAME AS "tablespace"
+        <!--
+            ★ 性能：先把治理范围内的外键约束过滤成内联视图，再挂列明细。
+              实测（本机 LCQD）：原形态（4 路 JOIN + WHERE 过滤）3.10s -> 0.86s（3.6x），返回行逐行一致（16 行）。
+              原理：ALL_CONSTRAINTS(7667 行) 先按 CONSTRAINT_TYPE='R' + 白名单收窄，
+              避免 ALL_CONS_COLUMNS 自连接在大结果集上做嵌套循环。
+              注意：JOIN 结构与过滤条件与原句完全等价，不得增删条件。
+        -->
+        FROM (
+            SELECT CONSTRAINT_NAME, OWNER, R_CONSTRAINT_NAME, R_OWNER
+              FROM ALL_CONSTRAINTS
+             WHERE CONSTRAINT_TYPE = 'R'
+               AND OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+        ) AC
+        JOIN ALL_CONS_COLUMNS ACC 
+            ON AC.CONSTRAINT_NAME = ACC.CONSTRAINT_NAME 
+            AND AC.OWNER = ACC.OWNER
+        JOIN ALL_CONS_COLUMNS PAC 
+            ON AC.R_CONSTRAINT_NAME = PAC.CONSTRAINT_NAME 
+            AND AC.OWNER = PAC.OWNER
+            AND ACC.POSITION = PAC.POSITION
+        JOIN ALL_TABLES AT 
+            ON ACC.TABLE_NAME = AT.TABLE_NAME 
+            AND AC.OWNER = AT.OWNER
+        WHERE AT.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND AT.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY ACC.TABLE_NAME, AC.CONSTRAINT_NAME
+    </select>
+
+    <!--
+        查询指定表的数据库FK约束（性能优化版）
+        说明：与 getFKConstraints 不同，此查询只取一张表的FK约束，
+              解决原方法加载全表空间FK后内存过滤导致的超时问题。
+              tableName 参数必传，tablespace 可选。
+    -->
+    <select id="getFKConstraintsByTable" resultType="avicit.form.datagovernance.entity.FKConstraintInfo">
+        SELECT
+            AC.CONSTRAINT_NAME AS "constraintName",
+            ACC.TABLE_NAME AS "childTable",
+            ACC.COLUMN_NAME AS "childColumn",
+            AC.R_CONSTRAINT_NAME AS "parentConstraintName",
+            PAC.TABLE_NAME AS "parentTable",
+            PAC.COLUMN_NAME AS "parentColumn"
+        FROM ALL_CONSTRAINTS AC
+        JOIN ALL_CONS_COLUMNS ACC 
+            ON AC.CONSTRAINT_NAME = ACC.CONSTRAINT_NAME 
+            AND AC.OWNER = ACC.OWNER
+        JOIN ALL_CONS_COLUMNS PAC 
+            ON AC.R_CONSTRAINT_NAME = PAC.CONSTRAINT_NAME 
+            AND AC.OWNER = PAC.OWNER
+            AND ACC.POSITION = PAC.POSITION
+        WHERE AC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND ACC.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND AC.CONSTRAINT_TYPE = 'R'
+          AND ACC.TABLE_NAME = #{tableName}
+        <if test="tablespace != null and tablespace != ''">
+          AND EXISTS (
+              SELECT 1 FROM ALL_TABLES T
+              WHERE T.OWNER = ACC.OWNER
+                AND T.TABLE_NAME = ACC.TABLE_NAME
+                AND T.TABLESPACE_NAME = #{tablespace}
+          )
+        </if>
+        ORDER BY AC.CONSTRAINT_NAME
+    </select>
+
+    <!--
+        轻量查询：指定表空间下的表名列表（关系配置模块专用）
+        说明：仅查 ALL_TABLES 获取表名，不关联任何约束表，不做 PK/FK 聚合。
+              tablespace 必传。
+              Oracle 数据字典中 OWNER/TABLESPACE_NAME 本身即为大写存储，
+              入参由 Service 层统一转大写后传入，WHERE 中不使用 UPPER() 以利用索引。
+    -->
+    <select id="getTableNamesByTablespace" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT
+            TABLE_NAME AS "tableName",
+            TABLESPACE_NAME AS "tablespace"
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME = #{tablespace}
+          AND TABLESPACE_NAME IS NOT NULL
+        ORDER BY TABLE_NAME
+    </select>
+
+    <!--
+        轻量查询：指定表的字段名列表（关系配置模块专用）
+        说明：仅查 ALL_TAB_COLUMNS + ALL_COL_COMMENTS，不查约束表，不做 PK/FK 关联。
+              JOIN ALL_TABLES 按 tablespace 精确过滤，避免跨表空间同名表导致的列重复。
+              Oracle 数据字典中表名字段名本身即为大写存储，
+              入参由 Service 层统一转大写后传入，WHERE 中不使用 UPPER() 以利用索引。
+    -->
+    <select id="getColumnNamesByTable" resultType="avicit.form.datagovernance.entity.OracleColumnInfo">
+        SELECT
+            C.COLUMN_NAME AS "columnName",
+            C.DATA_TYPE AS "dataType",
+            COALESCE(CC.COMMENTS, '') AS "comments"
+        FROM ALL_TAB_COLUMNS C
+        JOIN ALL_TABLES T
+            ON C.TABLE_NAME = T.TABLE_NAME
+            AND C.OWNER = T.OWNER
+        LEFT JOIN ALL_COL_COMMENTS CC
+            ON C.TABLE_NAME = CC.TABLE_NAME
+            AND C.COLUMN_NAME = CC.COLUMN_NAME
+            AND C.OWNER = CC.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND C.TABLE_NAME = #{tableName}
+          AND T.TABLESPACE_NAME = #{tablespace}
+        ORDER BY C.COLUMN_ID
+    </select>
+
+    <!--
+        关键词搜索表（下拉远程搜索优化）
+        说明：按表名模糊匹配，限制 50 条避免全表扫描导致的慢查询。
+              Oracle 数据字典中表名本身即为大写存储，
+              入参由 Service 层统一转大写后传入。
+              用于血缘分析等模块的下拉搜索场景。
+    -->
+    <select id="searchTablesByKeyword" resultType="avicit.form.datagovernance.entity.TableInfo">
+        SELECT TABLE_NAME AS "tableName", TABLESPACE_NAME AS "tablespace"
+        FROM ALL_TABLES
+        WHERE (OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND TABLESPACE_NAME IS NOT NULL
+          AND TABLE_NAME LIKE '%' || #{keyword} || '%'
+          <if test="tablespace != null and tablespace != ''">
+          AND TABLESPACE_NAME = #{tablespace}
+          </if>
+          AND ROWNUM &lt;= 50
+        ORDER BY TABLE_NAME
+    </select>
+
+    <!--
+        查询已建立索引的字段
+        说明：查询所有业务表空间下已建立索引的字段，
+              返回格式为 TABLE_NAME.COLUMN_NAME。
+              tablespace 参数可选，指定则只查该表空间。
+    -->
+    <select id="getIndexedColumns" resultType="string">
+        SELECT DISTINCT IC.TABLE_NAME || '.' || IC.COLUMN_NAME
+        FROM ALL_IND_COLUMNS IC
+        JOIN ALL_TABLES T ON IC.TABLE_NAME = T.TABLE_NAME AND IC.TABLE_OWNER = T.OWNER
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND T.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        查询已建立外键约束的字段
+        说明：查询所有业务表空间下作为外键子字段的列，
+              返回格式为 TABLE_NAME.COLUMN_NAME（外键约束自带索引）。
+              tablespace 参数可选，指定则只查该表空间。
+    -->
+    <!--
+        统计指定表的OPEN状态质量问题数量
+        说明：查询 DG_QUALITY_ISSUE 表中指定表名且状态为 OPEN 的记录数，
+              用于数据可信度评分的准确性维度计算。
+    -->
+    <select id="countOpenByTable" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE WHERE TABLE_NAME = #{tableName} AND STATUS = 'OPEN'
+    </select>
+
+    <select id="getFKConstraintColumns" resultType="string">
+        SELECT DISTINCT ACC.TABLE_NAME || '.' || ACC.COLUMN_NAME
+        FROM ALL_CONS_COLUMNS ACC
+        JOIN ALL_CONSTRAINTS AC ON ACC.CONSTRAINT_NAME = AC.CONSTRAINT_NAME AND ACC.OWNER = AC.OWNER
+        JOIN ALL_TABLES T ON ACC.TABLE_NAME = T.TABLE_NAME AND ACC.OWNER = T.OWNER
+        WHERE AC.CONSTRAINT_TYPE = 'R'
+          AND (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+          AND T.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!--
+        废弃表识别查询
+        说明：基于多维风险评分算法识别可能已废弃的表。
+              评分维度包括：
+              - 长久未变更（过去12个月无DDL操作）：30分
+              - 无数据或未收集统计信息：25分
+              - 无关系配置：25分
+              - 疑似备份/临时表命名（含 _BAK/_TMP/_OLD/_年份 后缀）：20分
+              按风险评分降序排列，分数越高越可能是废弃表。
+              tablespace 参数可选，不传则查询所有业务表空间。
+    -->
+    <select id="findAbandonedTables" resultType="avicit.form.datagovernance.entity.AbandonedTableInfo">
+        SELECT 
+            T.TABLE_NAME AS "tableName",
+            T.TABLESPACE_NAME AS "tablespace",
+            T.NUM_ROWS AS "numRows",
+            T.LAST_ANALYZED AS "lastAnalyzed", 
+            CASE WHEN T.LAST_DDL_TIME IS NULL OR T.LAST_DDL_TIME &lt; ADD_MONTHS(SYSDATE, -12) THEN 30 ELSE 0 END +
+            CASE WHEN T.NUM_ROWS IS NULL OR T.NUM_ROWS = 0 THEN 25 ELSE 0 END +
+            CASE WHEN NOT EXISTS (SELECT 1 FROM DG_TABLE_RELATION_CONFIG R WHERE R.CHILD_TABLE = T.TABLE_NAME OR R.PARENT_TABLE = T.TABLE_NAME) THEN 25 ELSE 0 END +
+            CASE WHEN T.TABLE_NAME LIKE '%\_BAK%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_TMP%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_OLD%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_20%' ESCAPE '\' THEN 20 ELSE 0 END AS "riskScore",
+            '长久未变更' AS "reason1",
+            CASE WHEN NOT EXISTS (SELECT 1 FROM DG_TABLE_RELATION_CONFIG R WHERE R.CHILD_TABLE = T.TABLE_NAME OR R.PARENT_TABLE = T.TABLE_NAME) THEN '无关系配置' END AS "reason2",
+            CASE WHEN T.TABLE_NAME LIKE '%\_BAK%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_TMP%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_OLD%' ESCAPE '\' OR T.TABLE_NAME LIKE '%\_20%' ESCAPE '\' THEN '疑似备份/临时表命名' END AS "reason3"
+        FROM ALL_TABLES T
+        WHERE (T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1))
+        AND NOT EXISTS (
+            SELECT 1 FROM DG_QUALITY_EXCLUDE_RULE R
+            WHERE R.MATCH_TYPE = 'NAME_REGEX' AND R.ENABLED = 1
+              AND REGEXP_LIKE(T.TABLE_NAME, R.PATTERN, 'i')
+        )
+          AND T.TABLESPACE_NAME IS NOT NULL
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+        ORDER BY "riskScore" DESC
+    </select>
+
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!-- 批量统计 OPEN 质量问题数（按表名列表过滤；已修复：DG_QUALITY_ISSUE 表列名为 STATUS，非 ISSUE_STATUS） -->
+    <select id="countOpenIssuesByTables" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE
+        WHERE STATUS = 'OPEN'
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!-- 统计有活跃质量规则覆盖的表数量（去重；已修复：DG_QUALITY_CHECK_RULE 表使用 ENABLED=1，非 RULE_STATUS='ACTIVE'；DG_QUALITY_CHECK_RULE 表无 TABLE_NAME 列，需通过 TABLE_FILTER 模糊匹配） -->
+    <select id="countTablesWithActiveQualityRules" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_FILTER) FROM DG_QUALITY_CHECK_RULE
+        WHERE ENABLED = 1
+          AND TABLE_FILTER IS NOT NULL
+        <if test="tables != null and tables.size() > 0">
+            AND (
+            <foreach collection="tables" item="t" separator=" OR ">
+                INSTR(',' || TABLE_FILTER || ',', ',' || #{t} || ',') > 0
+            </foreach>
+            )
+        </if>
+    </select>
+    <!-- [S1] 无主键表：在 ALL_CONSTRAINTS 中找不到 constraint_type=P 的表。
+         限定在受控 schema（DG_QUALITY_MONITOR_SCOPE），并排除系统表空间，避免推荐/报出 Oracle 组件对象。 -->
+    <select id="findTablesWithoutPrimaryKey" resultType="java.util.Map">
+        SELECT
+            T.OWNER            AS "owner",
+            T.TABLE_NAME       AS "tableName",
+            T.TABLESPACE_NAME  AS "tablespace"
+        FROM ALL_TABLES T
+        WHERE T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND T.TABLESPACE_NAME IS NOT NULL
+          AND T.TABLESPACE_NAME NOT IN ('SYSAUX', 'SYSTEM')
+          AND T.TABLE_NAME NOT LIKE 'BIN$%'
+          AND NOT EXISTS (
+              SELECT 1 FROM ALL_CONSTRAINTS C
+              WHERE C.OWNER = T.OWNER
+                AND C.TABLE_NAME = T.TABLE_NAME
+                AND C.CONSTRAINT_TYPE = 'P'
+          )
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+    <!-- [S1] 无表注释的表：ALL_TAB_COMMENTS.COMMENTS 为空/空白。同样限定受控 schema 与业务表空间。 -->
+    <select id="findTablesWithoutComment" resultType="java.util.Map">
+        SELECT
+            T.OWNER            AS "owner",
+            T.TABLE_NAME       AS "tableName",
+            T.TABLESPACE_NAME  AS "tablespace"
+        FROM ALL_TABLES T
+        WHERE T.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND T.TABLESPACE_NAME IS NOT NULL
+          AND T.TABLESPACE_NAME NOT IN ('SYSAUX', 'SYSTEM')
+          AND T.TABLE_NAME NOT LIKE 'BIN$%'
+          AND NOT EXISTS (
+              SELECT 1 FROM ALL_TAB_COMMENTS C
+              WHERE C.OWNER = T.OWNER
+                AND C.TABLE_NAME = T.TABLE_NAME
+                AND C.COMMENTS IS NOT NULL
+                AND TRIM(C.COMMENTS) IS NOT NULL
+          )
+        <if test="tablespace != null and tablespace != ''">
+          AND T.TABLESPACE_NAME = #{tablespace}
+        </if>
+    </select>
+
+</mapper>

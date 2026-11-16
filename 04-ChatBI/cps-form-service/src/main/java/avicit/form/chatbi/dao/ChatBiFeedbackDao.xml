@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiFeedbackDao">
+
+    <select id="findByConversation" resultType="avicit.form.chatbi.entity.ChatBiFeedback">
+        SELECT ID             AS "id",
+               MESSAGE_ID     AS "messageId",
+               CONVERSATION_ID AS "conversationId",
+               USER_ID        AS "userId",
+               RATING         AS "rating",
+               COMMENT_TEXT   AS "commentText",
+               CREATE_TIME    AS "createTime"
+          FROM CHATBI_FEEDBACK
+         WHERE CONVERSATION_ID = #{conversationId}
+           AND USER_ID = #{userId}
+    </select>
+
+    <select id="findRecent" resultType="avicit.form.chatbi.entity.ChatBiFeedback">
+        SELECT * FROM (
+            SELECT ID             AS "id",
+                   MESSAGE_ID     AS "messageId",
+                   CONVERSATION_ID AS "conversationId",
+                   USER_ID        AS "userId",
+                   RATING         AS "rating",
+                   COMMENT_TEXT   AS "commentText",
+                   CREATE_TIME    AS "createTime"
+              FROM CHATBI_FEEDBACK
+             WHERE (#{rating} IS NULL OR RATING = #{rating})
+             ORDER BY CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <sql id="badCaseRouteMeta">
+        (SELECT r.ID FROM (SELECT ID FROM CHATBI_ROUTE_LOG
+                            WHERE SESSION_ID = f.CONVERSATION_ID
+                            ORDER BY ID DESC) r WHERE ROWNUM = 1) AS "routeLogId",
+        (SELECT r.SELECTED_METRIC FROM (SELECT SELECTED_METRIC FROM CHATBI_ROUTE_LOG
+                            WHERE SESSION_ID = f.CONVERSATION_ID
+                            ORDER BY ID DESC) r WHERE ROWNUM = 1) AS "selectedMetric",
+        (SELECT r.HIT_MODE FROM (SELECT HIT_MODE FROM CHATBI_ROUTE_LOG
+                            WHERE SESSION_ID = f.CONVERSATION_ID
+                            ORDER BY ID DESC) r WHERE ROWNUM = 1) AS "hitMode",
+        (SELECT TO_CHAR(r.CONFIDENCE) FROM (SELECT CONFIDENCE FROM CHATBI_ROUTE_LOG
+                            WHERE SESSION_ID = f.CONVERSATION_ID
+                            ORDER BY ID DESC) r WHERE ROWNUM = 1) AS "confidence",
+        (SELECT s.ACTIVE_METRIC_VERSION FROM CHATBI_DIALOGUE_STATE s
+          WHERE s.CONVERSATION_ID = f.CONVERSATION_ID) AS "metricVersion",
+        (SELECT DBMS_LOB.SUBSTR(s.LAST_PLAN_JSON, 4000, 1) FROM CHATBI_DIALOGUE_STATE s
+          WHERE s.CONVERSATION_ID = f.CONVERSATION_ID) AS "lastPlanJson"
+    </sql>
+
+    <select id="findRecentBadCases" resultType="avicit.form.chatbi.dto.ChatBiBadCase">
+        SELECT * FROM (
+            SELECT f.ID AS "id",
+                   f.MESSAGE_ID AS "messageId",
+                   f.CONVERSATION_ID AS "conversationId",
+                   f.USER_ID AS "userId",
+                   f.RATING AS "rating",
+                   f.COMMENT_TEXT AS "commentText",
+                   TO_CHAR(f.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                   f.STATUS AS "status",
+                   f.HANDLED_BY AS "handledBy",
+               f.ROOT_CAUSE AS "rootCause",
+               f.ASSIGNEE AS "assignee",
+               TO_CHAR(f.DUE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "dueTime",
+               TO_CHAR(f.RESOLVED_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "resolvedTime",
+                   CASE WHEN EXISTS (SELECT 1 FROM CHATBI_GOLDEN_CASE g
+                                      WHERE g.FEEDBACK_ID = f.ID)
+                        THEN 'Y' ELSE 'N' END AS "goldenFlag",
+                   (SELECT u.CONTENT FROM (
+                        SELECT m.CONTENT
+                          FROM CHATBI_MESSAGE m
+                         WHERE m.CONVERSATION_ID = f.CONVERSATION_ID
+                           AND LOWER(m.ROLE) = 'user'
+                           AND m.ID &lt; f.MESSAGE_ID
+                         ORDER BY m.ID DESC
+                    ) u WHERE ROWNUM = 1) AS "question",
+                   (SELECT m.CONTENT FROM CHATBI_MESSAGE m WHERE m.ID = f.MESSAGE_ID) AS "answer",
+                   (SELECT m.RESULT_JSON FROM CHATBI_MESSAGE m WHERE m.ID = f.MESSAGE_ID) AS "resultJson",
+                   <include refid="badCaseRouteMeta"/>
+                   FROM CHATBI_FEEDBACK f
+             WHERE f.RATING = #{rating}
+             ORDER BY f.CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findBadCaseById" resultType="avicit.form.chatbi.dto.ChatBiBadCase">
+        SELECT f.ID AS "id",
+               f.MESSAGE_ID AS "messageId",
+               f.CONVERSATION_ID AS "conversationId",
+               f.USER_ID AS "userId",
+               f.RATING AS "rating",
+               f.COMMENT_TEXT AS "commentText",
+               TO_CHAR(f.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+               f.STATUS AS "status",
+               f.HANDLED_BY AS "handledBy",
+               f.ROOT_CAUSE AS "rootCause",
+               f.ASSIGNEE AS "assignee",
+               TO_CHAR(f.DUE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "dueTime",
+               TO_CHAR(f.RESOLVED_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "resolvedTime",
+               CASE WHEN EXISTS (SELECT 1 FROM CHATBI_GOLDEN_CASE g
+                                  WHERE g.FEEDBACK_ID = f.ID)
+                    THEN 'Y' ELSE 'N' END AS "goldenFlag",
+               (SELECT u.CONTENT FROM (
+                    SELECT m.CONTENT
+                      FROM CHATBI_MESSAGE m
+                     WHERE m.CONVERSATION_ID = f.CONVERSATION_ID
+                       AND LOWER(m.ROLE) = 'user'
+                       AND m.ID &lt; f.MESSAGE_ID
+                     ORDER BY m.ID DESC
+                ) u WHERE ROWNUM = 1) AS "question",
+               (SELECT m.CONTENT FROM CHATBI_MESSAGE m WHERE m.ID = f.MESSAGE_ID) AS "answer",
+               (SELECT m.RESULT_JSON FROM CHATBI_MESSAGE m WHERE m.ID = f.MESSAGE_ID) AS "resultJson",
+               <include refid="badCaseRouteMeta"/>
+          FROM CHATBI_FEEDBACK f
+         WHERE f.ID = #{id}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE CHATBI_FEEDBACK
+           SET STATUS = #{status},
+               HANDLED_BY = #{handledBy},
+               HANDLED_TIME = SYSDATE,
+               RESOLVED_TIME = CASE WHEN #{status} = 'RESOLVED' THEN SYSDATE ELSE RESOLVED_TIME END
+         WHERE ID = #{id}
+    </update>
+
+    <update id="triage">
+        UPDATE CHATBI_FEEDBACK
+           SET ROOT_CAUSE = #{rootCause},
+               ASSIGNEE = #{assignee},
+               DUE_TIME = CASE WHEN #{dueTime} IS NULL THEN NULL ELSE TO_DATE(#{dueTime}, 'YYYY-MM-DD') END,
+               STATUS = CASE WHEN STATUS = 'RESOLVED' THEN STATUS ELSE 'PROCESSING' END,
+               HANDLED_BY = #{handledBy},
+               HANDLED_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <select id="stats" resultType="java.util.LinkedHashMap">
+        SELECT x.*, (SELECT COUNT(1) FROM CHATBI_GOLDEN_CASE) AS "golden"
+          FROM (
+            SELECT COUNT(1) AS "total",
+                   NVL(SUM(CASE WHEN STATUS = 'OPEN' THEN 1 ELSE 0 END), 0) AS "open",
+                   NVL(SUM(CASE WHEN STATUS = 'PROCESSING' THEN 1 ELSE 0 END), 0) AS "processing",
+                   NVL(SUM(CASE WHEN STATUS = 'RESOLVED' THEN 1 ELSE 0 END), 0) AS "resolved",
+                   NVL(ROUND(AVG(CASE WHEN RESOLVED_TIME IS NOT NULL
+                        THEN (RESOLVED_TIME - CREATE_TIME) * 24 ELSE NULL END), 1), 0) AS "avgHours",
+                   NVL(SUM(CASE WHEN STATUS != 'RESOLVED' AND DUE_TIME IS NOT NULL
+                        AND DUE_TIME &lt; SYSDATE THEN 1 ELSE 0 END), 0) AS "overdue",
+                   NVL(SUM(CASE WHEN CREATE_TIME &gt;= TRUNC(SYSDATE) - 6 THEN 1 ELSE 0 END), 0) AS "weekNew",
+                   NVL(SUM(CASE WHEN RESOLVED_TIME &gt;= TRUNC(SYSDATE) - 6 THEN 1 ELSE 0 END), 0) AS "weekResolved"
+              FROM CHATBI_FEEDBACK
+             WHERE RATING = 'down'
+          ) x
+    </select>
+
+    <select id="categoryStats" resultType="java.util.LinkedHashMap">
+        SELECT NVL(ROOT_CAUSE, 'UNSET') AS "category",
+               COUNT(1) AS "count"
+          FROM CHATBI_FEEDBACK
+         WHERE RATING = 'down'
+         GROUP BY ROOT_CAUSE
+         ORDER BY COUNT(1) DESC
+    </select>
+
+    <select id="countGoldenByFeedback" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_GOLDEN_CASE WHERE FEEDBACK_ID = #{feedbackId}
+    </select>
+
+    <select id="goldenActiveCount" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_GOLDEN_CASE
+         WHERE STATUS = 'ACTIVE' AND NVL(ACTIVE, 'N') = 'Y'
+    </select>
+
+    <insert id="insertGoldenCase">
+        INSERT INTO CHATBI_GOLDEN_CASE (
+            ID, FEEDBACK_ID, QUESTION, EXPECTED_NOTE, STATUS, CREATED_BY, CREATE_TIME, SOURCE
+        ) VALUES (
+            SEQ_CHATBI_GOLDEN_CASE.NEXTVAL, #{feedbackId}, #{question},
+            #{note, jdbcType=VARCHAR}, 'DRAFT', #{createdBy}, SYSDATE,
+            #{source, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <select id="findGoldenCases" resultType="avicit.form.chatbi.dto.ChatBiGoldenCase">
+        SELECT * FROM (
+            SELECT ID AS "id",
+                   FEEDBACK_ID AS "feedbackId",
+                   QUESTION AS "question",
+                   EXPECTED_NOTE AS "expectedNote",
+                   EXPECTED_OPERATOR AS "expectedOperator",
+                   EXPECTED_ROWS AS "expectedRows",
+                   EXPECTED_COLUMNS AS "expectedColumns",
+                   SETUP_QUESTIONS AS "setupQuestions",
+                   NVL(SOURCE, 'BAD_CASE') AS "source",
+                   STATUS AS "status",
+                   NVL(ACTIVE, 'N') AS "active",
+                   CREATED_BY AS "createdBy",
+                   TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                   UPDATED_BY AS "updatedBy",
+                   TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+                   LAST_RUN_STATUS AS "lastRunStatus",
+                   LAST_RUN_NOTE AS "lastRunNote",
+                   TO_CHAR(LAST_RUN_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "lastRunTime",
+                   LAST_RUN_ROWS AS "lastRunRows",
+                   LAST_RUN_HIT_MODE AS "lastRunHitMode"
+              FROM CHATBI_GOLDEN_CASE
+             ORDER BY CREATE_TIME DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findGoldenById" resultType="avicit.form.chatbi.dto.ChatBiGoldenCase">
+        SELECT ID AS "id",
+               FEEDBACK_ID AS "feedbackId",
+               QUESTION AS "question",
+               EXPECTED_NOTE AS "expectedNote",
+               EXPECTED_OPERATOR AS "expectedOperator",
+               EXPECTED_ROWS AS "expectedRows",
+               EXPECTED_COLUMNS AS "expectedColumns",
+               STATUS AS "status",
+               NVL(ACTIVE, 'N') AS "active",
+               CREATED_BY AS "createdBy",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+               UPDATED_BY AS "updatedBy",
+               TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+          FROM CHATBI_GOLDEN_CASE
+         WHERE ID = #{id}
+    </select>
+
+    <update id="updateGoldenRun">
+        UPDATE CHATBI_GOLDEN_CASE
+           SET LAST_RUN_STATUS = #{status},
+               LAST_RUN_NOTE = #{note, jdbcType=VARCHAR},
+               LAST_RUN_ROWS = #{actualRows},
+               LAST_RUN_HIT_MODE = #{hitMode, jdbcType=VARCHAR},
+               LAST_RUN_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <insert id="insertGoldenRun">
+        INSERT INTO CHATBI_GOLDEN_RUN (
+            ID, BATCH_ID, CASE_ID, QUESTION, PASS, EXPECTED_ROWS, ACTUAL_ROWS,
+            HIT_MODE, DURATION_MS, ERROR_MSG, RUN_TIME
+        ) VALUES (
+            LCQD.SEQ_CHATBI_GOLDEN_RUN.NEXTVAL, #{batchId}, #{caseId}, #{question},
+            #{pass}, #{expectedRows}, #{actualRows}, #{hitMode}, #{durationMs},
+            #{errorMsg, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="goldenRunStats" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(1) AS "activeTotal",
+               NVL(SUM(CASE WHEN LAST_RUN_STATUS = 'PASS' THEN 1 ELSE 0 END), 0) AS "passed",
+               NVL(SUM(CASE WHEN LAST_RUN_STATUS = 'FAIL' THEN 1 ELSE 0 END), 0) AS "failed",
+               TO_CHAR(MAX(LAST_RUN_TIME), 'YYYY-MM-DD HH24:MI:SS') AS "lastRunTime"
+          FROM CHATBI_GOLDEN_CASE
+         WHERE STATUS = 'ACTIVE' AND NVL(ACTIVE, 'N') = 'Y'
+    </select>
+
+    <select id="goldenRunTrend" resultType="java.util.LinkedHashMap">
+        SELECT TO_CHAR(RUN_TIME, 'MM-DD') AS "day",
+               COUNT(1) AS "total",
+               NVL(SUM(CASE WHEN PASS = 'Y' THEN 1 ELSE 0 END), 0) AS "passed"
+          FROM CHATBI_GOLDEN_RUN
+         WHERE RUN_TIME &gt;= TRUNC(SYSDATE) - 6
+         GROUP BY TO_CHAR(RUN_TIME, 'MM-DD')
+         ORDER BY "day"
+    </select>
+
+    <update id="updateGolden">
+        UPDATE CHATBI_GOLDEN_CASE
+           SET QUESTION = #{question},
+               EXPECTED_NOTE = #{expectedNote, jdbcType=VARCHAR},
+               EXPECTED_OPERATOR = #{expectedOperator, jdbcType=VARCHAR},
+               EXPECTED_ROWS = #{expectedRows, jdbcType=VARCHAR},
+               EXPECTED_COLUMNS = #{expectedColumns, jdbcType=VARCHAR},
+               SETUP_QUESTIONS = #{setupQuestions, jdbcType=VARCHAR},
+               STATUS = #{status},
+               ACTIVE = #{active},
+               UPDATED_BY = #{updatedBy},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="upsert" parameterType="avicit.form.chatbi.entity.ChatBiFeedback">
+        MERGE INTO CHATBI_FEEDBACK t
+        USING (SELECT #{messageId} AS MESSAGE_ID, #{userId} AS USER_ID FROM DUAL) s
+           ON (t.MESSAGE_ID = s.MESSAGE_ID AND t.USER_ID = s.USER_ID)
+        WHEN MATCHED THEN
+            UPDATE SET t.RATING = #{rating}, t.COMMENT_TEXT = #{commentText, jdbcType=VARCHAR},
+                       t.CREATE_TIME = SYSDATE
+        WHEN NOT MATCHED THEN
+            INSERT (ID, MESSAGE_ID, CONVERSATION_ID, USER_ID, RATING, COMMENT_TEXT, CREATE_TIME)
+            VALUES (SEQ_CHATBI_FEEDBACK.NEXTVAL, #{messageId}, #{conversationId}, #{userId},
+                    #{rating}, #{commentText, jdbcType=VARCHAR}, SYSDATE)
+    </update>
+
+</mapper>

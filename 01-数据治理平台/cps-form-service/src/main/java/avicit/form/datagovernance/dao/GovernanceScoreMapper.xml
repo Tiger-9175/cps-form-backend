@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.GovernanceScoreDao">
+
+    <resultMap id="snapshotResultMap" type="avicit.form.datagovernance.entity.GovernanceScoreSnapshot">
+        <id     property="id"               column="ID"/>
+        <result property="snapshotDate"     column="SNAPSHOT_DATE"/>
+        <result property="snapshotType"     column="SNAPSHOT_TYPE"/>
+        <result property="orgCode"          column="ORG_CODE"/>
+        <result property="orgName"          column="ORG_NAME"/>
+        <result property="orgLevel"         column="ORG_LEVEL"/>
+        <result property="orgPath"          column="ORG_PATH"/>
+        <result property="totalScore"       column="TOTAL_SCORE"/>
+        <result property="scoreGrade"       column="SCORE_GRADE"/>
+        <result property="dimQuality"       column="DIM_QUALITY"/>
+        <result property="dimRelation"      column="DIM_RELATION"/>
+        <result property="dimStandard"      column="DIM_STANDARD"/>
+        <result property="dimClassify"      column="DIM_CLASSIFY"/>
+        <result property="dimAsset"         column="DIM_ASSET"/>
+        <result property="dimChange"        column="DIM_CHANGE"/>
+        <result property="qualityOpenCnt"   column="QUALITY_OPEN_CNT"/>
+        <result property="tableTotalCnt"    column="TABLE_TOTAL_CNT"/>
+        <result property="tableCoveredCnt"  column="TABLE_COVERED_CNT"/>
+        <result property="fieldClassifyCnt" column="FIELD_CLASSIFY_CNT"/>
+        <result property="fieldTotalCnt"    column="FIELD_TOTAL_CNT"/>
+        <result property="improvementTotal" column="IMPROVEMENT_TOTAL"/>
+        <result property="improvementDone"  column="IMPROVEMENT_DONE"/>
+        <result property="createTime"       column="CREATE_TIME"/>
+    </resultMap>
+
+    <!-- 保存评分快照 -->
+    <insert id="insertSnapshot" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_GOVERNANCE_SCORE_SNAPSHOT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_GOVERNANCE_SCORE_SNAPSHOT (
+            ID, SNAPSHOT_DATE, SNAPSHOT_TYPE,
+            ORG_CODE, ORG_NAME, ORG_LEVEL, ORG_PATH,
+            TOTAL_SCORE, SCORE_GRADE,
+            DIM_QUALITY, DIM_RELATION, DIM_STANDARD,
+            DIM_CLASSIFY, DIM_ASSET, DIM_CHANGE,
+            QUALITY_OPEN_CNT, TABLE_TOTAL_CNT, TABLE_COVERED_CNT,
+            FIELD_CLASSIFY_CNT, FIELD_TOTAL_CNT,
+            IMPROVEMENT_TOTAL, IMPROVEMENT_DONE,
+            CREATE_TIME
+        ) VALUES (
+            #{id}, #{snapshotDate}, #{snapshotType},
+            #{orgCode}, #{orgName}, #{orgLevel}, #{orgPath},
+            #{totalScore}, #{scoreGrade},
+            #{dimQuality}, #{dimRelation}, #{dimStandard},
+            #{dimClassify}, #{dimAsset}, #{dimChange},
+            #{qualityOpenCnt}, #{tableTotalCnt}, #{tableCoveredCnt},
+            #{fieldClassifyCnt}, #{fieldTotalCnt},
+            #{improvementTotal}, #{improvementDone},
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" resultMap="snapshotResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_SNAPSHOT WHERE ID = #{id}
+    </select>
+
+        <!--
+        最新全局快照
+        【2026-09-12 修复】原 SQL 带 SNAPSHOT_TYPE = COALESCE(#{snapshotType}, 'DAILY') 过滤，
+        但 findLatestGlobal() 无参数 → #{snapshotType} 恒为 null → 恒等于 'DAILY'；
+        而 GovernanceScoreScheduler 写入的是 'SCHEDULED'，且库中不存在任何 DAILY 快照，
+        导致该查询永远返回 null → 仪表盘「治理评分」卡片与概览条长期为空。
+        修复：去掉类型过滤，取真正的「最新」快照（跨类型，符合"最新全局快照"语义）。
+        需要按类型隔离的场景请用 findTrend（其 Dao 方法真正接收 snapshotType）。
+    -->
+    <select id="findLatestGlobal" resultMap="snapshotResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+        WHERE ORG_CODE = 'GLOBAL'
+        ORDER BY SNAPSHOT_DATE DESC, ID DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+        <!--
+        指定组织最新快照
+        【2026-09-12 修复】同 findLatestGlobal —— findLatestByOrg(orgCode, orgLevel)
+        不接收 snapshotType，#{snapshotType} 恒为 null 使过滤恒等于 'DAILY'，
+        永远取不到 SCHEDULED 快照。已去掉该过滤。
+    -->
+    <select id="findLatestByOrg" resultMap="snapshotResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+        WHERE ORG_CODE = #{orgCode} AND ORG_LEVEL = #{orgLevel}
+        ORDER BY SNAPSHOT_DATE DESC, ID DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+    <!-- 评分趋势 -->
+    <select id="findTrend" resultMap="snapshotResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+        WHERE ORG_CODE = #{orgCode} AND ORG_LEVEL = #{orgLevel}
+          AND SNAPSHOT_TYPE = #{snapshotType}
+        ORDER BY SNAPSHOT_DATE DESC
+        FETCH FIRST #{limit} ROWS ONLY
+    </select>
+
+        <!--
+        当前排名
+        【2026-09-12 修复】findRanking(orgLevel, parentOrgCode) 不接收 snapshotType，
+        原 COALESCE(#{snapshotType},'DAILY') 过滤恒等于 'DAILY' → 排名恒为空。
+        已去掉类型过滤；内外层均取同一最新日期，组织间分数仍可比。
+    -->
+    <select id="findRanking" resultType="map">
+        SELECT
+            ss.ORG_CODE  AS "orgCode",
+            ss.ORG_NAME  AS "orgName",
+            ss.ORG_PATH  AS "orgPath",
+            ss.TOTAL_SCORE AS "score",
+            ss.SCORE_GRADE  AS "grade",
+            ss.TABLE_TOTAL_CNT AS "tableCount"
+        FROM DG_GOVERNANCE_SCORE_SNAPSHOT ss
+        WHERE ss.SNAPSHOT_DATE = (SELECT MAX(SNAPSHOT_DATE) FROM DG_GOVERNANCE_SCORE_SNAPSHOT WHERE ORG_LEVEL = #{orgLevel})
+          AND ss.ORG_LEVEL = #{orgLevel}
+        <if test="parentOrgCode != null and parentOrgCode != ''">
+          AND ss.ORG_PATH LIKE '%' || #{parentOrgCode} || '%'
+          AND ss.ORG_CODE != #{parentOrgCode}
+        </if>
+        ORDER BY ss.TOTAL_SCORE DESC
+    </select>
+
+        <!--
+        上期排名
+        【2026-09-12 修复】方法不接收 snapshotType，原过滤恒等于 'DAILY' → 恒为空。
+        已去掉类型过滤；内外层子查询口径保持一致，排名升降语义不受影响。
+    -->
+    <select id="findPrevRanking" resultType="map">
+        SELECT
+            ss.ORG_CODE  AS "orgCode",
+            ss.TOTAL_SCORE AS "score"
+        FROM DG_GOVERNANCE_SCORE_SNAPSHOT ss
+        WHERE ss.ORG_LEVEL = #{orgLevel}
+          AND ss.SNAPSHOT_DATE = (
+              SELECT MAX(SNAPSHOT_DATE) FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+              WHERE ORG_LEVEL = #{orgLevel}
+                AND SNAPSHOT_DATE &lt; (
+                    SELECT MAX(SNAPSHOT_DATE) FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+                    WHERE ORG_LEVEL = #{orgLevel}
+                )
+          )
+        <if test="parentOrgCode != null and parentOrgCode != ''">
+          AND ss.ORG_PATH LIKE '%' || #{parentOrgCode} || '%'
+          AND ss.ORG_CODE != #{parentOrgCode}
+        </if>
+    </select>
+
+        <!--
+        上次快照对比
+        【2026-09-12 修复】findPrevious(orgCode, orgLevel) 不接收 snapshotType，
+        原 COALESCE(#{snapshotType},'DAILY') 过滤恒等于 'DAILY' → 「较上期变化」恒为 null。
+        已去掉类型过滤；仍按 SNAPSHOT_DATE 判断「上一次」，规避 ID 与日期不一致的补录场景。
+    -->
+    <select id="findPrevious" resultMap="snapshotResultMap">
+        SELECT * FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+        WHERE ORG_CODE = #{orgCode} AND ORG_LEVEL = #{orgLevel}
+          AND SNAPSHOT_DATE &lt; (
+              SELECT MAX(SNAPSHOT_DATE) FROM DG_GOVERNANCE_SCORE_SNAPSHOT
+              WHERE ORG_CODE = #{orgCode} AND ORG_LEVEL = #{orgLevel}
+          )
+        ORDER BY SNAPSHOT_DATE DESC, ID DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+    <!-- ======================== [GovernanceScore] Phase1: 数据源查询 ======================== -->
+
+    <!-- 表→组织归属映射（DG_TABLE_BUSINESS_META LEFT JOIN ALL_TABLES） -->
+    <select id="findTableOrgMapping" resultType="map">
+        SELECT
+            COALESCE(m.TABLE_NAME, t.TABLE_NAME) AS "TABLE_NAME",
+            m.OWNER_DEPT                           AS "OWNER_DEPT"
+        FROM ALL_TABLES t
+        LEFT JOIN DG_TABLE_BUSINESS_META m ON m.TABLE_NAME = t.TABLE_NAME
+        <!-- 监控范围取自受控清单 DG_QUALITY_MONITOR_SCOPE（2026-09-11 收敛硬编码 owner）。
+             原条件 t.OWNER IN ('CPS','DBA','DATAGOV') 与真实 owner 不符，实测命中 0 张表，本次一并修复。 -->
+        WHERE t.OWNER IN (SELECT SCOPE_NAME FROM DG_QUALITY_MONITOR_SCOPE WHERE SCOPE_TYPE = 'SCHEMA' AND ENABLED = 1)
+          AND t.TEMPORARY = 'N'
+        ORDER BY "TABLE_NAME"
+    </select>
+
+</mapper>

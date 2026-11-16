@@ -1,0 +1,18 @@
+-- ============================================================
+-- ChatBI 运营告警确认 / 静默
+-- ============================================================
+SET DEFINE OFF;
+
+BEGIN
+  EXECUTE IMMEDIATE 'CREATE TABLE LCQD.CHATBI_OPS_ALERT_STATE (
+    ALERT_CODE VARCHAR2(100) PRIMARY KEY,
+    STATUS VARCHAR2(20) DEFAULT ''OPEN'' NOT NULL,
+    SILENCE_UNTIL DATE,
+    HANDLED_BY VARCHAR2(64),
+    HANDLED_TIME DATE,
+    UPDATE_TIME DATE DEFAULT SYSDATE
+  )';
+EXCEPTION WHEN OTHERS THEN IF SQLCODE != -00955 THEN RAISE; END IF; END;
+/
+
+COMMIT;

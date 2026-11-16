@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    WarehouseLineageMapper - 数仓分层血缘 Mapper
+    功能：管理 DG_WAREHOUSE_LINEAGE 表的 CRUD 和查询操作
+    命名空间：avicit.form.datagovernance.dao.WarehouseLineageDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.WarehouseLineageDao">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResult" type="avicit.form.datagovernance.entity.WarehouseLineage">
+        <id property="id" column="ID"/>
+        <result property="sourceTableId" column="SOURCE_TABLE_ID"/>
+        <result property="sourceTable" column="SOURCE_TABLE"/>
+        <result property="targetTableId" column="TARGET_TABLE_ID"/>
+        <result property="targetTable" column="TARGET_TABLE"/>
+        <result property="sourceLayer" column="SOURCE_LAYER"/>
+        <result property="targetLayer" column="TARGET_LAYER"/>
+        <result property="relationType" column="RELATION_TYPE"/>
+        <result property="taskName" column="TASK_NAME"/>
+        <result property="columnMapping" column="COLUMN_MAPPING"/>
+        <result property="confidence" column="CONFIDENCE"/>
+        <result property="source" column="SOURCE"/>
+        <result property="remark" column="REMARK"/>
+        <result property="isValid" column="IS_VALID"/>
+        <result property="isVerified" column="IS_VERIFIED"/>
+        <result property="createTime" column="CREATE_TIME"/>
+        <result property="updateTime" column="UPDATE_TIME"/>
+    </resultMap>
+
+    <!-- 通用查询列 -->
+    <sql id="BaseColumns">
+        ID, SOURCE_TABLE_ID, SOURCE_TABLE, TARGET_TABLE_ID, TARGET_TABLE,
+        SOURCE_LAYER, TARGET_LAYER, RELATION_TYPE, TASK_NAME,
+        COLUMN_MAPPING, CONFIDENCE, SOURCE, REMARK,
+        IS_VALID, IS_VERIFIED,
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <!-- 查询所有有效血缘 -->
+    <select id="findAll" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按ID查询 -->
+    <select id="findById" parameterType="long" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 按源表查询下游血缘 -->
+    <select id="findBySourceTable" parameterType="string" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE SOURCE_TABLE = #{sourceTable}
+          AND IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按目标表查询上游血缘 -->
+    <select id="findByTargetTable" parameterType="string" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE TARGET_TABLE = #{targetTable}
+          AND IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按分层查询 -->
+    <select id="findByLayer" parameterType="string" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE (SOURCE_LAYER = #{layerCode} OR TARGET_LAYER = #{layerCode})
+          AND IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按任务名称查询 -->
+    <select id="findByTaskName" parameterType="string" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE TASK_NAME = #{taskName}
+          AND IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按来源类型查询 -->
+    <select id="findBySource" parameterType="string" resultMap="BaseResult">
+        SELECT <include refid="BaseColumns"/>
+        FROM DG_WAREHOUSE_LINEAGE
+        WHERE SOURCE = #{source}
+          AND IS_VALID = 1
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 检查去重 -->
+    <select id="countByKey" resultType="int">
+        SELECT COUNT(*) FROM DG_WAREHOUSE_LINEAGE
+        WHERE SOURCE_TABLE = #{sourceTable}
+          AND TARGET_TABLE = #{targetTable}
+          AND TASK_NAME = #{taskName}
+          AND IS_VALID = 1
+    </select>
+
+    <!-- 新增 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.WarehouseLineage">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_WAREHOUSE_LINEAGE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_WAREHOUSE_LINEAGE (
+            ID, SOURCE_TABLE_ID, SOURCE_TABLE, TARGET_TABLE_ID, TARGET_TABLE,
+            SOURCE_LAYER, TARGET_LAYER, RELATION_TYPE, TASK_NAME,
+            COLUMN_MAPPING, CONFIDENCE, SOURCE, REMARK, IS_VALID, IS_VERIFIED, CREATE_TIME
+        ) VALUES (
+            #{id}, #{sourceTableId}, #{sourceTable}, #{targetTableId}, #{targetTable},
+            #{sourceLayer}, #{targetLayer}, #{relationType}, #{taskName},
+            #{columnMapping}, #{confidence}, #{source}, #{remark}, #{isValid}, #{isVerified}, SYSDATE
+        )
+    </insert>
+
+    <!-- 批量新增 -->
+    <insert id="batchInsert" parameterType="list">
+        <foreach collection="list" item="item" separator=";">
+            INSERT INTO DG_WAREHOUSE_LINEAGE (
+                ID, SOURCE_TABLE_ID, SOURCE_TABLE, TARGET_TABLE_ID, TARGET_TABLE,
+                SOURCE_LAYER, TARGET_LAYER, RELATION_TYPE, TASK_NAME,
+                COLUMN_MAPPING, CONFIDENCE, SOURCE, REMARK, IS_VALID, IS_VERIFIED, CREATE_TIME
+            ) VALUES (
+                SEQ_DG_WAREHOUSE_LINEAGE.NEXTVAL,
+                #{item.sourceTableId}, #{item.sourceTable}, #{item.targetTableId}, #{item.targetTable},
+                #{item.sourceLayer}, #{item.targetLayer}, #{item.relationType}, #{item.taskName},
+                #{item.columnMapping}, #{item.confidence}, #{item.source}, #{item.remark},
+                #{item.isValid}, #{item.isVerified}, SYSDATE
+            )
+        </foreach>
+    </insert>
+
+    <!-- 更新 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.WarehouseLineage">
+        UPDATE DG_WAREHOUSE_LINEAGE
+        SET
+            SOURCE_LAYER = #{sourceLayer},
+            TARGET_LAYER = #{targetLayer},
+            RELATION_TYPE = #{relationType},
+            TASK_NAME = #{taskName},
+            COLUMN_MAPPING = #{columnMapping},
+            CONFIDENCE = #{confidence},
+            SOURCE = #{source},
+            REMARK = #{remark},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 软删除（置无效） -->
+    <update id="invalidate" parameterType="long">
+        UPDATE DG_WAREHOUSE_LINEAGE
+        SET IS_VALID = 0, UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 标记已验证 -->
+    <update id="verify" parameterType="long">
+        UPDATE DG_WAREHOUSE_LINEAGE
+        SET IS_VERIFIED = 1, UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 硬删除 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_WAREHOUSE_LINEAGE WHERE ID = #{id}
+    </delete>
+
+    <!-- 按源表+目标表删除 -->
+    <delete id="deleteByTables">
+        DELETE FROM DG_WAREHOUSE_LINEAGE
+        WHERE SOURCE_TABLE = #{sourceTable}
+          AND TARGET_TABLE = #{targetTable}
+    </delete>
+</mapper>

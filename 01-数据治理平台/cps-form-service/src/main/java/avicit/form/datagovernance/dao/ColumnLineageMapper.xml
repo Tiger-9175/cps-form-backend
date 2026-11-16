@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ColumnLineageDao">
+
+    <!-- Oracle: FK约束解析 -->
+    <select id="parseFKConstraints" resultType="avicit.form.datagovernance.entity.FKConstraintInfo">
+        SELECT
+            ACC.COLUMN_NAME AS "childColumn",
+            ACC_PK.COLUMN_NAME AS "parentColumn",
+            ACC.TABLE_NAME AS "childTable",
+            ACC_PK.TABLE_NAME AS "parentTable"
+        FROM ALL_CONS_COLUMNS ACC
+        JOIN ALL_CONSTRAINTS AC ON ACC.CONSTRAINT_NAME = AC.CONSTRAINT_NAME
+            AND AC.OWNER = ACC.OWNER
+        JOIN ALL_CONSTRAINTS AC_PK ON AC.R_CONSTRAINT_NAME = AC_PK.CONSTRAINT_NAME
+            AND AC_PK.OWNER = AC.OWNER
+        JOIN ALL_CONS_COLUMNS ACC_PK ON AC_PK.CONSTRAINT_NAME = ACC_PK.CONSTRAINT_NAME
+            AND ACC.POSITION = ACC_PK.POSITION
+        WHERE AC.CONSTRAINT_TYPE = 'R'
+          AND AC.OWNER = #{owner}
+    </select>
+
+    <!-- H2: FK约束解析（已移除：生产库为 Oracle，无需 H2 降级查询） -->
+
+    <!--
+        批量插入
+        【P0 修复 2026-07-29】原 <foreach separator=";"> 生成 "INSERT;INSERT;..." 多语句序列，
+              Oracle JDBC 不支持分号分隔的多语句执行（ORA-00911: invalid character）。
+              改为 UNION ALL 将多行组装为单条 INSERT ... SELECT，序列通过 SEQ.NEXTVAL 逐行取号。
+    -->
+    <!--
+        批量新增字段血缘
+        说明：使用 Oracle PL/SQL BEGIN ... END; 包裹多条独立 INSERT，每条单独调用 NEXTVAL
+              —— 方案B，避免 ORA-02287（UNION ALL 集合操作中不允许序列 NEXTVAL），
+              同时避免 ORA-00911（Oracle JDBC 默认不支持分号分隔的多条独立语句）。
+        字段集合与单条 insert 保持一致，所有参数指定 jdbcType 以防 NULL 值 Oracle 报错。
+        【修复 2026-08-25】原 UNION ALL 版本：INSERT ... SELECT SEQ.NEXTVAL FROM DUAL UNION ALL ...
+              → Oracle 抛 ORA-02287: 此处不允许使用序列（构建字段血缘 500）。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        <if test="list != null and list.size() > 0">
+        BEGIN
+        <foreach collection="list" item="item" separator=";">
+            INSERT INTO DG_COLUMN_LINEAGE
+                (ID, CHILD_TABLE, CHILD_COLUMN, PARENT_TABLE, PARENT_COLUMN,
+                 CHILD_TABLESPACE, PARENT_TABLESPACE, RELATION_TYPE, CONFIDENCE, SOURCE, CREATE_TIME)
+            VALUES (
+                SEQ_DG_COLUMN_LINEAGE.NEXTVAL,
+                #{item.childTable,jdbcType=VARCHAR},
+                #{item.childColumn,jdbcType=VARCHAR},
+                #{item.parentTable,jdbcType=VARCHAR},
+                #{item.parentColumn,jdbcType=VARCHAR},
+                #{item.childTablespace,jdbcType=VARCHAR},
+                #{item.parentTablespace,jdbcType=VARCHAR},
+                #{item.relationType,jdbcType=VARCHAR},
+                #{item.confidence,jdbcType=DECIMAL},
+                #{item.source,jdbcType=VARCHAR},
+                SYSDATE
+            )
+        </foreach>
+        ;
+        END;
+        </if>
+    </insert>
+
+    <!-- 查询下游（child字段） -->
+    <select id="findDownstream" resultType="avicit.form.datagovernance.entity.ColumnLineage">
+        SELECT CHILD_TABLE AS "childTable", CHILD_COLUMN AS "childColumn",
+               PARENT_TABLE AS "parentTable", PARENT_COLUMN AS "parentColumn",
+               RELATION_TYPE AS "relationType", CONFIDENCE AS "confidence",
+               CHILD_TABLESPACE AS "childTablespace", PARENT_TABLESPACE AS "parentTablespace"
+        FROM DG_COLUMN_LINEAGE
+        WHERE PARENT_TABLE = #{tableName} AND PARENT_COLUMN = #{columnName}
+    </select>
+
+    <!-- 查询上游（parent字段） -->
+    <select id="findUpstream" resultType="avicit.form.datagovernance.entity.ColumnLineage">
+        SELECT CHILD_TABLE AS "childTable", CHILD_COLUMN AS "childColumn",
+               PARENT_TABLE AS "parentTable", PARENT_COLUMN AS "parentColumn",
+               RELATION_TYPE AS "relationType", CONFIDENCE AS "confidence"
+        FROM DG_COLUMN_LINEAGE
+        WHERE CHILD_TABLE = #{tableName} AND CHILD_COLUMN = #{columnName}
+    </select>
+
+    <!-- 按表名查询所有字段血缘 -->
+    <select id="findByTable" resultType="avicit.form.datagovernance.entity.ColumnLineage">
+        SELECT CHILD_TABLE AS "childTable", CHILD_COLUMN AS "childColumn",
+               PARENT_TABLE AS "parentTable", PARENT_COLUMN AS "parentColumn",
+               RELATION_TYPE AS "relationType", CONFIDENCE AS "confidence"
+        FROM DG_COLUMN_LINEAGE
+        WHERE CHILD_TABLE = #{tableName} OR PARENT_TABLE = #{tableName}
+    </select>
+    <!--
+        按主键删除
+        【P0 修复 2026-07-29】原 SQL 引用 LINEAGE_ID 列不存在（DDL 主键列为 ID），
+              Oracle 报 ORA-00904: "LINEAGE_ID": invalid identifier。
+    -->
+    <delete id="deleteById">
+        DELETE FROM DG_COLUMN_LINEAGE WHERE ID = #{id}
+    </delete>
+
+    <!--
+        全量清理字段血缘表
+        供"构建字段血缘"重建前置调用：先清理旧数据再执行三层策略重建，
+        避免重复点击导致血缘记录累积 / 与 UK_COLUMN_LINEAGE 唯一约束冲突。
+    -->
+    <delete id="deleteAll">
+        DELETE FROM DG_COLUMN_LINEAGE
+    </delete>
+</mapper>

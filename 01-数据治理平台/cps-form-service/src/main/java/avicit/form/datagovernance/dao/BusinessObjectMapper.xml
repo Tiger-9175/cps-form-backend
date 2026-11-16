@@ -1,0 +1,430 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessObjectMapper - 业务对象管理 Mapper
+    功能说明：
+        管理资产目录核心实体业务对象（Business Object）的增删改查，
+        支持按业务域查询、动态条件检索、Oracle 12c+ 分页查询。
+        业务对象是数据治理资产目录的主体，描述可治理的业务数据对象。
+    所属表：DG_BUSINESS_OBJECT
+    主键序列：SEQ_DG_BUSINESS_OBJECT
+    命名空间：avicit.form.datagovernance.dao.BusinessObjectDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessObjectDao">
+
+    <!-- 复用：业务对象查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="businessObjectColumns">
+        ID                      AS "id",
+        BUSINESS_NAME           AS "businessName",
+        BUSINESS_CODE           AS "businessCode",
+        BUSINESS_DOMAIN_ID      AS "businessDomainId",
+        <!-- 业务域名称：资产目录/盘点列表需要直接展示（原实现无此列，前端只能显示域ID）。
+             用标量子查询而非 JOIN，避免影响 findAll/findById 等共用本片段的既有 SQL 结构。 -->
+        NVL((SELECT MAX(D.DOMAIN_NAME) FROM DG_BUSINESS_DOMAIN D WHERE D.ID = BUSINESS_DOMAIN_ID), '') AS "domainName",
+        COALESCE(BUSINESS_DEFINITION, '')       AS "businessDefinition",
+        COALESCE(APPLICABLE_SCENARIOS, '')      AS "applicableScenarios",
+        OWNER_DEPT_ID           AS "ownerDeptId",
+        OWNER_USER_ID           AS "ownerUserId",
+        <!--
+            2026-11-12 修复 ORA-00904: "OWNER_USER_NAME": invalid identifier
+            表 DG_BUSINESS_OBJECT 只有 OWNER_USER_ID，没有冗余的 OWNER_USER_NAME 列。
+            姓名改为跨 schema 关联 CPS5ALL.SYS_USER 取（ID 为 VARCHAR2，需 TO_CHAR 对齐类型）。
+            用裸列名 OWNER_USER_ID 而非带表名的限定，保证本片段被 6 处不同 FROM 引用时都能关联。
+        -->
+        <!--
+            负责人姓名（2026-11-13 P2 补）三级取值：
+              ① OWNER_USER_ID 关联 SYS_USER 取中文名（老数据，ID 可转数字时）
+              ② 元数据表 OWNER_USER（P2 按域继承写入的登录名，如 zhangwei）
+              ③ 空串
+            为什么需要 ②：资产对象 OWNER_USER_ID 是 NUMBER，而 SYS_USER.ID 有非数字串，
+            P2 把负责人统一存在元数据侧 OWNER_USER（VARCHAR2），需在此关联展示。
+        -->
+        NVL(NVL((SELECT MAX(U.NAME) FROM CPS5ALL.SYS_USER U
+                  WHERE U.ID = TO_CHAR(OWNER_USER_ID)),
+                (SELECT MAX(M.OWNER_USER) FROM DG_TABLE_BUSINESS_META M
+                  WHERE UPPER(M.TABLE_NAME) = UPPER(BUSINESS_CODE))),
+            '') AS "ownerUserName",
+        STEWARD_USER_ID         AS "stewardUserId",
+        IT_SUPPORT_USER_ID      AS "itSupportUserId",
+        COALESCE(ASSET_LEVEL, '')   AS "assetLevel",
+        COALESCE(STATUS, '')        AS "status",
+        VISIT_COUNT             AS "visitCount",
+        QUALITY_SCORE           AS "qualityScore",
+        TRUST_SCORE             AS "trustScore",
+        NVL(TO_CHAR(LAST_VISIT_TIME,'YYYY-MM-DD HH24:MI:SS'),'')    AS "lastVisitTime",
+        NVL(TO_CHAR(LAST_UPDATED_TIME,'YYYY-MM-DD HH24:MI:SS'),'')  AS "lastUpdatedTime",
+        CREATE_TIME             AS "createTime",
+        UPDATE_TIME             AS "updateTime",
+        COALESCE(CREATE_BY, '') AS "createBy",
+        COALESCE(UPDATE_BY, '') AS "updateBy"
+    </sql>
+
+    <!-- 复用：动态查询条件（被 findByCondition / selectPage / selectCount 共享，统一访问 #{condition.xxx}） -->
+    <sql id="conditionWhere">
+        <where>
+            <if test="condition.businessName != null and condition.businessName != ''">
+                AND BUSINESS_NAME LIKE '%' || #{condition.businessName} || '%'
+            </if>
+            <if test="condition.businessCode != null and condition.businessCode != ''">
+                AND BUSINESS_CODE LIKE '%' || #{condition.businessCode} || '%'
+            </if>
+            <if test="condition.businessDomainId != null">
+                AND BUSINESS_DOMAIN_ID = #{condition.businessDomainId}
+            </if>
+            <if test="condition.assetLevel != null and condition.assetLevel != ''">
+                AND ASSET_LEVEL = #{condition.assetLevel}
+            </if>
+            <if test="condition.status != null and condition.status != ''">
+                AND STATUS = #{condition.status}
+            </if>
+            <if test="condition.ownerUserId != null">
+                AND OWNER_USER_ID = #{condition.ownerUserId}
+            </if>
+            <if test="condition.stewardUserId != null">
+                AND STEWARD_USER_ID = #{condition.stewardUserId}
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        查询所有业务对象
+        说明：按业务域、ID 升序排列，用于全量列表展示。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        ORDER BY BUSINESS_DOMAIN_ID ASC, ID ASC
+    </select>
+
+    <!--
+        根据ID查询业务对象详情
+        说明：按主键查询单个业务对象完整信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        按业务编码（= 物理表名）查业务对象（P0 同步用，2026-11-13）
+        ============================================================
+        BUSINESS_CODE 无唯一约束，同步时用它做幂等判断：
+        已存在则更新，不存在则新建，避免重复插入。
+    -->
+    <select id="findByBusinessCode" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        WHERE BUSINESS_CODE = #{businessCode}
+    </select>
+
+    <!--
+        取需要同步的元数据（P0，2026-11-13）
+        ============================================================
+        只取能可靠映射到资产对象的字段：
+          TABLE_NAME   → BUSINESS_CODE（幂等键）
+          TABLE_ALIAS  → BUSINESS_NAME
+          DOMAIN_ID    → BUSINESS_DOMAIN_ID
+          DESCRIPTION  → BUSINESS_DEFINITION
+          ASSET_LEVEL  → ASSET_LEVEL
+        负责人/权责列（VARCHAR2 姓名/部门名）与资产的 OWNER_*_ID（NUMBER）
+        类型不匹配、且部分用户 ID 是非数字串，故本版不同步，留给权属登记环节处理。
+    -->
+    <select id="findMetaForAssetSync" resultType="java.util.HashMap">
+        SELECT M.TABLE_NAME  AS "TABLE_NAME",
+               <!-- 中文名优先级：人工维护的表别名 > 数据库表注释（ALL_TAB_COMMENTS）> 空（同步时会退化为物理表名）
+                    用 COALESCE + NULLIF 兜底，保证「新采集的表」即使还没跑过回填脚本，
+                    只要库里有中文注释，同步时也能拿到可读名称。 -->
+               COALESCE(
+                   NULLIF(TRIM(M.TABLE_ALIAS), ''),
+                   (SELECT MAX(C.COMMENTS)
+                      FROM ALL_TAB_COMMENTS C
+                     WHERE C.TABLE_NAME = M.TABLE_NAME
+                       AND C.TABLE_TYPE = 'TABLE'
+                       AND C.COMMENTS IS NOT NULL
+                       AND TRIM(C.COMMENTS) IS NOT NULL)
+               )                 AS "TABLE_ALIAS",
+               M.DOMAIN_ID       AS "DOMAIN_ID",
+               M.DESCRIPTION     AS "DESCRIPTION",
+               M.ASSET_LEVEL     AS "ASSET_LEVEL"
+          FROM DG_TABLE_BUSINESS_META M
+         WHERE M.TABLE_NAME IS NOT NULL
+         ORDER BY M.ID
+    </select>
+
+    <!--
+        按表名同步业务域（域变更双写，2026-11-13）
+        ============================================================
+        三处展示同一份"数据架构"归属：
+          ① 元数据工作台的业务域标签   → DG_TABLE_BUSINESS_META.DOMAIN_ID
+          ② 配置与字典「关联数据资产」  → DG_TABLE_BUSINESS_META.DOMAIN_ID
+          ③ 资产总览/资产目录的业务域列 → DG_BUSINESS_OBJECT.BUSINESS_DOMAIN_ID
+        此前改域只写 ① ②，③ 不跟着变 —— 表现为"只有资产总览不联动"。
+        jdbcType 必须写，否则 domainId 为 null（移出域）时会报 JdbcType 错误。
+    -->
+    <update id="syncDomainByBusinessCode">
+        UPDATE DG_BUSINESS_OBJECT
+           SET BUSINESS_DOMAIN_ID = #{domainId,jdbcType=NUMERIC},
+               UPDATE_TIME = SYSDATE
+         WHERE UPPER(BUSINESS_CODE) = UPPER(#{tableName,jdbcType=VARCHAR})
+    </update>
+
+    <!--
+        根据业务域ID查询业务对象列表
+        说明：查询指定业务域下的所有业务对象，按 ID 升序排列。
+    -->
+    <select id="findByDomainId" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        WHERE BUSINESS_DOMAIN_ID = #{domainId}
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        根据动态条件查询业务对象列表（不分页）
+        说明：复用 conditionWhere 片段，按业务域、ID 升序排列。
+    -->
+    <select id="findByCondition" parameterType="map" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        <include refid="conditionWhere"/>
+        ORDER BY BUSINESS_DOMAIN_ID ASC, ID ASC
+    </select>
+
+    <!--
+        新增业务对象
+        说明：使用序列 SEQ_DG_BUSINESS_OBJECT 在 INSERT 之前生成主键并回写到 params.id，
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_BUSINESS_OBJECT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_BUSINESS_OBJECT (
+            ID, BUSINESS_NAME, BUSINESS_CODE, BUSINESS_DOMAIN_ID,
+            BUSINESS_DEFINITION, APPLICABLE_SCENARIOS,
+            <!-- 表中无 OWNER_USER_NAME 列（姓名由查询时关联 SYS_USER 得到），不写入 -->
+            OWNER_DEPT_ID, OWNER_USER_ID, STEWARD_USER_ID, IT_SUPPORT_USER_ID,
+            ASSET_LEVEL, STATUS, VISIT_COUNT, QUALITY_SCORE, TRUST_SCORE,
+            LAST_VISIT_TIME, LAST_UPDATED_TIME, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{businessName}, #{businessCode}, #{businessDomainId},
+            #{businessDefinition}, #{applicableScenarios},
+            #{ownerDeptId}, #{ownerUserId}, #{stewardUserId}, #{itSupportUserId},
+            #{assetLevel}, #{status}, #{visitCount}, #{qualityScore}, #{trustScore},
+            #{lastVisitTime}, #{lastUpdatedTime}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        更新业务对象（仅更新非空字段）
+        说明：使用 &lt;if&gt; 动态拼接 SET 子句，避免覆盖为 NULL；
+              更新时间自动置为 SYSDATE。
+    -->
+    <update id="update" parameterType="map">
+        UPDATE DG_BUSINESS_OBJECT
+        <set>
+            <if test="businessName != null">BUSINESS_NAME = #{businessName},</if>
+            <if test="businessCode != null">BUSINESS_CODE = #{businessCode},</if>
+            <if test="businessDomainId != null">BUSINESS_DOMAIN_ID = #{businessDomainId},</if>
+            <if test="businessDefinition != null">BUSINESS_DEFINITION = #{businessDefinition},</if>
+            <if test="applicableScenarios != null">APPLICABLE_SCENARIOS = #{applicableScenarios},</if>
+            <if test="ownerDeptId != null">OWNER_DEPT_ID = #{ownerDeptId},</if>
+            <if test="ownerUserId != null">OWNER_USER_ID = #{ownerUserId},</if>
+            <!-- 表中无 OWNER_USER_NAME 列：姓名为查询时关联 SYS_USER 派生，不参与更新 -->
+            <if test="stewardUserId != null">STEWARD_USER_ID = #{stewardUserId},</if>
+            <if test="itSupportUserId != null">IT_SUPPORT_USER_ID = #{itSupportUserId},</if>
+            <if test="assetLevel != null">ASSET_LEVEL = #{assetLevel},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="visitCount != null">VISIT_COUNT = #{visitCount},</if>
+            <if test="qualityScore != null">QUALITY_SCORE = #{qualityScore},</if>
+            <if test="trustScore != null">TRUST_SCORE = #{trustScore},</if>
+            <if test="lastVisitTime != null">LAST_VISIT_TIME = #{lastVisitTime},</if>
+            <if test="lastUpdatedTime != null">LAST_UPDATED_TIME = #{lastUpdatedTime},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        根据ID删除业务对象
+        说明：物理删除，调用方需确保无关联数据（表映射/API/标签/权属等）。
+    -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_BUSINESS_OBJECT WHERE ID = #{id}
+    </delete>
+
+    <!--
+        分页查询业务对象
+        说明：使用 Oracle 12c+ 语法 OFFSET ... FETCH NEXT；
+              当 offset 为 null 时不分页（返回全部符合条件的记录）。
+    -->
+    <select id="selectPage" parameterType="map" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        <include refid="conditionWhere"/>
+        ORDER BY BUSINESS_DOMAIN_ID ASC, ID ASC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!--
+        统计符合条件的业务对象总数
+        说明：与 selectPage 共享 conditionWhere 条件片段，保证分页计数一致。
+    -->
+    <select id="selectCount" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_BUSINESS_OBJECT
+        <include refid="conditionWhere"/>
+    </select>
+
+    <!--
+        统一资产搜索条件（2026-11-07 新增，P1-4）
+        覆盖：业务名称 / 编码 / 业务定义 / 适用场景 / 标签名 / 关联物理表名。
+        ★ 标签与表名用 EXISTS 子查询，避免 JOIN 造成结果行重复。
+        ★ 关键词统一 UPPER 比较，兼容库中大小写不一致。
+    -->
+    <sql id="searchWhere">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    UPPER(BUSINESS_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                    OR UPPER(BUSINESS_CODE) LIKE '%' || UPPER(#{keyword}) || '%'
+                    OR UPPER(BUSINESS_DEFINITION) LIKE '%' || UPPER(#{keyword}) || '%'
+                    OR UPPER(APPLICABLE_SCENARIOS) LIKE '%' || UPPER(#{keyword}) || '%'
+                    OR EXISTS (
+                        SELECT 1 FROM DG_ASSET_TAG_RELATION r
+                          JOIN DG_ASSET_TAG t ON t.ID = r.TAG_ID
+                         WHERE r.BUSINESS_OBJECT_ID = DG_BUSINESS_OBJECT.ID
+                           AND UPPER(t.TAG_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM DG_BUSINESS_OBJECT_TABLE ot
+                         WHERE ot.BUSINESS_OBJECT_ID = DG_BUSINESS_OBJECT.ID
+                           AND UPPER(ot.TABLE_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                    )
+                )
+            </if>
+            <if test="domainId != null">
+                AND BUSINESS_DOMAIN_ID = #{domainId}
+            </if>
+            <if test="assetLevel != null and assetLevel != ''">
+                AND UPPER(ASSET_LEVEL) = UPPER(#{assetLevel})
+            </if>
+            <if test="status != null and status != ''">
+                AND UPPER(STATUS) = UPPER(#{status})
+            </if>
+        </where>
+    </sql>
+
+    <!-- 统一资产搜索（分页）：按访问量降序，让常用资产优先出现 -->
+    <select id="searchAssets" resultType="avicit.form.datagovernance.entity.BusinessObject">
+        SELECT <include refid="businessObjectColumns"/>
+        FROM DG_BUSINESS_OBJECT
+        <include refid="searchWhere"/>
+        ORDER BY VISIT_COUNT DESC NULLS LAST, ID DESC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!-- 统一资产搜索计数（与 searchAssets 共用 searchWhere，保证分页一致） -->
+    <select id="countSearchAssets" resultType="int">
+        SELECT COUNT(*) FROM DG_BUSINESS_OBJECT
+        <include refid="searchWhere"/>
+    </select>
+
+    <!--
+        业务对象统计（2026-11-06 新增）
+        用途：资产目录 / 资产盘点页的统计卡片（原先这两页的生产环境为空白，只能靠 mock）。
+        ★ STATUS / ASSET_LEVEL 在库中可能为小写（建对象时写入 'draft'），统一用 UPPER 归一。
+        ★ claimedCount「已认领」口径：已指派负责人（OWNER_USER_ID 非空）。
+    -->
+    <!--
+        按表元数据ID同步资产等级到业务对象（2026-11-07 新增）
+        背景：分级打标页支持「表元数据 / 业务对象」两种口径，若只写一侧，
+              同一张表在两个页面会显示不同等级。表级设置后在此同步对象级，保证口径一致。
+        ★ 单条 UPDATE + 子查询，避免逐个对象更新。
+    -->
+    <!--
+        按「表元数据 ID」批量同步资产等级到业务对象（分级打标双写的第二半）
+        ============================================================
+        2026-11-13 修复：原实现只用 DG_BUSINESS_OBJECT_TABLE 关联表定位业务对象，
+        而该表长期为 0 条（P0 同步建立的 616 个资产只写了 DG_BUSINESS_OBJECT，
+        BUSINESS_CODE = TABLE_NAME 建立了逻辑关联，但未写关联表）。
+        结果：在「分级打标」选表元数据口径打标时，业务对象等级一条都更新不到，
+        表现为「分级了但资产目录仍显示旧等级」。
+
+        改为「双通道取并集」：
+          ① BUSINESS_CODE = TABLE_NAME  —— P0 同步建立的 1:1 关联（主力）
+          ② DG_BUSINESS_OBJECT_TABLE    —— 一个业务对象关联多张物理表的场景（保留扩展性）
+    -->
+    <update id="updateAssetLevelByTableMetaIds">
+        UPDATE DG_BUSINESS_OBJECT O
+           SET O.ASSET_LEVEL = #{assetLevel, jdbcType=VARCHAR},
+               O.LAST_UPDATED_TIME = SYSDATE
+         WHERE UPPER(O.BUSINESS_CODE) IN (
+               SELECT UPPER(T.TABLE_NAME)
+                 FROM DG_TABLE_BUSINESS_META T
+                WHERE T.ID IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+               )
+            OR O.ID IN (
+               SELECT OT.BUSINESS_OBJECT_ID
+                 FROM DG_BUSINESS_OBJECT_TABLE OT
+                WHERE UPPER(OT.TABLE_NAME) IN (
+                      SELECT UPPER(T.TABLE_NAME)
+                        FROM DG_TABLE_BUSINESS_META T
+                       WHERE T.ID IN
+                       <foreach collection="ids" item="id" open="(" separator="," close=")">
+                           #{id}
+                       </foreach>
+                ))
+    </update>
+
+    <!--
+        资产统计（2026-11-12 修复 ORA-00937）
+
+        ★ 原写法把标量子查询与 COUNT/SUM 放在同一层 SELECT：
+            SELECT COUNT(*), SUM(...), (SELECT COUNT(*) FROM DG_ASSET_APPROVAL ...) FROM DG_BUSINESS_OBJECT
+          Oracle 的规则是：无 GROUP BY 的聚合查询里，SELECT 列表只能出现聚合函数。
+          标量子查询虽然内部有 COUNT，但对外层而言它是一个**非分组表达式**，
+          因此直接报 ORA-00937: not a single-group group function。
+
+        ★ 改法：内层只做本表聚合（一行的聚合结果），外层再把它与审批表计数拼起来。
+          外层没有聚合函数，标量子查询合法；内层没有标量子查询，聚合合法。
+    -->
+    <select id="countStats" resultType="java.util.HashMap">
+        SELECT T."totalCount"     AS "totalCount",
+               T."publishedCount" AS "publishedCount",
+               T."coreCount"      AS "coreCount",
+               T."importantCount" AS "importantCount",
+               T."normalCount"    AS "normalCount",
+               T."claimedCount"   AS "claimedCount",
+               <!-- 待盘点：沿用原有口径——资产审批中待处理（PENDING）的条数 -->
+               NVL((SELECT COUNT(*) FROM DG_ASSET_APPROVAL WHERE UPPER(APPROVAL_STATUS) = 'PENDING'), 0) AS "pendingCount"
+          FROM (
+                SELECT COUNT(*) AS "totalCount",
+                       NVL(SUM(CASE WHEN UPPER(STATUS) = 'PUBLISHED' THEN 1 ELSE 0 END), 0) AS "publishedCount",
+                       NVL(SUM(CASE WHEN UPPER(ASSET_LEVEL) = 'CORE' THEN 1 ELSE 0 END), 0) AS "coreCount",
+                       NVL(SUM(CASE WHEN UPPER(ASSET_LEVEL) = 'IMPORTANT' THEN 1 ELSE 0 END), 0) AS "importantCount",
+                       NVL(SUM(CASE WHEN UPPER(ASSET_LEVEL) = 'NORMAL' THEN 1 ELSE 0 END), 0) AS "normalCount",
+                       <!--
+                           已认领数（2026-11-13 P2 修）：原口径只认 OWNER_USER_ID，
+                           但 P2 的负责人落在元数据表 OWNER_USER（资产侧 ID 列因类型限制无法写），
+                           故改为「资产侧有 ID 或元数据侧有负责人」都算已认领。
+                      -->
+                      NVL(SUM(CASE WHEN OWNER_USER_ID IS NOT NULL
+                                     OR EXISTS (SELECT 1 FROM DG_TABLE_BUSINESS_META M
+                                                 WHERE UPPER(M.TABLE_NAME) = UPPER(BUSINESS_CODE)
+                                                   AND M.OWNER_USER IS NOT NULL)
+                               THEN 1 ELSE 0 END), 0) AS "claimedCount"
+                  FROM DG_BUSINESS_OBJECT
+          ) T
+    </select>
+
+</mapper>

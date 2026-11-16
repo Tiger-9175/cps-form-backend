@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ModelDesignDao">
+
+    <!-- ==================== 模型主表 ==================== -->
+
+    <resultMap id="ModelResult" type="avicit.form.datagovernance.entity.ModelDesign">
+        <id property="id" column="ID"/>
+        <result property="modelName" column="MODEL_NAME"/>
+        <result property="modelDesc" column="MODEL_DESC"/>
+        <result property="layerCode" column="LAYER_CODE"/>
+        <result property="businessDomainId" column="BUSINESS_DOMAIN_ID"/>
+        <result property="businessDomainName" column="BUSINESS_DOMAIN_NAME"/>
+        <result property="conceptModelId" column="CONCEPT_MODEL_ID"/>
+        <result property="logicalModelId" column="LOGICAL_MODEL_ID"/>
+        <result property="logicalModelName" column="LOGICAL_MODEL_NAME"/>
+        <result property="modelType" column="MODEL_TYPE"/>
+        <result property="sourceTables" column="SOURCE_TABLES"/>
+        <result property="status" column="STATUS"/>
+        <result property="createdBy" column="CREATED_BY"/>
+        <result property="currentVersion" column="CURRENT_VERSION"/>
+        <result property="createTime" column="CREATE_TIME"/>
+        <result property="updateTime" column="UPDATE_TIME"/>
+    </resultMap>
+
+    <sql id="ModelColumns">
+        m.ID, m.MODEL_NAME, m.MODEL_DESC, m.LAYER_CODE,
+        m.BUSINESS_DOMAIN_ID, m.SOURCE_TABLES, m.STATUS, m.CREATED_BY,
+        m.CONCEPT_MODEL_ID, m.LOGICAL_MODEL_ID, m.MODEL_TYPE,
+        TO_CHAR(m.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS CREATE_TIME,
+        TO_CHAR(m.UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS UPDATE_TIME
+    </sql>
+
+    <select id="findAll" resultMap="ModelResult">
+        SELECT <include refid="ModelColumns"/>,
+               (SELECT MAX(v.VERSION_NO) FROM DG_DM_MODEL_VERSION v WHERE v.MODEL_ID = m.ID) AS CURRENT_VERSION,
+               NVL(bd.DOMAIN_NAME, '') AS BUSINESS_DOMAIN_NAME,
+               NVL(lm.MODEL_NAME, '') AS LOGICAL_MODEL_NAME
+        FROM DG_DM_MODEL m
+        LEFT JOIN DG_BUSINESS_DOMAIN bd ON bd.ID = m.BUSINESS_DOMAIN_ID
+        LEFT JOIN DG_DM_LOGICAL_MODEL lm ON lm.ID = m.LOGICAL_MODEL_ID
+        WHERE 1=1
+        <if test="keyword != null and keyword != ''">
+            AND (UPPER(m.MODEL_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                 OR UPPER(m.MODEL_DESC) LIKE '%' || UPPER(#{keyword}) || '%')
+        </if>
+        <if test="layerCode != null and layerCode != ''">
+            AND m.LAYER_CODE = #{layerCode}
+        </if>
+        <if test="status != null and status != ''">
+            AND m.STATUS = #{status}
+        </if>
+        ORDER BY m.UPDATE_TIME DESC
+    </select>
+
+    <select id="findById" resultMap="ModelResult">
+        SELECT <include refid="ModelColumns"/>,
+               (SELECT MAX(v.VERSION_NO) FROM DG_DM_MODEL_VERSION v WHERE v.MODEL_ID = m.ID) AS CURRENT_VERSION,
+               NVL(bd.DOMAIN_NAME, '') AS BUSINESS_DOMAIN_NAME,
+               NVL(lm.MODEL_NAME, '') AS LOGICAL_MODEL_NAME
+        FROM DG_DM_MODEL m
+        LEFT JOIN DG_BUSINESS_DOMAIN bd ON bd.ID = m.BUSINESS_DOMAIN_ID
+        LEFT JOIN DG_DM_LOGICAL_MODEL lm ON lm.ID = m.LOGICAL_MODEL_ID
+        WHERE m.ID = #{id}
+    </select>
+
+    <select id="countByName" resultType="int">
+        SELECT COUNT(*) FROM DG_DM_MODEL WHERE UPPER(MODEL_NAME) = UPPER(#{modelName})
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ModelDesign">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_MODEL.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_MODEL (ID, MODEL_NAME, MODEL_DESC, LAYER_CODE, BUSINESS_DOMAIN_ID,
+            SOURCE_TABLES, STATUS, CREATED_BY, CONCEPT_MODEL_ID, LOGICAL_MODEL_ID, MODEL_TYPE,
+            CREATE_TIME, UPDATE_TIME)
+        VALUES (#{id}, #{modelName, jdbcType=VARCHAR}, #{modelDesc, jdbcType=VARCHAR},
+            #{layerCode, jdbcType=VARCHAR}, #{businessDomainId, jdbcType=NUMERIC},
+            #{sourceTables, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR},
+            #{createdBy, jdbcType=VARCHAR}, #{conceptModelId, jdbcType=NUMERIC},
+            #{logicalModelId, jdbcType=NUMERIC}, #{modelType, jdbcType=VARCHAR},
+            SYSDATE, SYSDATE)
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.ModelDesign">
+        UPDATE DG_DM_MODEL
+        SET MODEL_DESC = #{modelDesc, jdbcType=VARCHAR},
+            LAYER_CODE = #{layerCode, jdbcType=VARCHAR},
+            BUSINESS_DOMAIN_ID = #{businessDomainId, jdbcType=NUMERIC},
+            SOURCE_TABLES = #{sourceTables, jdbcType=VARCHAR},
+            CONCEPT_MODEL_ID = #{conceptModelId, jdbcType=NUMERIC},
+            LOGICAL_MODEL_ID = #{logicalModelId, jdbcType=NUMERIC},
+            MODEL_TYPE = #{modelType, jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE DG_DM_MODEL SET STATUS = #{status}, UPDATE_TIME = SYSDATE WHERE ID = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM DG_DM_MODEL WHERE ID = #{id}
+    </delete>
+
+    <!-- ==================== 模型表 ==================== -->
+
+    <resultMap id="TableResult" type="avicit.form.datagovernance.entity.ModelTable">
+        <id property="id" column="ID"/>
+        <result property="modelId" column="MODEL_ID"/>
+        <result property="tableName" column="TABLE_NAME"/>
+        <result property="tableAlias" column="TABLE_ALIAS"/>
+        <result property="tableDesc" column="TABLE_DESC"/>
+        <result property="partitionCol" column="PARTITION_COL"/>
+        <result property="sortOrder" column="SORT_ORDER"/>
+        <result property="sourceTableId" column="SOURCE_TABLE_ID"/>
+        <result property="tablespace" column="TABLESPACE_NAME"/>
+    </resultMap>
+
+    <select id="findTablesByModelId" resultMap="TableResult">
+        SELECT ID, MODEL_ID, TABLE_NAME, TABLE_ALIAS, TABLE_DESC, PARTITION_COL, SORT_ORDER, SOURCE_TABLE_ID, TABLESPACE_NAME
+        FROM DG_DM_MODEL_TABLE
+        WHERE MODEL_ID = #{modelId}
+        ORDER BY SORT_ORDER
+    </select>
+
+    <select id="findTableById" resultMap="TableResult">
+        SELECT ID, MODEL_ID, TABLE_NAME, TABLE_ALIAS, TABLE_DESC, PARTITION_COL, SORT_ORDER, SOURCE_TABLE_ID, TABLESPACE_NAME
+        FROM DG_DM_MODEL_TABLE WHERE ID = #{tableId}
+    </select>
+
+    <insert id="insertTable" parameterType="avicit.form.datagovernance.entity.ModelTable">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_MODEL_TABLE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_MODEL_TABLE (ID, MODEL_ID, TABLE_NAME, TABLE_ALIAS, TABLE_DESC, PARTITION_COL, SORT_ORDER, SOURCE_TABLE_ID, TABLESPACE_NAME)
+        VALUES (#{id}, #{modelId, jdbcType=NUMERIC}, #{tableName, jdbcType=VARCHAR},
+            #{tableAlias, jdbcType=VARCHAR}, #{tableDesc, jdbcType=VARCHAR},
+            #{partitionCol, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC},
+            #{sourceTableId, jdbcType=NUMERIC}, #{tablespace, jdbcType=VARCHAR})
+    </insert>
+
+    <update id="updateTable" parameterType="avicit.form.datagovernance.entity.ModelTable">
+        UPDATE DG_DM_MODEL_TABLE
+        SET TABLE_NAME = #{tableName, jdbcType=VARCHAR},
+            TABLE_ALIAS = #{tableAlias, jdbcType=VARCHAR},
+            TABLE_DESC = #{tableDesc, jdbcType=VARCHAR},
+            PARTITION_COL = #{partitionCol, jdbcType=VARCHAR},
+            SORT_ORDER = #{sortOrder, jdbcType=NUMERIC},
+            TABLESPACE_NAME = #{tablespace, jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteTable">
+        DELETE FROM DG_DM_MODEL_TABLE WHERE ID = #{tableId}
+    </delete>
+
+    <delete id="deleteTablesByModelId">
+        DELETE FROM DG_DM_MODEL_TABLE WHERE MODEL_ID = #{modelId}
+    </delete>
+
+    <!-- ==================== 模型字段 ==================== -->
+
+    <resultMap id="FieldResult" type="avicit.form.datagovernance.entity.ModelField">
+        <id property="id" column="ID"/>
+        <result property="tableId" column="TABLE_ID"/>
+        <result property="fieldName" column="FIELD_NAME"/>
+        <result property="fieldType" column="FIELD_TYPE"/>
+        <result property="fieldLength" column="FIELD_LENGTH"/>
+        <result property="fieldScale" column="FIELD_SCALE"/>
+        <result property="isNullable" column="IS_NULLABLE"/>
+        <result property="isPk" column="IS_PK"/>
+        <result property="defaultValue" column="DEFAULT_VALUE"/>
+        <result property="fieldComment" column="FIELD_COMMENT"/>
+        <result property="sortOrder" column="SORT_ORDER"/>
+        <result property="anchorKey" column="ANCHOR_KEY"/>
+        <result property="sourceFieldId" column="SOURCE_FIELD_ID"/>
+        <result property="fkTargetTable" column="FK_TARGET_TABLE"/>
+        <result property="fkTargetColumn" column="FK_TARGET_COLUMN"/>
+    </resultMap>
+
+    <select id="findFieldsByTableId" resultMap="FieldResult">
+        SELECT ID, TABLE_ID, FIELD_NAME, FIELD_TYPE, FIELD_LENGTH, FIELD_SCALE,
+               IS_NULLABLE, IS_PK, DEFAULT_VALUE, FIELD_COMMENT, SORT_ORDER, ANCHOR_KEY, SOURCE_FIELD_ID,
+               FK_TARGET_TABLE, FK_TARGET_COLUMN
+        FROM DG_DM_MODEL_FIELD
+        WHERE TABLE_ID = #{tableId}
+        ORDER BY SORT_ORDER
+    </select>
+
+    <insert id="insertField" parameterType="avicit.form.datagovernance.entity.ModelField">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_MODEL_FIELD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_MODEL_FIELD (ID, TABLE_ID, FIELD_NAME, FIELD_TYPE, FIELD_LENGTH, FIELD_SCALE,
+            IS_NULLABLE, IS_PK, DEFAULT_VALUE, FIELD_COMMENT, SORT_ORDER, ANCHOR_KEY, SOURCE_FIELD_ID,
+            FK_TARGET_TABLE, FK_TARGET_COLUMN)
+        VALUES (#{id}, #{tableId, jdbcType=NUMERIC}, #{fieldName, jdbcType=VARCHAR},
+            #{fieldType, jdbcType=VARCHAR}, #{fieldLength, jdbcType=NUMERIC}, #{fieldScale, jdbcType=NUMERIC},
+            #{isNullable, jdbcType=NUMERIC}, #{isPk, jdbcType=NUMERIC}, #{defaultValue, jdbcType=VARCHAR},
+            #{fieldComment, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC},
+            #{anchorKey, jdbcType=VARCHAR}, #{sourceFieldId, jdbcType=NUMERIC},
+            #{fkTargetTable, jdbcType=VARCHAR}, #{fkTargetColumn, jdbcType=VARCHAR})
+    </insert>
+
+    <update id="updateField" parameterType="avicit.form.datagovernance.entity.ModelField">
+        UPDATE DG_DM_MODEL_FIELD
+        SET FIELD_NAME = #{fieldName, jdbcType=VARCHAR},
+            FIELD_TYPE = #{fieldType, jdbcType=VARCHAR},
+            FIELD_LENGTH = #{fieldLength, jdbcType=NUMERIC},
+            FIELD_SCALE = #{fieldScale, jdbcType=NUMERIC},
+            IS_NULLABLE = #{isNullable, jdbcType=NUMERIC},
+            IS_PK = #{isPk, jdbcType=NUMERIC},
+            DEFAULT_VALUE = #{defaultValue, jdbcType=VARCHAR},
+            FIELD_COMMENT = #{fieldComment, jdbcType=VARCHAR},
+            SORT_ORDER = #{sortOrder, jdbcType=NUMERIC},
+            ANCHOR_KEY = #{anchorKey, jdbcType=VARCHAR},
+            SOURCE_FIELD_ID = #{sourceFieldId, jdbcType=NUMERIC},
+            FK_TARGET_TABLE = #{fkTargetTable, jdbcType=VARCHAR},
+            FK_TARGET_COLUMN = #{fkTargetColumn, jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteField">
+        DELETE FROM DG_DM_MODEL_FIELD WHERE ID = #{fieldId}
+    </delete>
+
+    <delete id="deleteFieldsByTableId">
+        DELETE FROM DG_DM_MODEL_FIELD WHERE TABLE_ID = #{tableId}
+    </delete>
+
+    <!-- ==================== 版本管理 ==================== -->
+
+    <resultMap id="VersionResult" type="avicit.form.datagovernance.entity.ModelVersion">
+        <id property="id" column="ID"/>
+        <result property="modelId" column="MODEL_ID"/>
+        <result property="versionNo" column="VERSION_NO"/>
+        <result property="ddlSql" column="DDL_SQL"/>
+        <result property="snapshotJson" column="SNAPSHOT_JSON"/>
+        <result property="changeDesc" column="CHANGE_DESC"/>
+        <result property="createdBy" column="CREATED_BY"/>
+        <result property="createTime" column="CREATE_TIME"/>
+    </resultMap>
+
+    <select id="getMaxVersion" resultType="int">
+        SELECT NVL(MAX(VERSION_NO), 0) FROM DG_DM_MODEL_VERSION WHERE MODEL_ID = #{modelId}
+    </select>
+
+    <select id="findVersionsByModelId" resultMap="VersionResult">
+        SELECT ID, MODEL_ID, VERSION_NO, DDL_SQL, SNAPSHOT_JSON, CHANGE_DESC, CREATED_BY,
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_DM_MODEL_VERSION
+        WHERE MODEL_ID = #{modelId}
+        ORDER BY VERSION_NO DESC
+    </select>
+
+    <select id="findVersionById" resultMap="VersionResult">
+        SELECT ID, MODEL_ID, VERSION_NO, DDL_SQL, SNAPSHOT_JSON, CHANGE_DESC, CREATED_BY,
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_DM_MODEL_VERSION WHERE ID = #{versionId}
+    </select>
+
+    <select id="findVersionByModelIdAndNo" resultMap="VersionResult">
+        SELECT ID, MODEL_ID, VERSION_NO, DDL_SQL, SNAPSHOT_JSON, CHANGE_DESC, CREATED_BY,
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_DM_MODEL_VERSION WHERE MODEL_ID = #{modelId} AND VERSION_NO = #{versionNo}
+    </select>
+
+    <insert id="insertVersion" parameterType="avicit.form.datagovernance.entity.ModelVersion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_MODEL_VERSION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_MODEL_VERSION (ID, MODEL_ID, VERSION_NO, DDL_SQL, SNAPSHOT_JSON, CHANGE_DESC, CREATED_BY, CREATE_TIME)
+        VALUES (#{id}, #{modelId, jdbcType=NUMERIC}, #{versionNo, jdbcType=NUMERIC}, #{ddlSql, jdbcType=VARCHAR},
+            #{snapshotJson, jdbcType=VARCHAR}, #{changeDesc, jdbcType=VARCHAR},
+            #{createdBy, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+</mapper>

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.DataStandardItemDao">
+
+    <!--
+        Base_Column_List：DG_DATA_STANDARD_ITEM 主表字段
+        注意：使用表别名 D 前缀，便于 JOIN 查询时与目录表字段区分
+    -->
+    <sql id="Base_Column_List">
+        D.ID AS "id", D.CATALOG_ID AS "catalogId", D.ITEM_CODE AS "itemCode", D.ITEM_NAME AS "itemName",
+        D.STANDARD_TYPE AS "standardType", D.VALUE_TYPE AS "valueType", D.STANDARD_VALUE AS "standardValue",
+        D.MIN_VALUE AS "minValue", D.MAX_VALUE AS "maxValue", D.ENUM_VALUES AS "enumValues",
+        D.REGEX_PATTERN AS "regexPattern", D.SEVERITY AS "severity", D.DESCRIPTION AS "description",
+        D.EXAMPLES AS "examples", D.SOURCE_DOC_ID AS "sourceDocId", D.SOURCE_SECTION AS "sourceSection",
+        D.SOURCE_QUOTE AS "sourceQuote", D.STATUS AS "status", D.EFFECTIVE_DATE AS "effectiveDate",
+        D.EXPIRE_DATE AS "expireDate", D.VERSION AS "version", D.CREATE_BY AS "createBy",
+        D.CREATE_TIME AS "createTime", D.UPDATE_BY AS "updateBy", D.UPDATE_TIME AS "updateTime"
+    </sql>
+
+    <!--
+        分页查询标准条目（JOIN 目录表获取 catalogName）
+        resultType: DataStandardItemVO（继承 DataStandardItem，扩展 catalogName）
+    -->
+    <select id="selectByPage" resultType="avicit.form.datagovernance.dto.DataStandardItemVO">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    <include refid="Base_Column_List" />,
+                    C.CATALOG_NAME AS "catalogName"
+                FROM DG_DATA_STANDARD_ITEM D
+                LEFT JOIN DG_DATA_STANDARD_CATALOG C ON D.CATALOG_ID = C.ID
+                <where>
+                    <if test="keyword != null and keyword != ''">
+                        AND (D.ITEM_CODE LIKE '%' || #{keyword} || '%'
+                             OR D.ITEM_NAME LIKE '%' || #{keyword} || '%'
+                             OR D.DESCRIPTION LIKE '%' || #{keyword} || '%')
+                    </if>
+                    <if test="catalogId != null">
+                        AND D.CATALOG_ID = #{catalogId}
+                    </if>
+                    <if test="standardType != null and standardType != ''">
+                        AND D.STANDARD_TYPE = #{standardType}
+                    </if>
+                    <if test="severity != null and severity != ''">
+                        AND D.SEVERITY = #{severity}
+                    </if>
+                    <if test="status != null and status != ''">
+                        AND D.STATUS = #{status}
+                    </if>
+                </where>
+                ORDER BY D.CATALOG_ID ASC, D.ID ASC
+            ) T
+            <if test="limit != null and limit &gt; 0">
+                <![CDATA[ WHERE ROWNUM <= #{offset} + #{limit} ]]>
+            </if>
+        )
+        <if test="limit != null and limit &gt; 0">
+            <![CDATA[ WHERE "rn" > #{offset} ]]>
+        </if>
+    </select>
+
+    <select id="countByPage" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_ITEM
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (ITEM_CODE LIKE '%' || #{keyword} || '%'
+                     OR ITEM_NAME LIKE '%' || #{keyword} || '%'
+                     OR DESCRIPTION LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="catalogId != null">
+                AND CATALOG_ID = #{catalogId}
+            </if>
+            <if test="standardType != null and standardType != ''">
+                AND STANDARD_TYPE = #{standardType}
+            </if>
+            <if test="severity != null and severity != ''">
+                AND SEVERITY = #{severity}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.datagovernance.dto.DataStandardItemVO">
+        SELECT
+            <include refid="Base_Column_List" />,
+            C.CATALOG_NAME AS "catalogName"
+        FROM DG_DATA_STANDARD_ITEM D
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON D.CATALOG_ID = C.ID
+        WHERE D.ID = #{id}
+    </select>
+
+    <select id="selectByCode" resultType="avicit.form.datagovernance.dto.DataStandardItemVO">
+        SELECT
+            <include refid="Base_Column_List" />,
+            C.CATALOG_NAME AS "catalogName"
+        FROM DG_DATA_STANDARD_ITEM D
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON D.CATALOG_ID = C.ID
+        WHERE D.ITEM_CODE = #{itemCode}
+    </select>
+
+    <select id="selectByCatalogId" resultType="avicit.form.datagovernance.dto.DataStandardItemVO">
+        SELECT
+            <include refid="Base_Column_List" />,
+            C.CATALOG_NAME AS "catalogName"
+        FROM DG_DATA_STANDARD_ITEM D
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON D.CATALOG_ID = C.ID
+        WHERE D.CATALOG_ID = #{catalogId}
+        ORDER BY D.ID ASC
+    </select>
+
+    <!--
+        新增标准条目
+        parameterType: DataStandardItem（Entity 入参，P2-2 整改）
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataStandardItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_STANDARD_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_STANDARD_ITEM (
+            ID, CATALOG_ID, ITEM_CODE, ITEM_NAME, STANDARD_TYPE, VALUE_TYPE,
+            STANDARD_VALUE, MIN_VALUE, MAX_VALUE, ENUM_VALUES, REGEX_PATTERN,
+            SEVERITY, DESCRIPTION, EXAMPLES, SOURCE_DOC_ID, SOURCE_SECTION,
+            SOURCE_QUOTE, STATUS, EFFECTIVE_DATE, EXPIRE_DATE, VERSION,
+            CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+        ) VALUES (
+            #{id, jdbcType=BIGINT}, #{catalogId, jdbcType=BIGINT}, #{itemCode, jdbcType=VARCHAR}, #{itemName, jdbcType=VARCHAR},
+            #{standardType, jdbcType=VARCHAR}, #{valueType, jdbcType=VARCHAR},
+            #{standardValue, jdbcType=VARCHAR}, #{minValue, jdbcType=DOUBLE}, #{maxValue, jdbcType=DOUBLE},
+            #{enumValues, jdbcType=VARCHAR}, #{regexPattern, jdbcType=VARCHAR},
+            #{severity, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR}, #{examples, jdbcType=VARCHAR},
+            #{sourceDocId, jdbcType=BIGINT}, #{sourceSection, jdbcType=VARCHAR}, #{sourceQuote, jdbcType=VARCHAR},
+            #{status, jdbcType=VARCHAR},
+            #{effectiveDate, jdbcType=TIMESTAMP},
+            #{expireDate, jdbcType=TIMESTAMP},
+            #{version, jdbcType=INTEGER},
+            #{createBy, jdbcType=VARCHAR}, TO_TIMESTAMP(#{createTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{updateBy, jdbcType=VARCHAR}, TO_TIMESTAMP(#{updateTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS')
+        )
+    </insert>
+
+    <!--
+        更新标准条目（动态 set）
+        parameterType: DataStandardItem（Entity 入参，P2-2 整改）
+    -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.DataStandardItem">
+        UPDATE DG_DATA_STANDARD_ITEM
+        <set>
+            <if test="catalogId != null">CATALOG_ID = #{catalogId},</if>
+            <if test="itemCode != null">ITEM_CODE = #{itemCode},</if>
+            <if test="itemName != null">ITEM_NAME = #{itemName},</if>
+            <if test="standardType != null">STANDARD_TYPE = #{standardType},</if>
+            <if test="valueType != null">VALUE_TYPE = #{valueType},</if>
+            <if test="standardValue != null">STANDARD_VALUE = #{standardValue},</if>
+            <if test="minValue != null">MIN_VALUE = #{minValue},</if>
+            <if test="maxValue != null">MAX_VALUE = #{maxValue},</if>
+            <if test="enumValues != null">ENUM_VALUES = #{enumValues},</if>
+            <if test="regexPattern != null">REGEX_PATTERN = #{regexPattern},</if>
+            <if test="severity != null">SEVERITY = #{severity},</if>
+            <if test="description != null">DESCRIPTION = #{description},</if>
+            <if test="examples != null">EXAMPLES = #{examples},</if>
+            <if test="sourceDocId != null">SOURCE_DOC_ID = #{sourceDocId},</if>
+            <if test="sourceSection != null">SOURCE_SECTION = #{sourceSection},</if>
+            <if test="sourceQuote != null">SOURCE_QUOTE = #{sourceQuote},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="effectiveDate != null">EFFECTIVE_DATE = #{effectiveDate},</if>
+            <if test="expireDate != null">EXPIRE_DATE = #{expireDate},</if>
+            <if test="version != null">VERSION = #{version},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            <if test="updateTime != null">UPDATE_TIME = TO_TIMESTAMP(#{updateTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE DG_DATA_STANDARD_ITEM SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM DG_DATA_STANDARD_ITEM WHERE ID = #{id}
+    </delete>
+
+    <!-- 聚合统计方法（保留 Map 返回） -->
+    <select id="countByType" resultType="java.util.HashMap">
+        SELECT STANDARD_TYPE AS "standardType", COUNT(*) AS "cnt"
+        FROM DG_DATA_STANDARD_ITEM
+        GROUP BY STANDARD_TYPE
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <select id="countByCatalog" resultType="java.util.HashMap">
+        SELECT CATALOG_ID AS "catalogId", COUNT(*) AS "cnt"
+        FROM DG_DATA_STANDARD_ITEM
+        GROUP BY CATALOG_ID
+    </select>
+
+    <select id="countBySeverity" resultType="java.util.HashMap">
+        SELECT SEVERITY AS "severity", COUNT(*) AS "cnt"
+        FROM DG_DATA_STANDARD_ITEM
+        GROUP BY SEVERITY
+    </select>
+
+    <select id="selectByNameAndType" resultType="avicit.form.datagovernance.dto.DataStandardItemVO">
+        SELECT
+            <include refid="Base_Column_List" />,
+            C.CATALOG_NAME AS "catalogName"
+        FROM DG_DATA_STANDARD_ITEM D
+        LEFT JOIN DG_DATA_STANDARD_CATALOG C ON D.CATALOG_ID = C.ID
+        WHERE D.ITEM_NAME = #{itemName} AND D.STANDARD_TYPE = #{standardType}
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+</mapper>

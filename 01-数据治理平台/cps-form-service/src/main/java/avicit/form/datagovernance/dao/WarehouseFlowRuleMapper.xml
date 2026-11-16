@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    WarehouseFlowRuleMapper - 数仓分层流向规则 Mapper
+    功能：管理分层流向规则的CRUD操作
+    所属表：DG_WAREHOUSE_FLOW_RULE
+    命名空间：avicit.form.datagovernance.dao.WarehouseFlowRuleDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.WarehouseFlowRuleDao">
+
+    <!-- 查询所有流向规则 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.WarehouseFlowRule">
+        SELECT
+            ID AS "id",
+            SOURCE_LAYER AS "sourceLayer",
+            TARGET_LAYER AS "targetLayer",
+            RULE_TYPE AS "ruleType",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ENABLED AS "enabled",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_WAREHOUSE_FLOW_RULE
+        ORDER BY SOURCE_LAYER, TARGET_LAYER
+    </select>
+
+    <!-- 按源层和目标层查询规则 -->
+    <select id="findByLayers" resultType="avicit.form.datagovernance.entity.WarehouseFlowRule">
+        SELECT
+            ID AS "id",
+            SOURCE_LAYER AS "sourceLayer",
+            TARGET_LAYER AS "targetLayer",
+            RULE_TYPE AS "ruleType",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ENABLED AS "enabled",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_WAREHOUSE_FLOW_RULE
+        WHERE SOURCE_LAYER = #{sourceLayer}
+          AND TARGET_LAYER = #{targetLayer}
+          AND ENABLED = 1
+    </select>
+
+    <!-- 按ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.WarehouseFlowRule">
+        SELECT
+            ID AS "id",
+            SOURCE_LAYER AS "sourceLayer",
+            TARGET_LAYER AS "targetLayer",
+            RULE_TYPE AS "ruleType",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ENABLED AS "enabled",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_WAREHOUSE_FLOW_RULE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.WarehouseFlowRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_WAREHOUSE_FLOW_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_WAREHOUSE_FLOW_RULE (
+            ID, SOURCE_LAYER, TARGET_LAYER, RULE_TYPE, DESCRIPTION, ENABLED, CREATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{sourceLayer,jdbcType=VARCHAR}, #{targetLayer,jdbcType=VARCHAR}, #{ruleType,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, #{enabled,jdbcType=NUMERIC}, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.WarehouseFlowRule">
+        UPDATE DG_WAREHOUSE_FLOW_RULE
+        SET
+            SOURCE_LAYER = #{sourceLayer,jdbcType=VARCHAR},
+            TARGET_LAYER = #{targetLayer,jdbcType=VARCHAR},
+            RULE_TYPE = #{ruleType,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            ENABLED = #{enabled,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_WAREHOUSE_FLOW_RULE WHERE ID = #{id}
+    </delete>
+</mapper>

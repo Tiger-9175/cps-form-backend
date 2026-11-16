@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    BusinessObjectApiMapper - 业务对象-API映射 Mapper
+    功能说明：
+        管理业务对象与数据API的映射关系，标注API服务于业务对象的用途。
+        支持按业务对象ID查询关联API、单条/批量新增、按业务对象ID清除关联。
+    所属表：DG_BUSINESS_OBJECT_API
+    主键序列：SEQ_DG_BUSINESS_OBJECT_API
+    命名空间：avicit.form.datagovernance.dao.BusinessObjectApiDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.BusinessObjectApiDao">
+
+    <!-- 复用：业务对象-API映射查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="businessObjectApiColumns">
+        ID                  AS "id",
+        BUSINESS_OBJECT_ID  AS "businessObjectId",
+        API_ID              AS "apiId",
+        COALESCE(API_NAME, '')   AS "apiName",
+        COALESCE(API_PATH, '')   AS "apiPath",
+        COALESCE(BUSINESS_PURPOSE, '') AS "businessPurpose",
+        CREATE_TIME         AS "createTime",
+        UPDATE_TIME         AS "updateTime",
+        COALESCE(CREATE_BY, '') AS "createBy",
+        COALESCE(UPDATE_BY, '') AS "updateBy"
+    </sql>
+
+    <!--
+        根据业务对象ID查询其关联的API映射列表
+        说明：按 ID 升序排列。
+    -->
+    <select id="findByBusinessObjectId" parameterType="long" resultType="avicit.form.datagovernance.entity.BusinessObjectApi">
+        SELECT <include refid="businessObjectApiColumns"/>
+        FROM DG_BUSINESS_OBJECT_API
+        WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+        ORDER BY ID ASC
+    </select>
+
+    <!--
+        新增业务对象-API映射
+        说明：使用序列 SEQ_DG_BUSINESS_OBJECT_API 在 INSERT 之前生成主键并回写到 params.id，
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_BUSINESS_OBJECT_API.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_BUSINESS_OBJECT_API (
+            ID, BUSINESS_OBJECT_ID, API_ID, API_NAME, API_PATH,
+            BUSINESS_PURPOSE, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{businessObjectId}, #{apiId}, #{apiName}, #{apiPath},
+            #{businessPurpose}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        根据业务对象ID删除其所有关联的API映射
+        说明：业务对象重新绑定API时先清除旧关联，再批量插入新关联。
+    -->
+    <delete id="deleteByBusinessObjectId" parameterType="long">
+        DELETE FROM DG_BUSINESS_OBJECT_API WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+    </delete>
+
+    <!--
+        批量新增业务对象-API映射
+        说明：使用 Oracle 单语句批量 INSERT（SELECT SEQ.NEXTVAL, t.* FROM (UNION ALL 子查询)），
+              为每行生成独立序列主键，避免多次往返；创建时间统一置为 SYSDATE。
+              当 list 为空时 foreach 不生成任何 SQL，调用方应自行判空。
+    -->
+    <insert id="batchInsert" parameterType="map">
+        INSERT INTO DG_BUSINESS_OBJECT_API (
+            ID, BUSINESS_OBJECT_ID, API_ID, API_NAME, API_PATH,
+            BUSINESS_PURPOSE, CREATE_TIME, CREATE_BY
+        )
+        SELECT SEQ_DG_BUSINESS_OBJECT_API.NEXTVAL, t.* FROM (
+            <foreach collection="list" item="item" separator="UNION ALL">
+                SELECT
+                    #{item.businessObjectId}    AS BUSINESS_OBJECT_ID,
+                    #{item.apiId}               AS API_ID,
+                    #{item.apiName}             AS API_NAME,
+                    #{item.apiPath}             AS API_PATH,
+                    #{item.businessPurpose}     AS BUSINESS_PURPOSE,
+                    #{item.createBy}            AS CREATE_BY
+                FROM DUAL
+            </foreach>
+        ) t
+    </insert>
+
+</mapper>

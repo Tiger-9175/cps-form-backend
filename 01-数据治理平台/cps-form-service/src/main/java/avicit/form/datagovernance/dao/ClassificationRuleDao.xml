@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ClassificationRuleMapper - 识别规则 Mapper
+    功能说明：
+        管理数据分类分级的识别规则，支持字段名模式、表名模式等匹配方式，
+        规则引擎的核心数据源。
+    所属表：DG_CLASSIFICATION_RULE
+    命名空间：avicit.form.datagovernance.dao.ClassificationRuleDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ClassificationRuleDao">
+
+    <!-- 查询所有规则 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.ClassificationRule">
+        SELECT
+            ID                  AS "id",
+            RULE_NAME           AS "ruleName",
+            RULE_TYPE           AS "ruleType",
+            COALESCE(RULE_CONFIG, '{}')  AS "ruleConfig",
+            TARGET_GRADE_CODE   AS "targetGradeCode",
+            TARGET_CATEGORY_ID  AS "targetCategoryId",
+            PRIORITY            AS "priority",
+            ENABLED             AS "enabled",
+            COALESCE(SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            COALESCE(DESCRIPTION, '')  AS "description",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_CLASSIFICATION_RULE
+        ORDER BY PRIORITY ASC, ID ASC
+    </select>
+
+    <!-- 查询所有启用的规则，按优先级排序 -->
+    <select id="findAllEnabled" resultType="avicit.form.datagovernance.entity.ClassificationRule">
+        SELECT
+            ID                  AS "id",
+            RULE_NAME           AS "ruleName",
+            RULE_TYPE           AS "ruleType",
+            COALESCE(RULE_CONFIG, '{}')  AS "ruleConfig",
+            TARGET_GRADE_CODE   AS "targetGradeCode",
+            TARGET_CATEGORY_ID  AS "targetCategoryId",
+            PRIORITY            AS "priority",
+            ENABLED             AS "enabled",
+            COALESCE(SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            COALESCE(DESCRIPTION, '')  AS "description"
+        FROM DG_CLASSIFICATION_RULE
+        WHERE ENABLED = 'Y'
+        ORDER BY PRIORITY ASC, ID ASC
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ClassificationRule">
+        SELECT
+            ID                  AS "id",
+            RULE_NAME           AS "ruleName",
+            RULE_TYPE           AS "ruleType",
+            COALESCE(RULE_CONFIG, '{}')  AS "ruleConfig",
+            TARGET_GRADE_CODE   AS "targetGradeCode",
+            TARGET_CATEGORY_ID  AS "targetCategoryId",
+            PRIORITY            AS "priority",
+            ENABLED             AS "enabled",
+            COALESCE(SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            COALESCE(DESCRIPTION, '')  AS "description",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_CLASSIFICATION_RULE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据规则名称查询（唯一性校验） -->
+    <select id="findByName" parameterType="string" resultType="avicit.form.datagovernance.entity.ClassificationRule">
+        SELECT
+            ID              AS "id",
+            RULE_NAME       AS "ruleName",
+            RULE_TYPE       AS "ruleType",
+            ENABLED         AS "enabled"
+        FROM DG_CLASSIFICATION_RULE
+        WHERE RULE_NAME = #{ruleName}
+    </select>
+
+    <!-- 按类型查询规则 -->
+    <select id="findByType" parameterType="string" resultType="avicit.form.datagovernance.entity.ClassificationRule">
+        SELECT
+            ID                  AS "id",
+            RULE_NAME           AS "ruleName",
+            RULE_TYPE           AS "ruleType",
+            COALESCE(RULE_CONFIG, '{}')  AS "ruleConfig",
+            TARGET_GRADE_CODE   AS "targetGradeCode",
+            TARGET_CATEGORY_ID  AS "targetCategoryId",
+            PRIORITY            AS "priority",
+            ENABLED             AS "enabled",
+            COALESCE(SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            COALESCE(DESCRIPTION, '')  AS "description"
+        FROM DG_CLASSIFICATION_RULE
+        WHERE RULE_TYPE = #{ruleType}
+        ORDER BY PRIORITY ASC, ID ASC
+    </select>
+
+    <!-- 新增规则 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ClassificationRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_CLASSIFICATION_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_CLASSIFICATION_RULE (
+            ID, RULE_NAME, RULE_TYPE, RULE_CONFIG, TARGET_GRADE_CODE,
+            TARGET_CATEGORY_ID, PRIORITY, ENABLED, SCOPE_TYPE,
+            DESCRIPTION, CREATE_TIME
+        ) VALUES (
+            #{id}, #{ruleName}, #{ruleType}, #{ruleConfig}, #{targetGradeCode},
+            #{targetCategoryId}, #{priority}, #{enabled}, #{scopeType},
+            #{description}, CURRENT_TIMESTAMP
+        )
+    </insert>
+
+    <!-- 更新规则 -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.ClassificationRule">
+        UPDATE DG_CLASSIFICATION_RULE
+        SET
+            RULE_NAME         = #{ruleName},
+            RULE_TYPE         = #{ruleType},
+            RULE_CONFIG       = #{ruleConfig},
+            TARGET_GRADE_CODE = #{targetGradeCode},
+            TARGET_CATEGORY_ID = #{targetCategoryId},
+            PRIORITY          = #{priority},
+            ENABLED           = #{enabled},
+            SCOPE_TYPE        = #{scopeType},
+            DESCRIPTION       = #{description},
+            UPDATE_TIME       = CURRENT_TIMESTAMP
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除规则 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_CLASSIFICATION_RULE WHERE ID = #{id}
+    </delete>
+
+    <!-- 切换启用状态 -->
+    <update id="toggleEnabled">
+        UPDATE DG_CLASSIFICATION_RULE
+        SET ENABLED = #{enabled}, UPDATE_TIME = CURRENT_TIMESTAMP
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

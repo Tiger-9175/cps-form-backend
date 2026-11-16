@@ -1,0 +1,57 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    SamplingLogMapper - 抽样检查日志 Mapper
+    功能说明：
+        管理表关系的抽样验证日志，记录每次抽样检查的结果，
+        包括样本数、匹配数、匹配率、新旧置信度、检查结果等。
+        关联查询表关系配置表，展示完整的抽样上下文。
+    所属表：DG_SAMPLING_CHECK_LOG
+    关联表：DG_TABLE_RELATION_CONFIG
+    命名空间：avicit.form.datagovernance.dao.SamplingLogDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.SamplingLogDao">
+
+    <!--
+        查询抽样检查日志列表
+        说明：查询所有抽样检查日志，关联表关系配置表获取关系详情，
+              按检查时间倒序排列，最新的检查记录在前。
+    -->
+    <select id="selectList" parameterType="map" resultType="map">
+        SELECT
+            S.ID                     AS "id",
+            S.RELATION_ID            AS "relationId",
+            R.CHILD_TABLE            AS "childTable",
+            COALESCE(R.CHILD_TABLESPACE, '')  AS "childTablespace",
+            R.PARENT_TABLE           AS "parentTable",
+            COALESCE(R.PARENT_TABLESPACE, '') AS "parentTablespace",
+            S.OLD_CONFIDENCE         AS "oldConfidence",
+            S.NEW_CONFIDENCE         AS "newConfidence",
+            S.CHECK_RESULT           AS "checkResult",
+            S.CHECK_TIME AS "checkTime"
+        FROM DG_SAMPLING_CHECK_LOG S
+        -- 左连接表关系配置表，获取关系的表名信息
+        LEFT JOIN DG_TABLE_RELATION_CONFIG R ON S.RELATION_ID = R.ID
+        ORDER BY S.CHECK_TIME DESC
+    </select>
+
+    <!--
+        插入抽样检查日志
+        说明：使用序列 SEQ_DG_SAMPLING_CHECK_LOG 生成主键 ID，
+              记录抽样检查的详细结果。
+    -->
+    <insert id="insert" parameterType="map">
+        <!-- 使用 Oracle 序列生成主键 ID，在 INSERT 之前执行 -->
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_SAMPLING_CHECK_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_SAMPLING_CHECK_LOG (
+            ID, RELATION_ID, SAMPLE_COUNT, MATCH_COUNT, MATCH_RATE,
+            OLD_CONFIDENCE, NEW_CONFIDENCE, CHECK_RESULT, OPERATOR, CHECK_TIME
+        ) VALUES (
+            #{ID}, #{relationId}, #{sampleCount}, #{matchCount}, #{matchRate},
+            #{oldConfidence}, #{newConfidence}, #{checkResult}, #{operator}, SYSDATE
+        )
+    </insert>
+</mapper>

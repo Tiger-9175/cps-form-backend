@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.LogicalModelMapper">
+
+    <sql id="baseColumns">
+        ID                                  AS "id",
+        COALESCE(MODEL_NAME, '')            AS "modelName",
+        CONCEPT_MODEL_ID                    AS "conceptModelId",
+        COALESCE(CONCEPT_MODEL_NAME, '')    AS "conceptModelName",
+        COALESCE(LAYER_CODE, '')            AS "layerCode",
+        BUSINESS_DOMAIN_ID                  AS "businessDomainId",
+        COALESCE(BUSINESS_DOMAIN_NAME, '')  AS "businessDomainName",
+        COALESCE(ASSET_CATEGORY_CODE, '')   AS "assetCategoryCode",
+        COALESCE(ASSET_CATEGORY_NAME, '')   AS "assetCategoryName",
+        COALESCE(OWNER_USER, '')            AS "ownerUser",
+        NVL(DBMS_LOB.SUBSTR(DESCRIPTION, 4000, 1), '') AS "description",
+        COALESCE(STATUS, '')                AS "status",
+        COALESCE(NORMALIZATION_LEVEL, '')   AS "normalizationLevel",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')             AS "createBy",
+        COALESCE(UPDATE_BY, '')             AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.LogicalModel">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_LOGICAL_MODEL.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_LOGICAL_MODEL (
+            ID, MODEL_NAME, CONCEPT_MODEL_ID, CONCEPT_MODEL_NAME, LAYER_CODE,
+            BUSINESS_DOMAIN_ID, BUSINESS_DOMAIN_NAME, ASSET_CATEGORY_CODE, ASSET_CATEGORY_NAME,
+            OWNER_USER, DESCRIPTION, STATUS, NORMALIZATION_LEVEL, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id},
+            #{modelName,jdbcType=VARCHAR},
+            #{conceptModelId,jdbcType=NUMERIC},
+            #{conceptModelName,jdbcType=VARCHAR},
+            #{layerCode,jdbcType=VARCHAR},
+            #{businessDomainId,jdbcType=NUMERIC},
+            #{businessDomainName,jdbcType=VARCHAR},
+            #{assetCategoryCode,jdbcType=VARCHAR},
+            #{assetCategoryName,jdbcType=VARCHAR},
+            #{ownerUser,jdbcType=VARCHAR},
+            #{description,jdbcType=CLOB},
+            #{status,jdbcType=VARCHAR},
+            #{normalizationLevel,jdbcType=VARCHAR},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.LogicalModel">
+        UPDATE DG_DM_LOGICAL_MODEL SET
+            MODEL_NAME = #{modelName,jdbcType=VARCHAR},
+            CONCEPT_MODEL_ID = #{conceptModelId,jdbcType=NUMERIC},
+            CONCEPT_MODEL_NAME = #{conceptModelName,jdbcType=VARCHAR},
+            LAYER_CODE = #{layerCode,jdbcType=VARCHAR},
+            BUSINESS_DOMAIN_ID = #{businessDomainId,jdbcType=NUMERIC},
+            BUSINESS_DOMAIN_NAME = #{businessDomainName,jdbcType=VARCHAR},
+            ASSET_CATEGORY_CODE = #{assetCategoryCode,jdbcType=VARCHAR},
+            ASSET_CATEGORY_NAME = #{assetCategoryName,jdbcType=VARCHAR},
+            OWNER_USER = #{ownerUser,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=CLOB},
+            STATUS = #{status,jdbcType=VARCHAR},
+            NORMALIZATION_LEVEL = #{normalizationLevel,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_MODEL WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_MODEL WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.LogicalModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_MODEL ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.LogicalModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_MODEL ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_LOGICAL_MODEL
+    </select>
+
+    <select id="findByCondition" resultType="avicit.form.datagovernance.entity.LogicalModel">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_MODEL
+        WHERE 1=1
+        <if test="keyword != null and keyword != ''">
+            AND (UPPER(MODEL_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                 OR UPPER(DBMS_LOB.SUBSTR(DESCRIPTION, 4000, 1)) LIKE '%' || UPPER(#{keyword}) || '%')
+        </if>
+        <if test="layerCode != null and layerCode != ''">
+            AND LAYER_CODE = #{layerCode}
+        </if>
+        <if test="conceptModelId != null">
+            AND CONCEPT_MODEL_ID = #{conceptModelId}
+        </if>
+        <if test="status != null and status != ''">
+            AND STATUS = #{status}
+        </if>
+        ORDER BY ID DESC
+    </select>
+
+    <select id="countByName" parameterType="string" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_LOGICAL_MODEL WHERE UPPER(MODEL_NAME) = UPPER(#{modelName})
+    </select>
+
+</mapper>

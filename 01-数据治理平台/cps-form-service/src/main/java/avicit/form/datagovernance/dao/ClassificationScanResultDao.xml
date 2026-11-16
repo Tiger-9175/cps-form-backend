@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ClassificationScanResultMapper - 扫描结果 Mapper
+    功能说明：
+        管理扫描任务产生的分类分级结果明细，支持结果确认（应用/忽略），
+        关联查询规则名称、分级名称和分类名称。
+    所属表：DG_CLASSIFICATION_SCAN_RESULT
+    命名空间：avicit.form.datagovernance.dao.ClassificationScanResultDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ClassificationScanResultDao">
+
+    <!-- 结果映射：扫描结果 + 关联字段 -->
+    <resultMap id="scanResultMap" type="avicit.form.datagovernance.entity.ClassificationScanResult">
+        <id     property="id"                column="id"/>
+        <result property="taskId"            column="taskId"/>
+        <result property="ruleId"            column="ruleId"/>
+        <result property="tableName"         column="tableName"/>
+        <result property="columnName"        column="columnName"/>
+        <result property="scopeType"         column="scopeType"/>
+        <result property="matchedGrade"      column="matchedGrade"/>
+        <result property="matchedCategoryId" column="matchedCategoryId"/>
+        <result property="matchReason"       column="matchReason"/>
+        <result property="confirmStatus"     column="confirmStatus"/>
+        <result property="confirmedBy"       column="confirmedBy"/>
+        <result property="confirmedTime"     column="confirmedTime"/>
+        <result property="confirmedGrade"    column="confirmedGrade"/>
+        <result property="confirmedCategoryId" column="confirmedCategoryId"/>
+        <result property="createTime"        column="createTime"/>
+        <result property="ruleName"          column="ruleName"/>
+        <result property="gradeName"         column="gradeName"/>
+        <result property="categoryName"      column="categoryName"/>
+    </resultMap>
+
+    <!-- 按任务ID查询所有结果（含关联字段） -->
+    <select id="findByTaskId" parameterType="long" resultMap="scanResultMap">
+        SELECT
+            r.ID                AS "id",
+            r.TASK_ID           AS "taskId",
+            r.RULE_ID           AS "ruleId",
+            r.TABLE_NAME        AS "tableName",
+            COALESCE(r.COLUMN_NAME, '')  AS "columnName",
+            COALESCE(r.SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            r.MATCHED_GRADE     AS "matchedGrade",
+            r.MATCHED_CATEGORY_ID AS "matchedCategoryId",
+            COALESCE(r.MATCH_REASON, '') AS "matchReason",
+            COALESCE(r.CONFIRM_STATUS, 'PENDING') AS "confirmStatus",
+            r.CONFIRMED_BY      AS "confirmedBy",
+            r.CONFIRMED_TIME AS "confirmedTime",
+            r.CONFIRMED_GRADE   AS "confirmedGrade",
+            r.CONFIRMED_CATEGORY_ID AS "confirmedCategoryId",
+            r.CREATE_TIME AS "createTime",
+            COALESCE(cr.RULE_NAME, '') AS "ruleName",
+            COALESCE(g.GRADE_NAME, '') AS "gradeName",
+            COALESCE(cc.CATEGORY_NAME, '') AS "categoryName"
+        FROM DG_CLASSIFICATION_SCAN_RESULT r
+        LEFT JOIN DG_CLASSIFICATION_RULE cr ON r.RULE_ID = cr.ID
+        LEFT JOIN DG_CLASSIFICATION_GRADE g ON r.MATCHED_GRADE = g.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_CATEGORY cc ON r.MATCHED_CATEGORY_ID = cc.ID
+        WHERE r.TASK_ID = #{taskId}
+        ORDER BY r.SCOPE_TYPE ASC, r.TABLE_NAME ASC, r.COLUMN_NAME ASC
+    </select>
+
+    <!-- 按任务ID + 确认状态查询 -->
+    <select id="findByTaskIdAndStatus" resultMap="scanResultMap">
+        SELECT
+            r.ID                AS "id",
+            r.TASK_ID           AS "taskId",
+            r.RULE_ID           AS "ruleId",
+            r.TABLE_NAME        AS "tableName",
+            COALESCE(r.COLUMN_NAME, '')  AS "columnName",
+            COALESCE(r.SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            r.MATCHED_GRADE     AS "matchedGrade",
+            r.MATCHED_CATEGORY_ID AS "matchedCategoryId",
+            COALESCE(r.MATCH_REASON, '') AS "matchReason",
+            COALESCE(r.CONFIRM_STATUS, 'PENDING') AS "confirmStatus",
+            r.CONFIRMED_BY      AS "confirmedBy",
+            r.CONFIRMED_TIME AS "confirmedTime",
+            r.CONFIRMED_GRADE   AS "confirmedGrade",
+            r.CREATE_TIME AS "createTime",
+            COALESCE(cr.RULE_NAME, '') AS "ruleName",
+            COALESCE(g.GRADE_NAME, '') AS "gradeName"
+        FROM DG_CLASSIFICATION_SCAN_RESULT r
+        LEFT JOIN DG_CLASSIFICATION_RULE cr ON r.RULE_ID = cr.ID
+        LEFT JOIN DG_CLASSIFICATION_GRADE g ON r.MATCHED_GRADE = g.GRADE_CODE
+        WHERE r.TASK_ID = #{taskId}
+          AND r.CONFIRM_STATUS = #{confirmStatus}
+        ORDER BY r.SCOPE_TYPE ASC, r.TABLE_NAME ASC, r.COLUMN_NAME ASC
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultMap="scanResultMap">
+        SELECT
+            r.ID                AS "id",
+            r.TASK_ID           AS "taskId",
+            r.RULE_ID           AS "ruleId",
+            r.TABLE_NAME        AS "tableName",
+            COALESCE(r.COLUMN_NAME, '')  AS "columnName",
+            COALESCE(r.SCOPE_TYPE, 'COLUMN') AS "scopeType",
+            r.MATCHED_GRADE     AS "matchedGrade",
+            r.MATCHED_CATEGORY_ID AS "matchedCategoryId",
+            COALESCE(r.MATCH_REASON, '') AS "matchReason",
+            COALESCE(r.CONFIRM_STATUS, 'PENDING') AS "confirmStatus",
+            r.CONFIRMED_BY      AS "confirmedBy",
+            r.CONFIRMED_TIME AS "confirmedTime",
+            r.CONFIRMED_GRADE   AS "confirmedGrade",
+            r.CONFIRMED_CATEGORY_ID AS "confirmedCategoryId",
+            r.CREATE_TIME AS "createTime",
+            COALESCE(cr.RULE_NAME, '') AS "ruleName",
+            COALESCE(g.GRADE_NAME, '') AS "gradeName",
+            COALESCE(cc.CATEGORY_NAME, '') AS "categoryName"
+        FROM DG_CLASSIFICATION_SCAN_RESULT r
+        LEFT JOIN DG_CLASSIFICATION_RULE cr ON r.RULE_ID = cr.ID
+        LEFT JOIN DG_CLASSIFICATION_GRADE g ON r.MATCHED_GRADE = g.GRADE_CODE
+        LEFT JOIN DG_CLASSIFICATION_CATEGORY cc ON r.MATCHED_CATEGORY_ID = cc.ID
+        WHERE r.ID = #{id}
+    </select>
+
+    <!--
+        批量新增扫描结果
+        【P0 修复 2026-07-29】原 <foreach separator=";"> 生成 "INSERT;INSERT;..." 多语句序列，
+              Oracle JDBC 不支持分号分隔的多语句执行（ORA-00911: invalid character）。
+              改为 UNION ALL 将多行组装为单条 INSERT ... SELECT，序列通过 SEQ.NEXTVAL 逐行取号。
+        【2026-09-01 修正】注释声称 UNION ALL 但实现仍为 INSERT ALL：INSERT ALL 的 VALUES 子句禁止序列
+              （ORA-02287），多行时序列仅求值一次（ORA-00001 主键冲突）。改为外层 SELECT NEXTVAL + 内层 UNION ALL。
+    -->
+    <insert id="batchInsert" parameterType="java.util.List">
+        INSERT INTO DG_CLASSIFICATION_SCAN_RESULT (ID, TASK_ID, RULE_ID, TABLE_NAME, COLUMN_NAME, SCOPE_TYPE, MATCHED_GRADE, MATCHED_CATEGORY_ID, MATCH_REASON, CONFIRM_STATUS, CREATE_TIME)
+        SELECT SEQ_CLASSIFICATION_SCAN_RESULT.NEXTVAL, t.taskId, t.ruleId, t.tableName, t.columnName, t.scopeType, t.matchedGrade, t.matchedCategoryId, t.matchReason, 'PENDING', SYSDATE
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.taskId,jdbcType=NUMERIC} AS taskId, #{item.ruleId,jdbcType=NUMERIC} AS ruleId, #{item.tableName,jdbcType=VARCHAR} AS tableName, #{item.columnName,jdbcType=VARCHAR} AS columnName, #{item.scopeType,jdbcType=VARCHAR} AS scopeType, #{item.matchedGrade,jdbcType=VARCHAR} AS matchedGrade, #{item.matchedCategoryId,jdbcType=NUMERIC} AS matchedCategoryId, #{item.matchReason,jdbcType=VARCHAR} AS matchReason FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+    <!-- 确认扫描结果 -->
+    <update id="confirm">
+        UPDATE DG_CLASSIFICATION_SCAN_RESULT
+        SET
+            CONFIRM_STATUS      = #{confirmStatus},
+            CONFIRMED_BY        = #{confirmedBy},
+            CONFIRMED_GRADE     = #{confirmedGrade},
+            CONFIRMED_CATEGORY_ID = #{confirmedCategoryId},
+            CONFIRMED_TIME      = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 批量确认 -->
+    <update id="batchConfirm">
+        UPDATE DG_CLASSIFICATION_SCAN_RESULT
+        SET
+            CONFIRM_STATUS      = #{confirmStatus},
+            CONFIRMED_BY        = #{confirmedBy},
+            CONFIRMED_GRADE     = #{confirmedGrade},
+            CONFIRMED_CATEGORY_ID = #{confirmedCategoryId},
+            CONFIRMED_TIME      = SYSDATE
+        WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <!-- 按任务ID删除 -->
+    <delete id="deleteByTaskId" parameterType="long">
+        DELETE FROM DG_CLASSIFICATION_SCAN_RESULT WHERE TASK_ID = #{taskId}
+    </delete>
+
+    <!-- ======================== [GovernanceScore] 评分专用统计 ======================== -->
+
+    <!--
+        统计已分级字段数（去重，按 TABLE_NAME+COLUMN_NAME 组合键）
+        【P1 修复 2026-07-29】原 SQL 使用 COUNT(*)，同一 TABLE_NAME+COLUMN_NAME 可能
+        被多个 TASK/RULE 扫描到产生多条记录，COUNT(*) 重复计数导致"已分级字段覆盖率"虚高。
+        修复：改为 COUNT(DISTINCT TABLE_NAME || '|' || COALESCE(COLUMN_NAME, '')) 按字段组合键去重。
+    -->
+    <select id="countClassifiedFieldsByTables" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME || '|' || COALESCE(COLUMN_NAME, ''))
+        FROM DG_CLASSIFICATION_SCAN_RESULT
+        WHERE MATCHED_GRADE IS NOT NULL AND TRIM(MATCHED_GRADE) != ''
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+
+    <!--
+        统计高等级分级字段数（去重，按 TABLE_NAME+COLUMN_NAME 组合键）
+        【P1 修复 2026-07-29】同 countClassifiedFieldsByTables，COUNT(*) 未去重导致
+        敏感字段数虚高，影响安全维度评分。改为 COUNT(DISTINCT TABLE_NAME || '|' || COLUMN_NAME) 去重。
+    -->
+    <select id="countHighLevelFieldsByTables" resultType="int">
+        SELECT COUNT(DISTINCT TABLE_NAME || '|' || COALESCE(COLUMN_NAME, ''))
+        FROM DG_CLASSIFICATION_SCAN_RESULT
+        WHERE MATCHED_GRADE IS NOT NULL AND TRIM(MATCHED_GRADE) != ''
+          AND MATCHED_GRADE IN ('SECRET', 'CONFIDENTIAL', 'TOP_SECRET')
+        <if test="tables != null and tables.size() > 0">
+            AND TABLE_NAME IN
+            <foreach collection="tables" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </select>
+</mapper>

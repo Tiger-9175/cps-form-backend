@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    MdmDomainMapper - 主数据域管理 Mapper
+    功能说明：
+        管理主数据域（MDM Domain）的增删改查操作，
+        包括域下属性定义、编码规则、原子自增序列。
+        支持按关键字模糊搜索域。
+    所属表：DG_MDM_DOMAIN / DG_MDM_ATTRIBUTE_DEF / DG_MDM_CODE_RULE
+    命名空间：avicit.form.datagovernance.mdm.dao.MdmDomainDao
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmDomainDao">
+
+    <!-- ======================== DG_MDM_DOMAIN 主数据域 ======================== -->
+
+    <!-- 查询所有主数据域（支持关键字模糊搜索） -->
+    <select id="findAllDomains" parameterType="string" resultType="avicit.form.datagovernance.mdm.entity.MdmDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ICON            AS "icon",
+            SORT_ORDER      AS "sortOrder",
+            COALESCE(OWNER_USER, '')  AS "ownerUser",
+            COALESCE(STATUS, 'ACTIVE') AS "status",
+            BUSINESS_DOMAIN_CODE   AS "businessDomainCode",
+            BUSINESS_DOMAIN_NAME   AS "businessDomainName",
+            SECURITY_GRADE_CODE    AS "securityGradeCode",
+            SECURITY_GRADE_NAME    AS "securityGradeName",
+            META_TABLE_ID          AS "metaTableId",
+            STANDARD_ITEM_ID       AS "standardItemId",
+            ASSET_CATALOG_ID       AS "assetCatalogId",
+            ASSET_CATALOG_NAME     AS "assetCatalogName",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_DOMAIN
+        <where>
+            <if test="keyword != null and keyword != ''">
+                DOMAIN_NAME LIKE '%' || #{keyword} || '%'
+                OR DOMAIN_CODE LIKE '%' || #{keyword} || '%'
+            </if>
+        </where>
+        ORDER BY UPDATE_TIME DESC, ID ASC
+    </select>
+
+    <!-- 根据ID查询主数据域 -->
+    <select id="findDomainById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ICON            AS "icon",
+            SORT_ORDER      AS "sortOrder",
+            COALESCE(OWNER_USER, '')  AS "ownerUser",
+            COALESCE(STATUS, 'ACTIVE') AS "status",
+            BUSINESS_DOMAIN_CODE   AS "businessDomainCode",
+            BUSINESS_DOMAIN_NAME   AS "businessDomainName",
+            SECURITY_GRADE_CODE    AS "securityGradeCode",
+            SECURITY_GRADE_NAME    AS "securityGradeName",
+            META_TABLE_ID          AS "metaTableId",
+            STANDARD_ITEM_ID       AS "standardItemId",
+            ASSET_CATALOG_ID       AS "assetCatalogId",
+            ASSET_CATALOG_NAME     AS "assetCatalogName",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_DOMAIN
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据编码查询主数据域 -->
+    <select id="findDomainByCode" parameterType="string" resultType="avicit.form.datagovernance.mdm.entity.MdmDomain">
+        SELECT
+            ID              AS "id",
+            DOMAIN_CODE     AS "domainCode",
+            DOMAIN_NAME     AS "domainName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            ICON            AS "icon",
+            SORT_ORDER      AS "sortOrder",
+            COALESCE(OWNER_USER, '')  AS "ownerUser",
+            COALESCE(STATUS, 'ACTIVE') AS "status",
+            BUSINESS_DOMAIN_CODE   AS "businessDomainCode",
+            BUSINESS_DOMAIN_NAME   AS "businessDomainName",
+            SECURITY_GRADE_CODE    AS "securityGradeCode",
+            SECURITY_GRADE_NAME    AS "securityGradeName",
+            META_TABLE_ID          AS "metaTableId",
+            STANDARD_ITEM_ID       AS "standardItemId",
+            ASSET_CATALOG_ID       AS "assetCatalogId",
+            ASSET_CATALOG_NAME     AS "assetCatalogName",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_DOMAIN
+        WHERE DOMAIN_CODE = #{domainCode}
+    </select>
+
+    <!-- 新增主数据域 -->
+    <insert id="insertDomain">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_DOMAIN.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_DOMAIN (
+            ID, DOMAIN_CODE, DOMAIN_NAME, DESCRIPTION, ICON, SORT_ORDER,
+            OWNER_USER, STATUS,
+            BUSINESS_DOMAIN_CODE, BUSINESS_DOMAIN_NAME,
+            SECURITY_GRADE_CODE, SECURITY_GRADE_NAME,
+            META_TABLE_ID, STANDARD_ITEM_ID,
+            ASSET_CATALOG_ID, ASSET_CATALOG_NAME,
+            CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainCode}, #{domainName}, #{description, jdbcType=VARCHAR}, #{icon, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC},
+            #{ownerUser, jdbcType=VARCHAR}, COALESCE(#{status, jdbcType=VARCHAR}, 'ACTIVE'),
+            #{businessDomainCode, jdbcType=VARCHAR}, #{businessDomainName, jdbcType=VARCHAR},
+            #{securityGradeCode, jdbcType=VARCHAR}, #{securityGradeName, jdbcType=VARCHAR},
+            #{metaTableId, jdbcType=NUMERIC}, #{standardItemId, jdbcType=NUMERIC},
+            #{assetCatalogId, jdbcType=NUMERIC}, #{assetCatalogName, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 更新主数据域 -->
+    <update id="updateDomain">
+        UPDATE DG_MDM_DOMAIN
+        SET
+            DOMAIN_CODE     = #{domainCode},
+            DOMAIN_NAME     = #{domainName},
+            DESCRIPTION     = #{description, jdbcType=VARCHAR},
+            ICON            = #{icon, jdbcType=VARCHAR},
+            SORT_ORDER      = #{sortOrder, jdbcType=NUMERIC},
+            OWNER_USER      = #{ownerUser, jdbcType=VARCHAR},
+            STATUS          = #{status, jdbcType=VARCHAR},
+            BUSINESS_DOMAIN_CODE   = #{businessDomainCode, jdbcType=VARCHAR},
+            BUSINESS_DOMAIN_NAME   = #{businessDomainName, jdbcType=VARCHAR},
+            SECURITY_GRADE_CODE    = #{securityGradeCode, jdbcType=VARCHAR},
+            SECURITY_GRADE_NAME    = #{securityGradeName, jdbcType=VARCHAR},
+            META_TABLE_ID          = #{metaTableId, jdbcType=NUMERIC},
+            STANDARD_ITEM_ID       = #{standardItemId, jdbcType=NUMERIC},
+            ASSET_CATALOG_ID       = #{assetCatalogId, jdbcType=NUMERIC},
+            ASSET_CATALOG_NAME     = #{assetCatalogName, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除主数据域 -->
+    <delete id="deleteDomain" parameterType="long">
+        DELETE FROM DG_MDM_DOMAIN WHERE ID = #{id}
+    </delete>
+
+    <!-- ======================== DG_MDM_ATTRIBUTE_DEF 属性定义 ======================== -->
+
+    <!-- 查询域下的所有属性定义 -->
+    <select id="findAttributesByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmAttributeDef">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            ATTR_CODE       AS "attrCode",
+            ATTR_NAME       AS "attrName",
+            ATTR_TYPE       AS "attrType",
+            COALESCE(DATA_TYPE, 'VARCHAR2')  AS "dataType",
+            DATA_LENGTH     AS "length",
+            DATA_PRECISION  AS "precision",
+            COALESCE(IS_REQUIRED, 'N')       AS "isRequired",
+            COALESCE(IS_PRIMARY, 'N')        AS "isPrimary",
+            SORT_ORDER      AS "sortOrder",
+            COALESCE(DESCRIPTION, '')        AS "description",
+            COALESCE(SOURCE_TYPE, 'MANUAL')  AS "sourceType",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_ATTRIBUTE_DEF
+        WHERE DOMAIN_ID = #{domainId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!-- 按ID查询属性定义 -->
+    <select id="findAttributeById" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmAttributeDef">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            ATTR_CODE       AS "attrCode",
+            ATTR_NAME       AS "attrName",
+            ATTR_TYPE       AS "attrType",
+            COALESCE(DATA_TYPE, 'VARCHAR2')  AS "dataType",
+            DATA_LENGTH     AS "length",
+            DATA_PRECISION  AS "precision",
+            COALESCE(IS_REQUIRED, 'N')       AS "isRequired",
+            COALESCE(IS_PRIMARY, 'N')        AS "isPrimary",
+            SORT_ORDER      AS "sortOrder",
+            COALESCE(DESCRIPTION, '')        AS "description",
+            COALESCE(SOURCE_TYPE, 'MANUAL')  AS "sourceType"
+        FROM DG_MDM_ATTRIBUTE_DEF
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增属性定义 -->
+    <insert id="insertAttribute">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_ATTRIBUTE_DEF.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_ATTRIBUTE_DEF (
+            ID, DOMAIN_ID, ATTR_CODE, ATTR_NAME, ATTR_TYPE,
+            DATA_TYPE, DATA_LENGTH, DATA_PRECISION,
+            IS_REQUIRED, IS_PRIMARY, SORT_ORDER, DESCRIPTION, SOURCE_TYPE,
+            CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainId}, #{attrCode}, #{attrName}, #{attrType, jdbcType=VARCHAR},
+            #{dataType, jdbcType=VARCHAR}, #{length, jdbcType=NUMERIC}, #{precision, jdbcType=NUMERIC},
+            #{isRequired, jdbcType=VARCHAR}, #{isPrimary, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC}, #{description, jdbcType=VARCHAR},
+            COALESCE(#{sourceType, jdbcType=VARCHAR}, 'MANUAL'),
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 更新属性定义 -->
+    <update id="updateAttribute">
+        UPDATE DG_MDM_ATTRIBUTE_DEF
+        SET
+            ATTR_CODE       = #{attrCode},
+            ATTR_NAME       = #{attrName},
+            ATTR_TYPE       = #{attrType, jdbcType=VARCHAR},
+            DATA_TYPE       = #{dataType, jdbcType=VARCHAR},
+            DATA_LENGTH     = #{length, jdbcType=NUMERIC},
+            DATA_PRECISION  = #{precision, jdbcType=NUMERIC},
+            IS_REQUIRED     = #{isRequired, jdbcType=VARCHAR},
+            IS_PRIMARY      = #{isPrimary, jdbcType=VARCHAR},
+            SORT_ORDER      = #{sortOrder, jdbcType=NUMERIC},
+            DESCRIPTION     = #{description, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 删除属性定义 -->
+    <delete id="deleteAttribute" parameterType="long">
+        DELETE FROM DG_MDM_ATTRIBUTE_DEF WHERE ID = #{id}
+    </delete>
+
+    <!-- 更新属性排序 -->
+    <update id="updateAttributeSort">
+        UPDATE DG_MDM_ATTRIBUTE_DEF
+        SET SORT_ORDER = #{sortOrder}, UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- ======================== DG_MDM_CODE_RULE 编码规则 ======================== -->
+
+    <!-- 查询域下的编码规则 -->
+    <select id="findCodeRuleByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmCodeRule">
+        SELECT
+            ID              AS "id",
+            DOMAIN_ID       AS "domainId",
+            COALESCE(RULE_TYPE, 'AUTO')      AS "ruleType",
+            COALESCE(PREFIX, '')             AS "prefix",
+            COALESCE(DATE_FORMAT, 'yyyyMMdd') AS "dateFormat",
+            SEQ_LENGTH      AS "seqLength",
+            CURRENT_SEQ     AS "currentSeq",
+            COALESCE(SEPARATOR, '')          AS "separator",
+            COALESCE(DESCRIPTION, '')        AS "description",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_MDM_CODE_RULE
+        WHERE DOMAIN_ID = #{domainId}
+    </select>
+
+    <!-- 新增编码规则 -->
+    <insert id="insertCodeRule">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_MDM_CODE_RULE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_MDM_CODE_RULE (
+            ID, DOMAIN_ID, RULE_TYPE, PREFIX, DATE_FORMAT,
+            SEQ_LENGTH, CURRENT_SEQ, SEPARATOR, DESCRIPTION,
+            CREATE_TIME
+        ) VALUES (
+            #{id}, #{domainId}, #{ruleType, jdbcType=VARCHAR}, #{prefix, jdbcType=VARCHAR}, #{dateFormat, jdbcType=VARCHAR},
+            #{seqLength, jdbcType=NUMERIC}, COALESCE(#{currentSeq, jdbcType=NUMERIC}, 0), #{separator, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 更新编码规则 -->
+    <update id="updateCodeRule">
+        UPDATE DG_MDM_CODE_RULE
+        SET
+            RULE_TYPE       = #{ruleType, jdbcType=VARCHAR},
+            PREFIX          = #{prefix, jdbcType=VARCHAR},
+            DATE_FORMAT     = #{dateFormat, jdbcType=VARCHAR},
+            SEQ_LENGTH      = #{seqLength, jdbcType=NUMERIC},
+            CURRENT_SEQ     = #{currentSeq, jdbcType=NUMERIC},
+            SEPARATOR       = #{separator, jdbcType=VARCHAR},
+            DESCRIPTION     = #{description, jdbcType=VARCHAR},
+            UPDATE_TIME     = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 原子自增序列号（SELECT FOR UPDATE 加行锁防并发） -->
+    <select id="incrementSeqForUpdate" parameterType="long" resultType="long">
+        SELECT CURRENT_SEQ
+        FROM DG_MDM_CODE_RULE
+        WHERE ID = #{ruleId}
+        FOR UPDATE
+    </select>
+
+    <!-- ======================== 统计 ======================== -->
+
+    <!-- 统计域下记录数 -->
+    <select id="countRecordsByDomainId" parameterType="long" resultType="int">
+        SELECT COUNT(1) FROM DG_MDM_RECORD WHERE DOMAIN_ID = #{domainId}
+    </select>
+
+</mapper>

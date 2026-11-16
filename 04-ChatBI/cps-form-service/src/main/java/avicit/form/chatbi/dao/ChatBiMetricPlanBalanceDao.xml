@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricPlanBalanceDao">
+
+    <!-- 与「计划均衡.xlsx」列一一对应；日期统一为 YYYY-MM-DD -->
+    <select id="findAll" resultType="java.util.LinkedHashMap">
+        SELECT SEQ_NO                              AS "序号",
+               TASK_DESC                           AS "任务描述",
+               OWNER_NAME                          AS "责任人",
+               WORKLOAD                            AS "任务量",
+               TO_CHAR(START_DATE, 'YYYY-MM-DD')   AS "开始时间",
+               TO_CHAR(END_DATE, 'YYYY-MM-DD')     AS "结束时间",
+               DURATION_DAYS                       AS "工期天数"
+          FROM CHATBI_METRIC_PLAN_BALANCE
+         ORDER BY SEQ_NO
+    </select>
+
+</mapper>

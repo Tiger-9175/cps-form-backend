@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.QualitySpcResultMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        RULE_ID                     AS "ruleId",
+        COALESCE(TABLE_NAME, '')    AS "tableName",
+        COALESCE(TO_CHAR(CHECK_DATE, 'YYYY-MM-DD'), '') AS "checkDate",
+        CHECK_COUNT                                     AS "checkCount",
+        FAIL_COUNT                                      AS "failCount",
+        FAIL_RATE                                       AS "failRate",
+        UCL                                             AS "ucl",
+        LCL                                             AS "lcl",
+        CL                                              AS "cl",
+        SIGMA_LEVEL                                     AS "sigmaLevel",
+        COALESCE(IS_OUT_OF_CONTROL, '') AS "isOutOfControl",
+        COALESCE(OUT_OF_CONTROL_RULE, '') AS "outOfControlRule",
+        COALESCE(TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.QualitySpcResult">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_SPC_RESULT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_SPC_RESULT (
+            ID, RULE_ID, TABLE_NAME, CHECK_DATE, CHECK_COUNT, FAIL_COUNT, FAIL_RATE,
+            UCL, LCL, CL, SIGMA_LEVEL, IS_OUT_OF_CONTROL, OUT_OF_CONTROL_RULE, CREATE_TIME
+        ) VALUES (
+            #{id}, #{ruleId,jdbcType=NUMERIC}, #{tableName,jdbcType=VARCHAR},
+            TO_DATE(#{checkDate,jdbcType=VARCHAR}, 'YYYY-MM-DD'),
+            #{checkCount,jdbcType=NUMERIC}, #{failCount,jdbcType=NUMERIC}, #{failRate,jdbcType=NUMERIC},
+            #{ucl,jdbcType=NUMERIC}, #{lcl,jdbcType=NUMERIC}, #{cl,jdbcType=NUMERIC}, #{sigmaLevel,jdbcType=NUMERIC},
+            #{isOutOfControl,jdbcType=VARCHAR}, #{outOfControlRule,jdbcType=VARCHAR},
+            TO_DATE(#{createTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS')
+        )
+    </insert>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_QUALITY_SPC_RESULT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualitySpcResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_SPC_RESULT
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.QualitySpcResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_SPC_RESULT
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.QualitySpcResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_SPC_RESULT
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_QUALITY_SPC_RESULT
+    </select>
+
+</mapper>

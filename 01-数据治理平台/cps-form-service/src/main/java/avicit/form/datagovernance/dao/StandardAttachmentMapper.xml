@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.StandardAttachmentDao">
+
+    <sql id="Base_Column_List_NoBlob">
+        ID, ITEM_ID, FILE_NAME, FILE_TYPE, FILE_SIZE,
+        PARSE_STATUS, UPLOAD_TIME, UPLOAD_BY
+    </sql>
+
+    <sql id="Blob_Column">
+        FILE_BLOB, PARSE_RESULT
+    </sql>
+
+    <select id="selectById" resultType="java.util.HashMap">
+        SELECT <include refid="Base_Column_List_NoBlob" />, PARSE_RESULT
+        FROM DG_STANDARD_ATTACHMENT WHERE ID = #{id}
+    </select>
+
+    <select id="selectByPage" resultType="java.util.HashMap">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT <include refid="Base_Column_List_NoBlob" />
+                FROM DG_STANDARD_ATTACHMENT
+                <where>
+                    <if test="keyword != null and keyword != ''">
+                        AND FILE_NAME LIKE '%' || #{keyword} || '%'
+                    </if>
+                    <if test="parseStatus != null and parseStatus != ''">
+                        AND PARSE_STATUS = #{parseStatus}
+                    </if>
+                </where>
+                ORDER BY UPLOAD_TIME DESC
+            ) T
+            <if test="limit != null and limit &gt; 0">
+                <![CDATA[ WHERE ROWNUM <= #{offset} + #{limit} ]]>
+            </if>
+        )
+        <if test="limit != null and limit &gt; 0">
+            <![CDATA[ WHERE "rn" > #{offset} ]]>
+        </if>
+    </select>
+
+    <select id="countByPage" resultType="int">
+        SELECT COUNT(*) FROM DG_STANDARD_ATTACHMENT
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND FILE_NAME LIKE '%' || #{keyword} || '%'
+            </if>
+            <if test="parseStatus != null and parseStatus != ''">
+                AND PARSE_STATUS = #{parseStatus}
+            </if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="java.util.Map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_STANDARD_ATTACHMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_STANDARD_ATTACHMENT (
+            ID, ITEM_ID, FILE_NAME, FILE_TYPE, FILE_SIZE,
+            FILE_BLOB, PARSE_STATUS, PARSE_RESULT,
+            UPLOAD_TIME, UPLOAD_BY
+        ) VALUES (
+            #{id, jdbcType=NUMERIC}, #{itemId, jdbcType=NUMERIC},
+            #{fileName, jdbcType=VARCHAR}, #{fileType, jdbcType=VARCHAR}, #{fileSize, jdbcType=NUMERIC},
+            #{fileBlob, jdbcType=BLOB}, #{parseStatus, jdbcType=VARCHAR},
+            #{parseResult, jdbcType=CLOB},
+            TO_TIMESTAMP(#{uploadTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{uploadBy, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateParseResult">
+        UPDATE DG_STANDARD_ATTACHMENT
+        SET PARSE_STATUS = #{parseStatus},
+            PARSE_RESULT = #{parseResult, jdbcType=CLOB}
+        WHERE ID = #{id}
+    </update>
+
+    <update id="updateItemId">
+        UPDATE DG_STANDARD_ATTACHMENT
+        SET ITEM_ID = #{itemId}
+        WHERE ID = #{id}
+    </update>
+
+    <select id="selectBlobById" resultType="java.util.HashMap">
+        SELECT ID, FILE_NAME, FILE_TYPE, <include refid="Blob_Column" />
+        FROM DG_STANDARD_ATTACHMENT WHERE ID = #{id}
+    </select>
+
+    <delete id="delete">
+        DELETE FROM DG_STANDARD_ATTACHMENT WHERE ID = #{id}
+    </delete>
+
+</mapper>

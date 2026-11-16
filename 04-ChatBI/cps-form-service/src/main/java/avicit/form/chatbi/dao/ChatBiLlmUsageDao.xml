@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiLlmUsageDao">
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiLlmUsage">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_LLM_USAGE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_LLM_USAGE (
+            ID, USER_ID, CONVERSATION_ID, PURPOSE, MODEL, PROMPT_VERSION,
+            PROMPT_TOKENS, COMPLETION_TOKENS, TOTAL_TOKENS, COST,
+            LATENCY_MS, SUCCESS, ERROR_MSG, CREATE_TIME
+        ) VALUES (
+            #{id}, #{userId, jdbcType=VARCHAR}, #{conversationId, jdbcType=VARCHAR},
+            #{purpose, jdbcType=VARCHAR}, #{model, jdbcType=VARCHAR},
+            #{promptVersion, jdbcType=VARCHAR},
+            #{promptTokens, jdbcType=NUMERIC}, #{completionTokens, jdbcType=NUMERIC},
+            #{totalTokens, jdbcType=NUMERIC}, #{cost, jdbcType=NUMERIC},
+            #{latencyMs, jdbcType=NUMERIC}, #{success, jdbcType=VARCHAR},
+            #{errorMsg, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <sql id="rangeWhere">
+        WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+        <if test="userId != null and userId != ''">
+            AND USER_ID = #{userId}
+        </if>
+    </sql>
+
+    <select id="stats" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(1) AS "calls",
+               NVL(SUM(CASE WHEN SUCCESS = 'Y' THEN 1 ELSE 0 END), 0) AS "successCalls",
+               NVL(SUM(PROMPT_TOKENS), 0) AS "promptTokens",
+               NVL(SUM(COMPLETION_TOKENS), 0) AS "completionTokens",
+               NVL(SUM(TOTAL_TOKENS), 0) AS "totalTokens",
+               NVL(ROUND(SUM(COST), 6), 0) AS "cost",
+               NVL(ROUND(AVG(LATENCY_MS)), 0) AS "avgLatencyMs"
+          FROM CHATBI_LLM_USAGE
+        <include refid="rangeWhere"/>
+    </select>
+
+    <select id="byPurpose" resultType="java.util.LinkedHashMap">
+        SELECT NVL(PURPOSE, 'unknown') AS "purpose",
+               COUNT(1) AS "calls",
+               NVL(SUM(TOTAL_TOKENS), 0) AS "totalTokens",
+               NVL(ROUND(SUM(COST), 6), 0) AS "cost"
+          FROM CHATBI_LLM_USAGE
+        <include refid="rangeWhere"/>
+         GROUP BY PURPOSE
+         ORDER BY COUNT(1) DESC
+    </select>
+
+    <select id="byDay" resultType="java.util.LinkedHashMap">
+        SELECT TO_CHAR(TRUNC(CREATE_TIME), 'MM-DD') AS "day",
+               COUNT(1) AS "calls",
+               NVL(SUM(TOTAL_TOKENS), 0) AS "totalTokens",
+               NVL(ROUND(SUM(COST), 6), 0) AS "cost"
+          FROM CHATBI_LLM_USAGE
+        <include refid="rangeWhere"/>
+         GROUP BY TRUNC(CREATE_TIME)
+         ORDER BY TRUNC(CREATE_TIME)
+    </select>
+
+    <select id="byPromptVersion" resultType="java.util.LinkedHashMap">
+        SELECT NVL(PROMPT_VERSION, 'unknown') AS "promptVersion",
+               COUNT(1) AS "calls",
+               NVL(SUM(TOTAL_TOKENS), 0) AS "totalTokens",
+               NVL(ROUND(SUM(COST), 6), 0) AS "cost"
+          FROM CHATBI_LLM_USAGE
+        <include refid="rangeWhere"/>
+         GROUP BY PROMPT_VERSION
+         ORDER BY COUNT(1) DESC
+    </select>
+
+    <select id="recent" resultType="avicit.form.chatbi.entity.ChatBiLlmUsage">
+        SELECT * FROM (
+            SELECT ID                AS "id",
+                   USER_ID           AS "userId",
+                   CONVERSATION_ID   AS "conversationId",
+                   PURPOSE           AS "purpose",
+                   MODEL             AS "model",
+                   PROMPT_VERSION    AS "promptVersion",
+                   PROMPT_TOKENS     AS "promptTokens",
+                   COMPLETION_TOKENS AS "completionTokens",
+                   TOTAL_TOKENS      AS "totalTokens",
+                   COST              AS "cost",
+                   LATENCY_MS        AS "latencyMs",
+                   SUCCESS           AS "success",
+                   ERROR_MSG         AS "errorMsg",
+                   CREATE_TIME       AS "createTime"
+              FROM CHATBI_LLM_USAGE
+             WHERE 1 = 1
+            <if test="userId != null and userId != ''">
+                AND USER_ID = #{userId}
+            </if>
+             ORDER BY ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+</mapper>

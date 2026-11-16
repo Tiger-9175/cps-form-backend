@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.QualityCheckTaskDao">
+
+    <insert id="insert">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_CHECK_TASK.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_CHECK_TASK (
+            ID, TASK_NAME, CHECK_MODE, SCOPE_TYPE, SCOPE_CONFIG, RULE_CONFIG,
+            STATUS, TOTAL_RULES, TOTAL_TABLES, OPERATOR, START_TIME, CREATE_TIME,
+            SCOPE_SOURCE, TEMPLATE_ID, TIMEOUT_MINUTES
+        ) VALUES (
+            #{id}, #{taskName,jdbcType=VARCHAR}, #{checkMode,jdbcType=VARCHAR},
+            #{scopeType,jdbcType=VARCHAR}, #{scopeConfig,jdbcType=VARCHAR}, #{ruleConfig,jdbcType=VARCHAR},
+            'RUNNING', #{totalRules,jdbcType=NUMERIC}, #{totalTables,jdbcType=NUMERIC},
+            #{operator,jdbcType=VARCHAR}, SYSDATE, SYSDATE,
+            #{scopeSource,jdbcType=VARCHAR}, #{templateId,jdbcType=NUMERIC},
+            NVL(#{timeoutMinutes,jdbcType=NUMERIC}, 120)
+        )
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE DG_QUALITY_CHECK_TASK SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+
+    <update id="updateProgress">
+        UPDATE DG_QUALITY_CHECK_TASK SET
+            COMPLETED_RULES = #{completedRules},
+            CHECKED_TABLES = #{checkedTables},
+            ISSUES_FOUND = #{issuesFound}
+        WHERE ID = #{id}
+    </update>
+
+    <!-- V3.1 新增：回填任务总数元数据（异步提交时未知，检查开始后回填） -->
+    <update id="updateTotalMeta">
+        UPDATE DG_QUALITY_CHECK_TASK SET
+            TOTAL_RULES  = #{totalRules},
+            TOTAL_TABLES = #{totalTables}
+        WHERE ID = #{id}
+    </update>
+
+    <update id="finish">
+        UPDATE DG_QUALITY_CHECK_TASK SET
+            STATUS = #{status,jdbcType=VARCHAR},
+            END_TIME = SYSDATE
+            <if test="errorMsg != null and errorMsg != ''">,
+            ERROR_MSG = #{errorMsg,jdbcType=VARCHAR}</if>
+        WHERE ID = #{id}
+    </update>
+
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualityCheckTask">
+        SELECT
+            ID              AS "id",
+            TASK_NAME       AS "taskName",
+            CHECK_MODE      AS "checkMode",
+            SCOPE_TYPE      AS "scopeType",
+            SCOPE_CONFIG    AS "scopeConfig",
+            RULE_CONFIG     AS "ruleConfig",
+            STATUS          AS "status",
+            TOTAL_RULES     AS "totalRules",
+            COMPLETED_RULES AS "completedRules",
+            TOTAL_TABLES    AS "totalTables",
+            CHECKED_TABLES  AS "checkedTables",
+            ISSUES_FOUND    AS "issuesFound",
+            ERROR_MSG       AS "errorMsg",
+            OPERATOR        AS "operator",
+            START_TIME AS "startTime",
+            END_TIME AS "endTime",
+            CREATE_TIME AS "createTime",
+            SCOPE_SOURCE AS "scopeSource",
+            TEMPLATE_ID AS "templateId",
+            TIMEOUT_MINUTES AS "timeoutMinutes"
+        FROM DG_QUALITY_CHECK_TASK WHERE ID = #{id}
+    </select>
+
+    <!--
+        僵尸任务回收（P1-6）
+        说明：进程异常退出时任务会永久停留在 RUNNING。此处把超过阈值仍未结束的任务
+              置为 FAILED 并写明原因，避免"永远执行中"的任务在前端误导用户。
+              阈值取自任务自身的 TIMEOUT_MINUTES，缺省 120 分钟。
+        调用时机：创建新任务前、查询任务列表前（由 Service 层触发，轻量 UPDATE）。
+    -->
+    <update id="reclaimZombieTasks">
+        UPDATE DG_QUALITY_CHECK_TASK
+        SET STATUS = 'FAILED',
+            ERROR_MSG = '任务超时未完成，已由系统自动回收（超过 '
+                        || NVL(TIMEOUT_MINUTES, #{defaultTimeout}) || ' 分钟）',
+            END_TIME = SYSDATE
+        WHERE STATUS = 'RUNNING'
+          AND START_TIME IS NOT NULL
+          AND START_TIME &lt; SYSDATE - NVL(TIMEOUT_MINUTES, #{defaultTimeout}) / 1440
+    </update>
+
+    <select id="findByPage" resultType="avicit.form.datagovernance.entity.QualityCheckTask">
+        SELECT * FROM (
+            SELECT t.*, ROWNUM AS RN FROM (
+                SELECT
+                    ID              AS "id",
+                    TASK_NAME       AS "taskName",
+                    CHECK_MODE      AS "checkMode",
+                    SCOPE_TYPE      AS "scopeType",
+                    STATUS          AS "status",
+                    TOTAL_RULES     AS "totalRules",
+                    COMPLETED_RULES AS "completedRules",
+                    TOTAL_TABLES    AS "totalTables",
+                    ISSUES_FOUND    AS "issuesFound",
+                    ERROR_MSG       AS "errorMsg",
+                    OPERATOR        AS "operator",
+                    START_TIME AS "startTime",
+                    END_TIME AS "endTime",
+                    CREATE_TIME AS "createTime",
+                    SCOPE_SOURCE AS "scopeSource",
+                    TIMEOUT_MINUTES AS "timeoutMinutes"
+                FROM DG_QUALITY_CHECK_TASK
+                <where>
+                    <!-- 隐藏任务不出现在列表（2026-09-12）：用于忽略测试/无效任务，数据仍保留 -->
+                    AND NVL(HIDDEN, 0) = 0
+                    <if test="checkMode != null and checkMode != ''">
+                        AND CHECK_MODE = #{checkMode}
+                    </if>
+                    <!-- 状态过滤（2026-09-12）：由服务端筛选，替代原「前端仅过滤当前页」的写法 -->
+                    <if test="status != null and status != ''">
+                        AND STATUS = #{status}
+                    </if>
+                </where>
+                ORDER BY CREATE_TIME DESC
+            ) t WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE RN &gt; #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*) FROM DG_QUALITY_CHECK_TASK
+        <where>
+            <!-- 与 findByPage 保持一致：隐藏任务不计入总数 -->
+            AND NVL(HIDDEN, 0) = 0
+            <if test="checkMode != null and checkMode != ''">
+                AND CHECK_MODE = #{checkMode}
+            </if>
+            <!-- 状态过滤（2026-09-12）：必须与 findByPage 同步，否则「列表条数」与「总数」对不上 -->
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+    </select>
+
+    <!--
+        查询最新完成的检查任务
+        【P1 修复 2026-07-29】原 SQL ROWNUM = 1 在 ORDER BY END_TIME DESC 之前，
+        Oracle 先分配 ROWNUM 再排序，返回的不是真正最新的 COMPLETED 任务（R6 根因）。
+        修复：内层先 ORDER BY END_TIME DESC 排序，外层再 ROWNUM = 1 取第一条。
+    -->
+    <select id="findLatestCompleted" resultType="avicit.form.datagovernance.entity.QualityCheckTask">
+        SELECT * FROM (
+            SELECT
+                ID              AS "id",
+                TASK_NAME       AS "taskName",
+                CHECK_MODE      AS "checkMode",
+                SCOPE_TYPE      AS "scopeType",
+                STATUS          AS "status",
+                TOTAL_RULES     AS "totalRules",
+                COMPLETED_RULES AS "completedRules",
+                TOTAL_TABLES    AS "totalTables",
+                ISSUES_FOUND    AS "issuesFound",
+                ERROR_MSG       AS "errorMsg",
+                OPERATOR        AS "operator",
+                START_TIME AS "startTime",
+                END_TIME AS "endTime",
+                CREATE_TIME AS "createTime"
+            FROM DG_QUALITY_CHECK_TASK
+            WHERE STATUS = 'COMPLETED'
+            ORDER BY END_TIME DESC
+        ) WHERE ROWNUM = 1
+    </select>
+
+</mapper>

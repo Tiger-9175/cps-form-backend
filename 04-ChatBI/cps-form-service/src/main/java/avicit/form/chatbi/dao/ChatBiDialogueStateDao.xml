@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiDialogueStateDao">
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiDialogueState">
+        SELECT CONVERSATION_ID      AS "conversationId",
+               ACTIVE_METRIC_CODE   AS "activeMetricCode",
+               ACTIVE_METRIC_NAME   AS "activeMetricName",
+               ACTIVE_METRIC_VERSION AS "activeMetricVersion",
+               TIME_RANGE           AS "timeRange",
+               FILTERS_JSON         AS "filtersJson",
+               GROUP_BY_JSON        AS "groupByJson",
+               MEASURES_JSON        AS "measuresJson",
+               LAST_PLAN_JSON       AS "lastPlanJson",
+               LAST_INTENT          AS "lastIntent",
+               LAST_QUESTION        AS "lastQuestion",
+               UPDATE_TIME          AS "updateTime"
+          FROM CHATBI_DIALOGUE_STATE
+         WHERE CONVERSATION_ID = #{conversationId}
+    </select>
+
+    <update id="upsert">
+        MERGE INTO CHATBI_DIALOGUE_STATE t
+        USING (SELECT #{conversationId} AS CONVERSATION_ID FROM DUAL) s
+           ON (t.CONVERSATION_ID = s.CONVERSATION_ID)
+         WHEN MATCHED THEN UPDATE SET
+              t.ACTIVE_METRIC_CODE = #{activeMetricCode, jdbcType=VARCHAR},
+              t.ACTIVE_METRIC_NAME = #{activeMetricName, jdbcType=VARCHAR},
+              t.ACTIVE_METRIC_VERSION = #{activeMetricVersion, jdbcType=VARCHAR},
+              t.TIME_RANGE = #{timeRange, jdbcType=VARCHAR},
+              t.FILTERS_JSON = #{filtersJson, jdbcType=CLOB},
+              t.GROUP_BY_JSON = #{groupByJson, jdbcType=CLOB},
+              t.MEASURES_JSON = #{measuresJson, jdbcType=CLOB},
+              t.LAST_PLAN_JSON = #{lastPlanJson, jdbcType=CLOB},
+              t.LAST_INTENT = #{lastIntent, jdbcType=VARCHAR},
+              t.LAST_QUESTION = #{lastQuestion, jdbcType=VARCHAR},
+              t.UPDATE_TIME = SYSDATE
+         WHEN NOT MATCHED THEN INSERT (
+              CONVERSATION_ID, ACTIVE_METRIC_CODE, ACTIVE_METRIC_NAME, ACTIVE_METRIC_VERSION,
+              TIME_RANGE, FILTERS_JSON, GROUP_BY_JSON, MEASURES_JSON, LAST_PLAN_JSON,
+              LAST_INTENT, LAST_QUESTION, UPDATE_TIME
+         ) VALUES (
+              #{conversationId}, #{activeMetricCode, jdbcType=VARCHAR},
+              #{activeMetricName, jdbcType=VARCHAR}, #{activeMetricVersion, jdbcType=VARCHAR},
+              #{timeRange, jdbcType=VARCHAR}, #{filtersJson, jdbcType=CLOB},
+              #{groupByJson, jdbcType=CLOB}, #{measuresJson, jdbcType=CLOB},
+              #{lastPlanJson, jdbcType=CLOB}, #{lastIntent, jdbcType=VARCHAR},
+              #{lastQuestion, jdbcType=VARCHAR}, SYSDATE
+         )
+    </update>
+
+    <delete id="delete">
+        DELETE FROM CHATBI_DIALOGUE_STATE WHERE CONVERSATION_ID = #{conversationId}
+    </delete>
+
+</mapper>

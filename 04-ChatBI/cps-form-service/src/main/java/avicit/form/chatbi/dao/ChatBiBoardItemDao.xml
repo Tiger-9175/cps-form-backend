@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  看板图表项 Mapper
+  payloadJson 为 CLOB：MyBatis 默认按 String 处理，读写均可用。
+-->
+<mapper namespace="avicit.form.chatbi.dao.ChatBiBoardItemDao">
+
+    <sql id="cols">
+        i.ID           AS "id",
+        i.BOARD_ID     AS "boardId",
+        i.QUESTION     AS "question",
+        i.SQL_TEXT     AS "sqlText",
+        i.CHART_TYPE   AS "chartType",
+        i.PAYLOAD_JSON AS "payloadJson",
+        i.CREATE_BY    AS "createBy",
+        TO_CHAR(i.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        i.UPDATE_BY    AS "updateBy",
+        TO_CHAR(i.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findByBoardId" resultType="avicit.form.chatbi.entity.ChatBiBoardItem">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_BOARD_ITEM i
+         WHERE i.BOARD_ID = #{boardId}
+         ORDER BY i.ID
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiBoardItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_BOARD_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_BOARD_ITEM (
+            ID, BOARD_ID, QUESTION, SQL_TEXT, CHART_TYPE, PAYLOAD_JSON,
+            CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{boardId}, #{question, jdbcType=VARCHAR}, #{sqlText, jdbcType=VARCHAR},
+            #{chartType, jdbcType=VARCHAR}, #{payloadJson, jdbcType=CLOB},
+            #{createBy, jdbcType=VARCHAR}, SYSDATE, #{createBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <update id="updatePayload">
+        UPDATE CHATBI_BOARD_ITEM i
+           SET i.CHART_TYPE   = #{chartType, jdbcType=VARCHAR},
+               i.PAYLOAD_JSON = #{payloadJson, jdbcType=CLOB},
+               i.UPDATE_BY    = #{updateBy, jdbcType=VARCHAR},
+               i.UPDATE_TIME  = SYSDATE
+         WHERE i.ID = #{id}
+           AND EXISTS (
+                SELECT 1 FROM CHATBI_BOARD b
+                 WHERE b.ID = i.BOARD_ID
+                   AND b.OWNER_USER_ID = #{userId}
+                   AND b.DEL_FLAG = '0'
+               )
+    </update>
+
+    <delete id="deleteByIdAndOwner">
+        DELETE FROM CHATBI_BOARD_ITEM i
+         WHERE i.ID = #{id}
+           AND EXISTS (
+                SELECT 1 FROM CHATBI_BOARD b
+                 WHERE b.ID = i.BOARD_ID
+                   AND b.OWNER_USER_ID = #{userId}
+                   AND b.DEL_FLAG = '0'
+               )
+    </delete>
+
+    <select id="countByBoardId" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_BOARD_ITEM i WHERE i.BOARD_ID = #{boardId}
+    </select>
+</mapper>

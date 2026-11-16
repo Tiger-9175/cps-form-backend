@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetInventorySnapshotMapper - 资产盘点快照 Mapper
+    功能说明：
+        管理定时或手动触发的资产盘点快照，记录某时刻资产总览统计
+        （各级别数量、已打标数、已确权数、平均质量分等）。
+        支持全量查询、按ID查询、查询最新快照、新建快照、分页查询。
+        触发方式：manual-手动 / schedule-定时。
+    所属表：DG_ASSET_INVENTORY_SNAPSHOT
+    主键序列：SEQ_ASSET_INVENTORY_SNAPSHOT
+    命名空间：avicit.form.datagovernance.dao.AssetInventorySnapshotDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetInventorySnapshotDao">
+
+    <!-- 复用：资产盘点快照查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetInventorySnapshotColumns">
+        ID                      AS "id",
+        COALESCE(SNAPSHOT_CODE, '')  AS "snapshotCode",
+        NVL(TO_CHAR(SNAPSHOT_TIME,'YYYY-MM-DD HH24:MI:SS'),'')  AS "snapshotTime",
+        TOTAL_COUNT             AS "totalCount",
+        CORE_COUNT              AS "coreCount",
+        IMPORTANT_COUNT         AS "importantCount",
+        NORMAL_COUNT            AS "normalCount",
+        PENDING_COUNT           AS "pendingCount",
+        TAGGED_COUNT            AS "taggedCount",
+        OWNERSHIP_COUNT         AS "ownershipCount",
+        AVG_QUALITY_SCORE       AS "avgQualityScore",
+        COALESCE(SNAPSHOT_DATA, '')  AS "snapshotData",
+        COALESCE(TRIGGERED_BY, '')   AS "triggeredBy",
+        COALESCE(SNAPSHOT_DESC, '')  AS "snapshotDesc",
+        CREATE_TIME             AS "createTime",
+        COALESCE(CREATE_BY, '') AS "createBy"
+    </sql>
+
+    <!-- 复用：动态查询条件（被 selectPage / selectCount 共享，统一访问 #{condition.xxx}） -->
+    <sql id="conditionWhere">
+        <where>
+            <if test="condition.snapshotCode != null and condition.snapshotCode != ''">
+                AND SNAPSHOT_CODE LIKE '%' || #{condition.snapshotCode} || '%'
+            </if>
+            <if test="condition.triggeredBy != null and condition.triggeredBy != ''">
+                AND TRIGGERED_BY = #{condition.triggeredBy}
+            </if>
+            <if test="condition.startTime != null and condition.startTime != ''">
+                AND SNAPSHOT_TIME &gt;= #{condition.startTime}
+            </if>
+            <if test="condition.endTime != null and condition.endTime != ''">
+                AND SNAPSHOT_TIME &lt;= #{condition.endTime}
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        查询所有资产盘点快照
+        说明：按快照时间倒序、ID 倒序排列，最新快照在前。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.AssetInventorySnapshot">
+        SELECT <include refid="assetInventorySnapshotColumns"/>
+        FROM DG_ASSET_INVENTORY_SNAPSHOT
+        ORDER BY SNAPSHOT_TIME DESC, ID DESC
+    </select>
+
+    <!--
+        根据ID查询快照详情
+        说明：按主键查询单个快照完整信息。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetInventorySnapshot">
+        SELECT <include refid="assetInventorySnapshotColumns"/>
+        FROM DG_ASSET_INVENTORY_SNAPSHOT
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        查询最新一条资产盘点快照
+        说明：按快照时间倒序取第一条，作为资产总览首页展示的当前快照。
+    -->
+    <select id="findLatest" resultType="avicit.form.datagovernance.entity.AssetInventorySnapshot">
+        SELECT <include refid="assetInventorySnapshotColumns"/>
+        FROM DG_ASSET_INVENTORY_SNAPSHOT
+        ORDER BY SNAPSHOT_TIME DESC, ID DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+    <!--
+        新增资产盘点快照
+        说明：使用序列 SEQ_ASSET_INVENTORY_SNAPSHOT 在 INSERT 之前生成主键并回写到 params.id，
+              快照时间与创建时间统一置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_ASSET_INVENTORY_SNAPSHOT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_INVENTORY_SNAPSHOT (
+            ID, SNAPSHOT_CODE, SNAPSHOT_TIME,
+            TOTAL_COUNT, CORE_COUNT, IMPORTANT_COUNT, NORMAL_COUNT, PENDING_COUNT,
+            TAGGED_COUNT, OWNERSHIP_COUNT, AVG_QUALITY_SCORE,
+            SNAPSHOT_DATA, TRIGGERED_BY, SNAPSHOT_DESC, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{snapshotCode}, SYSDATE,
+            #{totalCount}, #{coreCount}, #{importantCount}, #{normalCount}, #{pendingCount},
+            #{taggedCount}, #{ownershipCount}, #{avgQualityScore},
+            #{snapshotData}, #{triggeredBy}, #{snapshotDesc}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        分页查询资产盘点快照
+        说明：使用 Oracle 12c+ 语法 OFFSET ... FETCH NEXT；
+              当 offset 为 null 时不分页（返回全部符合条件的记录）。
+    -->
+    <select id="selectPage" parameterType="map" resultType="avicit.form.datagovernance.entity.AssetInventorySnapshot">
+        SELECT <include refid="assetInventorySnapshotColumns"/>
+        FROM DG_ASSET_INVENTORY_SNAPSHOT
+        <include refid="conditionWhere"/>
+        ORDER BY SNAPSHOT_TIME DESC, ID DESC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!--
+        统计符合条件的资产盘点快照总数
+        说明：与 selectPage 共享 conditionWhere 条件片段，保证分页计数一致。
+    -->
+    <select id="selectCount" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_ASSET_INVENTORY_SNAPSHOT
+        <include refid="conditionWhere"/>
+    </select>
+
+</mapper>

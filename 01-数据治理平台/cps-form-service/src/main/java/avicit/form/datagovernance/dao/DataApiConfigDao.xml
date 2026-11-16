@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    DataApiConfigMapper - API 配置管理 Mapper
+    功能说明：
+        管理 API 市场中 API 配置的增删改查操作，
+        包括创建、编辑、分页查询（按状态/创建人过滤）、
+        状态管理（提交审批/审批通过/发布/停用）等。
+    所属表：DG_DATA_API_CONFIG
+    命名空间：avicit.form.datagovernance.dao.DataApiConfigDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.DataApiConfigDao">
+
+    <!--
+        新增 API 配置
+        说明：使用序列 SEQ_DG_DATA_API_CONFIG 生成主键 ID，
+              创建新的 API 配置记录，
+              自动设置创建时间为系统当前时间。
+    -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataApiConfig">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_API_CONFIG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_API_CONFIG (
+            ID, API_NAME, API_PATH, API_MODE,
+            TABLE_NAME, TABLESPACE_NAME, JOIN_CONFIG,
+            SELECTED_COLUMNS, QUERY_PARAMS, DESCRIPTION,
+            PAGE_SIZE, STATUS, CREATOR, CREATE_TIME
+        ) VALUES (
+            #{id}, #{apiName}, #{apiPath}, #{apiMode},
+            #{tableName}, #{tablespaceName}, #{joinConfig},
+            #{selectedColumns}, #{queryParams}, #{description},
+            #{pageSize}, #{status}, #{creator}, SYSDATE
+        )
+    </insert>
+
+    <!--
+        更新 API 配置
+        说明：根据 ID 更新 API 配置的各个字段，
+              仅 PENDING/REJECTED 状态可编辑（由 Service 层校验），
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="update" parameterType="avicit.form.datagovernance.entity.DataApiConfig">
+        UPDATE DG_DATA_API_CONFIG
+        SET
+            API_NAME         = #{apiName},
+            API_PATH         = #{apiPath},
+            API_MODE         = #{apiMode},
+            TABLE_NAME       = #{tableName},
+            TABLESPACE_NAME  = #{tablespaceName, jdbcType=VARCHAR},
+            JOIN_CONFIG      = #{joinConfig, jdbcType=CLOB},
+            SELECTED_COLUMNS = #{selectedColumns, jdbcType=CLOB},
+            QUERY_PARAMS     = #{queryParams, jdbcType=CLOB},
+            DESCRIPTION      = #{description, jdbcType=VARCHAR},
+            PAGE_SIZE        = #{pageSize},
+            UPDATE_TIME      = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        根据 ID 查询 API 配置详情
+        说明：查询指定 API 的完整配置信息，
+              包括基本配置、调用统计、时间信息等。
+    -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataApiConfig">
+        SELECT
+            ID               AS "id",
+            API_NAME         AS "apiName",
+            API_PATH         AS "apiPath",
+            API_MODE         AS "apiMode",
+            TABLE_NAME       AS "tableName",
+            TABLESPACE_NAME  AS "tablespaceName",
+            JOIN_CONFIG      AS "joinConfig",
+            SELECTED_COLUMNS AS "selectedColumns",
+            QUERY_PARAMS     AS "queryParams",
+            DESCRIPTION      AS "description",
+            PAGE_SIZE        AS "pageSize",
+            STATUS           AS "status",
+            CREATOR          AS "creator",
+            APPROVER         AS "approver",
+            APPROVE_TIME AS "approveTime",
+            CREATE_TIME AS "createTime",
+            PUBLISH_TIME AS "publishTime",
+            LAST_CALL_TIME AS "lastCallTime",
+            TOTAL_CALLS      AS "totalCalls",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_API_CONFIG
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        根据 API 路径查询已发布的 API 配置（运行时分发用）
+        说明：仅查询状态为 PUBLISHED 的 API，
+              用于运行时 API 分发器动态加载配置。
+    -->
+    <select id="findByPath" parameterType="string" resultType="avicit.form.datagovernance.entity.DataApiConfig">
+        SELECT
+            ID               AS "id",
+            API_NAME         AS "apiName",
+            API_PATH         AS "apiPath",
+            API_MODE         AS "apiMode",
+            TABLE_NAME       AS "tableName",
+            TABLESPACE_NAME  AS "tablespaceName",
+            JOIN_CONFIG      AS "joinConfig",
+            SELECTED_COLUMNS AS "selectedColumns",
+            QUERY_PARAMS     AS "queryParams",
+            PAGE_SIZE        AS "pageSize",
+            STATUS           AS "status",
+            TOTAL_CALLS      AS "totalCalls"
+        FROM DG_DATA_API_CONFIG
+        WHERE API_PATH = #{apiPath}
+          AND STATUS = 'PUBLISHED'
+    </select>
+
+    <!--
+        分页查询 API 配置列表
+        说明：支持按状态（status）、关键词（keyword）、创建人（creator）筛选，
+              使用两层 ROWNUM 实现高效分页，
+              按创建时间倒序排列。
+    -->
+    <select id="findPage" resultType="avicit.form.datagovernance.entity.DataApiConfig">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    ID               AS "id",
+                    API_NAME         AS "apiName",
+                    API_PATH         AS "apiPath",
+                    API_MODE         AS "apiMode",
+                    TABLE_NAME       AS "tableName",
+                    TABLESPACE_NAME  AS "tablespaceName",
+                    COALESCE(DESCRIPTION, '') AS "description",
+                    PAGE_SIZE        AS "pageSize",
+                    STATUS           AS "status",
+                    CREATOR          AS "creator",
+                    APPROVER         AS "approver",
+                    TOTAL_CALLS      AS "totalCalls",
+                    CREATE_TIME AS "createTime",
+                    PUBLISH_TIME AS "publishTime",
+                    LAST_CALL_TIME AS "lastCallTime",
+                    UPDATE_TIME AS "updateTime"
+                FROM DG_DATA_API_CONFIG
+                WHERE 1 = 1
+                <if test="status != null and status != ''">
+                    AND STATUS = #{status}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                    AND (UPPER(API_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                         OR UPPER(API_PATH) LIKE '%' || UPPER(#{keyword}) || '%')
+                </if>
+                <if test="creator != null and creator != ''">
+                    AND CREATOR = #{creator}
+                </if>
+                ORDER BY CREATE_TIME DESC
+            ) T
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <!--
+        分页查询总记录数
+        说明：与 findPage 使用相同的筛选条件，
+              返回符合条件的总记录数。
+    -->
+    <select id="countPage" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_DATA_API_CONFIG
+        WHERE 1 = 1
+        <if test="status != null and status != ''">
+            AND STATUS = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (UPPER(API_NAME) LIKE '%' || UPPER(#{keyword}) || '%'
+                 OR UPPER(API_PATH) LIKE '%' || UPPER(#{keyword}) || '%')
+        </if>
+        <if test="creator != null and creator != ''">
+            AND CREATOR = #{creator}
+        </if>
+    </select>
+
+    <!--
+        根据创建人查询 API 列表
+        说明：查询指定创建人的所有 API 配置（不限状态），
+              按创建时间倒序排列。
+    -->
+    <select id="findByCreator" parameterType="string" resultType="avicit.form.datagovernance.entity.DataApiConfig">
+        SELECT
+            ID               AS "id",
+            API_NAME         AS "apiName",
+            API_PATH         AS "apiPath",
+            API_MODE         AS "apiMode",
+            TABLE_NAME       AS "tableName",
+            COALESCE(DESCRIPTION, '') AS "description",
+            STATUS           AS "status",
+            CREATOR          AS "creator",
+            TOTAL_CALLS      AS "totalCalls",
+            CREATE_TIME AS "createTime",
+            PUBLISH_TIME AS "publishTime",
+            LAST_CALL_TIME AS "lastCallTime",
+            UPDATE_TIME AS "updateTime"
+        FROM DG_DATA_API_CONFIG
+        WHERE CREATOR = #{creator}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        更新 API 状态
+        说明：根据 ID 更新 API 状态（用于审批/发布/停用操作），
+              审批时同时更新审批人和审批时间，
+              发布时同时更新发布时间，
+              自动更新修改时间为系统当前时间。
+    -->
+    <update id="updateStatus">
+        UPDATE DG_DATA_API_CONFIG
+        SET
+            STATUS      = #{status},
+            UPDATE_TIME = SYSDATE
+            <if test="approver != null and approver != ''">
+                , APPROVER     = #{approver}
+                , APPROVE_TIME = SYSDATE
+            </if>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        更新 API 发布相关信息
+        说明：发布时更新状态和发布时间，
+              停用时更新状态。
+    -->
+    <update id="updatePublishInfo">
+        UPDATE DG_DATA_API_CONFIG
+        SET
+            STATUS       = #{status},
+            UPDATE_TIME  = SYSDATE
+            <if test="status == 'PUBLISHED'">
+                , PUBLISH_TIME = SYSDATE
+            </if>
+        WHERE ID = #{id}
+    </update>
+
+    <!-- V4.1 新增：查询所有 PUBLISHED 状态的 API（缓存预热用） -->
+    <select id="findAllPublished" resultType="avicit.form.datagovernance.entity.DataApiConfig">
+        SELECT
+            ID            AS "id",
+            API_NAME      AS "apiName",
+            API_PATH      AS "apiPath",
+            API_MODE       AS "httpMethod",
+            DESCRIPTION   AS "description",
+            QUERY_PARAMS  AS "queryParams",
+            SELECTED_COLUMNS AS "selectedColumns",
+            TABLE_NAME    AS "tableName",
+            STATUS        AS "status",
+            CREATOR       AS "creator",
+            PAGE_SIZE     AS "pageSize"
+        FROM DG_DATA_API_CONFIG
+        WHERE STATUS = 'PUBLISHED'
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!--
+        删除 API 配置（物理删除）
+        说明：仅 DRAFT 状态可删除（由 Service 层校验），
+              根据 ID 删除指定记录。
+    -->
+    <delete id="delete">
+        DELETE FROM DG_DATA_API_CONFIG WHERE ID = #{id}
+    </delete>
+
+</mapper>

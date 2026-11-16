@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultDictMapper.xml —— 表 RS_DICT
+    namespace 指向 dao.ResultDictDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultDictDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        DICT_CODE AS "dictCode",
+        DICT_NAME AS "dictName",
+        REMARK AS "remark",
+        STATUS AS "status",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultDict">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_DICT
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultDict">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_DICT
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultDict">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_DICT
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_DICT
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_DICT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_DICT (
+            ID, DICT_CODE, DICT_NAME, REMARK, STATUS, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{dictCode,jdbcType=VARCHAR},
+            #{dictName,jdbcType=VARCHAR},
+            #{remark,jdbcType=VARCHAR},
+            #{status,jdbcType=VARCHAR},
+            SYSDATE,
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_DICT
+           SET
+            DICT_CODE = #{dictCode,jdbcType=VARCHAR},
+            DICT_NAME = #{dictName,jdbcType=VARCHAR},
+            REMARK = #{remark,jdbcType=VARCHAR},
+            STATUS = #{status,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_DICT WHERE ID = #{id}
+    </delete>
+
+</mapper>

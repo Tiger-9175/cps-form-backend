@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ChangeImpactPredictionDao">
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ChangeImpactPrediction" useGeneratedKeys="false">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHANGE_IMPACT_PREDICTION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_CHANGE_IMPACT_PREDICTION 
+            (ID, TARGET_TABLE, TARGET_COLUMN, CHANGE_TYPE, IMPACT_LEVEL, 
+             AFFECTED_FIELDS, AFFECTED_TABLES, MAX_DEPTH, IMPACT_DETAIL, 
+             SUGGESTION, OPERATOR, PREDICT_TIME, STATUS)
+        VALUES (#{id}, #{targetTable}, #{targetColumn}, #{changeType}, #{impactLevel},
+                #{affectedFields}, #{affectedTables}, #{maxDepth}, #{impactDetail},
+                #{suggestion}, #{operator}, SYSDATE, 'PENDING')
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE DG_CHANGE_IMPACT_PREDICTION SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+
+    <update id="updateImpactDetail">
+        UPDATE DG_CHANGE_IMPACT_PREDICTION
+           SET IMPACT_DETAIL = #{impactDetail,jdbcType=CLOB}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <select id="findById" resultType="avicit.form.datagovernance.entity.ChangeImpactPrediction">
+        SELECT ID AS "id", TARGET_TABLE AS "targetTable", TARGET_COLUMN AS "targetColumn",
+               CHANGE_TYPE AS "changeType", IMPACT_LEVEL AS "impactLevel",
+               AFFECTED_FIELDS AS "affectedFields", AFFECTED_TABLES AS "affectedTables",
+               MAX_DEPTH AS "maxDepth", IMPACT_DETAIL AS "impactDetail",
+               SUGGESTION AS "suggestion", OPERATOR AS "operator",
+               PREDICT_TIME AS "predictTime",
+               STATUS AS "status"
+        FROM DG_CHANGE_IMPACT_PREDICTION WHERE ID = #{id}
+    </select>
+
+    <select id="findPage" resultType="avicit.form.datagovernance.entity.ChangeImpactPrediction">
+        SELECT * FROM (
+            SELECT T.*, ROWNUM RN FROM (
+                SELECT ID AS "id", TARGET_TABLE AS "targetTable", TARGET_COLUMN AS "targetColumn",
+                       CHANGE_TYPE AS "changeType", IMPACT_LEVEL AS "impactLevel",
+                       AFFECTED_FIELDS AS "affectedFields", AFFECTED_TABLES AS "affectedTables",
+                       MAX_DEPTH AS "maxDepth", IMPACT_DETAIL AS "impactDetail",
+                       SUGGESTION AS "suggestion", OPERATOR AS "operator",
+                       PREDICT_TIME AS "predictTime",
+                       STATUS AS "status"
+                FROM DG_CHANGE_IMPACT_PREDICTION
+                <where>
+                    <if test="status != null and status != ''">STATUS = #{status}</if>
+                </where>
+                ORDER BY PREDICT_TIME DESC
+            ) T WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE RN &gt; #{offset}
+    </select>
+
+    <select id="countByStatus" resultType="int">
+        SELECT COUNT(*) FROM DG_CHANGE_IMPACT_PREDICTION
+        <where>
+            <if test="status != null and status != ''">STATUS = #{status}</if>
+        </where>
+    </select>
+
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.ChangeImpactPrediction">
+        SELECT ID AS "id", TARGET_TABLE AS "targetTable", TARGET_COLUMN AS "targetColumn",
+               CHANGE_TYPE AS "changeType", IMPACT_LEVEL AS "impactLevel",
+               AFFECTED_FIELDS AS "affectedFields", AFFECTED_TABLES AS "affectedTables",
+               MAX_DEPTH AS "maxDepth", IMPACT_DETAIL AS "impactDetail",
+               SUGGESTION AS "suggestion", OPERATOR AS "operator",
+               PREDICT_TIME AS "predictTime",
+               STATUS AS "status"
+        FROM DG_CHANGE_IMPACT_PREDICTION
+        <where>
+            <if test="status != null and status != ''">STATUS = #{status}</if>
+        </where>
+        ORDER BY PREDICT_TIME DESC
+    </select>
+</mapper>

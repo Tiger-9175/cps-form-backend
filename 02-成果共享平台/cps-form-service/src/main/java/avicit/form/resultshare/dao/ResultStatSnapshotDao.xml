@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultStatSnapshotDao.xml —— 表 RS_STAT_SNAPSHOT（成果概览预聚合快照）
+
+    设计要点：
+      1. 8 个区块各自一条 INSERT ... SELECT，源只扫一次、结果直接落表，Java 不搬运行
+      2. 统一从口径视图 V_RS_RECORD_EFFECTIVE 取数（EFFECTIVE_TIME = NVL(PUBLISH_TIME, CREATE_TIME)）
+         ⇒ KPI 的「本年新增」与趋势图在结构上不可能不一致
+      3. status 为空 = 管理视角（不过滤状态）；为 PUBLISHED = 业务视角
+      4. 全部 12.1 兼容写法：无 FETCH FIRST 绑定变量、无 VALIDATE_CONVERSION、无中文 SQL 字面量
+      5. 未填写单位统一用标记 '#NA'，由前端翻译为「未填写」，避免 SQL 内嵌中文
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultStatSnapshotDao">
+
+    <sql id="Base_Column_List">
+        ID AS "id",
+        SNAPSHOT_NO AS "snapshotNo",
+        PERSPECTIVE AS "perspective",
+        BLOCK_CODE AS "blockCode",
+        DIM_KEY AS "dimKey",
+        DIM_LABEL AS "dimLabel",
+        METRIC_CODE AS "metricCode",
+        METRIC_VALUE_NUM AS "metricValueNum",
+        METRIC_VALUE_TEXT AS "metricValueText",
+        EXT_ATTR AS "extAttr",
+        SORT_NO AS "sortNo",
+        TO_CHAR(CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <!-- 状态过滤：管理视角传 null，业务视角传 PUBLISHED -->
+    <sql id="StatusFilter">
+        <if test="status != null and status != ''">
+            AND E.STATUS = #{status,jdbcType=VARCHAR}
+        </if>
+    </sql>
+
+    <!-- ==================== 基础 CRUD ==================== -->
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultStatSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_STAT_SNAPSHOT
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultStatSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_STAT_SNAPSHOT
+         ORDER BY SNAPSHOT_NO DESC, BLOCK_CODE, SORT_NO
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultStatSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_STAT_SNAPSHOT
+         ORDER BY SNAPSHOT_NO DESC, BLOCK_CODE, SORT_NO
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_STAT_SNAPSHOT
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_STAT_SNAPSHOT (
+            ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+            METRIC_CODE, METRIC_VALUE_NUM, METRIC_VALUE_TEXT, EXT_ATTR, SORT_NO, CREATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{snapshotNo,jdbcType=VARCHAR},
+            #{perspective,jdbcType=VARCHAR},
+            #{blockCode,jdbcType=VARCHAR},
+            #{dimKey,jdbcType=VARCHAR},
+            #{dimLabel,jdbcType=VARCHAR},
+            #{metricCode,jdbcType=VARCHAR},
+            #{metricValueNum,jdbcType=NUMERIC},
+            #{metricValueText,jdbcType=VARCHAR},
+            #{extAttr,jdbcType=VARCHAR},
+            #{sortNo,jdbcType=NUMERIC},
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_STAT_SNAPSHOT
+           SET SNAPSHOT_NO       = #{snapshotNo,jdbcType=VARCHAR},
+               PERSPECTIVE       = #{perspective,jdbcType=VARCHAR},
+               BLOCK_CODE        = #{blockCode,jdbcType=VARCHAR},
+               DIM_KEY           = #{dimKey,jdbcType=VARCHAR},
+               DIM_LABEL         = #{dimLabel,jdbcType=VARCHAR},
+               METRIC_CODE       = #{metricCode,jdbcType=VARCHAR},
+               METRIC_VALUE_NUM  = #{metricValueNum,jdbcType=NUMERIC},
+               METRIC_VALUE_TEXT = #{metricValueText,jdbcType=VARCHAR},
+               EXT_ATTR          = #{extAttr,jdbcType=VARCHAR},
+               SORT_NO           = #{sortNo,jdbcType=NUMERIC}
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_STAT_SNAPSHOT WHERE ID = #{id}
+    </delete>
+
+    <!-- ==================== 读取 ==================== -->
+
+    <select id="selectLatestSnapshotNo" resultType="string">
+        SELECT MAX(SNAPSHOT_NO) FROM RS_STAT_SNAPSHOT WHERE PERSPECTIVE = #{perspective,jdbcType=VARCHAR}
+    </select>
+
+    <select id="selectBySnapshot" resultType="avicit.form.resultshare.entity.ResultStatSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_STAT_SNAPSHOT
+         WHERE PERSPECTIVE = #{perspective,jdbcType=VARCHAR}
+           AND SNAPSHOT_NO = #{snapshotNo,jdbcType=VARCHAR}
+         ORDER BY BLOCK_CODE, SORT_NO, DIM_KEY
+    </select>
+
+    <!-- 只保留最近 N 批（ROWNUM 字面量/绑定均可，12.1 兼容） -->
+    <delete id="deleteOlderThan">
+        DELETE FROM RS_STAT_SNAPSHOT
+         WHERE SNAPSHOT_NO NOT IN (
+               SELECT SNAPSHOT_NO FROM (
+                   SELECT SNAPSHOT_NO
+                     FROM RS_STAT_SNAPSHOT
+                    GROUP BY SNAPSHOT_NO
+                    ORDER BY MAX(CREATE_TIME) DESC
+               )
+                WHERE ROWNUM &lt;= #{keep,jdbcType=NUMERIC}
+         )
+    </delete>
+
+    <!-- ==================== 区块 1：KPI ==================== -->
+    <insert id="insertBlockKpi">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'KPI', '-', NULL, M.METRIC_CODE,
+               CASE M.METRIC_CODE
+                   WHEN 'TOTAL'        THEN C.V_TOTAL
+                   WHEN 'NEW_YEAR'     THEN C.V_NEW_YEAR
+                   WHEN 'CAT_CNT'      THEN C.V_CAT_CNT
+                   WHEN 'ORG_CNT'      THEN C.V_ORG_CNT
+                   WHEN 'ATT_CNT'      THEN AT.V_ATT
+                   WHEN 'PENDING_PUB'  THEN C.V_PENDING_PUB
+                   WHEN 'PENDING_FILL' THEN C.V_PENDING_FILL
+               END,
+               NULL, M.SORT_NO
+          FROM (
+                SELECT COUNT(*) AS V_TOTAL,
+                       COUNT(CASE WHEN TO_CHAR(E.EFFECTIVE_TIME,'YYYY') = TO_CHAR(SYSDATE,'YYYY')
+                                  THEN 1 END) AS V_NEW_YEAR,
+                       COUNT(DISTINCT E.CATEGORY_ID) AS V_CAT_CNT,
+                       COUNT(DISTINCT E.OWNER_ORG)   AS V_ORG_CNT,
+                       COUNT(CASE WHEN E.STATUS = 'DRAFT' THEN 1 END) AS V_PENDING_PUB,
+                       COUNT(CASE WHEN E.RESULT_CODE IS NULL OR E.RESULT_NAME IS NULL
+                                   OR E.YEAR_NO IS NULL OR E.OWNER_USER IS NULL
+                                   OR E.OWNER_ORG IS NULL THEN 1 END) AS V_PENDING_FILL
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE 1 = 1
+                 <include refid="StatusFilter"/>
+          ) C
+         <!--
+             附件数单独算成单行内联视图：
+             聚合查询的 SELECT 列表里不能混标量子查询（ORA-00937: 不是单组分组函数）
+         -->
+         CROSS JOIN (
+                SELECT COUNT(*) AS V_ATT
+                  FROM RS_ATTACHMENT A
+                 WHERE A.DEL_FLAG = '0'
+                   AND A.RESULT_ID IN (SELECT E2.ID FROM V_RS_RECORD_EFFECTIVE E2
+                                        WHERE 1 = 1
+                                        <if test="status != null and status != ''">
+                                            AND E2.STATUS = #{status,jdbcType=VARCHAR}
+                                        </if>)
+         ) AT
+         CROSS JOIN (
+                SELECT 'TOTAL' AS METRIC_CODE, 10 AS SORT_NO FROM DUAL
+                UNION ALL SELECT 'NEW_YEAR', 20 FROM DUAL
+                UNION ALL SELECT 'CAT_CNT', 30 FROM DUAL
+                UNION ALL SELECT 'ORG_CNT', 40 FROM DUAL
+                UNION ALL SELECT 'ATT_CNT', 50 FROM DUAL
+                UNION ALL SELECT 'PENDING_PUB', 60 FROM DUAL
+                UNION ALL SELECT 'PENDING_FILL', 70 FROM DUAL
+         ) M
+    </insert>
+
+    <!-- ==================== 区块 2：分类分布（末级 + 有直属数据的父节点） ==================== -->
+    <insert id="insertBlockCategory">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'DIST_CATEGORY', TO_CHAR(Q.ID), Q.CATEGORY_NAME,
+               'TOTAL', Q.CNT, Q.KIND, 0
+          FROM (
+                SELECT C.ID,
+                       C.CATEGORY_NAME,
+                       CASE WHEN EXISTS (SELECT 1 FROM RS_CATEGORY S
+                                          WHERE S.PARENT_ID = C.ID AND S.STATUS = 'ENABLED')
+                            THEN 'SELF' ELSE 'LEAF' END AS KIND,
+                       (SELECT COUNT(*)
+                          FROM V_RS_RECORD_EFFECTIVE E
+                         WHERE E.CATEGORY_ID = C.ID
+                         <include refid="StatusFilter"/>) AS CNT
+                  FROM RS_CATEGORY C
+                 WHERE C.CAN_HOLD_DATA = '1'
+                   AND C.STATUS = 'ENABLED'
+          ) Q
+         WHERE Q.CNT > 0
+            OR Q.KIND = 'LEAF'
+    </insert>
+
+    <!-- ==================== 区块 3：年度分布 ==================== -->
+    <insert id="insertBlockYear">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'DIST_YEAR', Y.Y, Y.Y, 'TOTAL', Y.CNT, NULL, 0
+          FROM (
+                SELECT TO_CHAR(E.EFFECTIVE_TIME,'YYYY') AS Y, COUNT(*) AS CNT
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE E.EFFECTIVE_TIME IS NOT NULL
+                 <include refid="StatusFilter"/>
+                 GROUP BY TO_CHAR(E.EFFECTIVE_TIME,'YYYY')
+          ) Y
+    </insert>
+
+    <!-- ==================== 区块 4：主承单位 Top20 ==================== -->
+    <insert id="insertBlockOrg">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'DIST_ORG', T.NM, T.NM, 'TOTAL', T.CNT, NULL, ROWNUM
+          FROM (
+                SELECT NVL(E.OWNER_ORG,'#NA') AS NM, COUNT(*) AS CNT
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE 1 = 1
+                 <include refid="StatusFilter"/>
+                 GROUP BY NVL(E.OWNER_ORG,'#NA')
+                 ORDER BY COUNT(*) DESC, NVL(E.OWNER_ORG,'#NA')
+          ) T
+         WHERE ROWNUM &lt;= 20
+    </insert>
+
+    <!-- ==================== 区块 5：负责人 Top20 ==================== -->
+    <insert id="insertBlockOwner">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'DIST_OWNER', T.NM, T.NM, 'TOTAL', T.CNT, NULL, ROWNUM
+          FROM (
+                SELECT NVL(E.OWNER_USER,'#NA') AS NM, COUNT(*) AS CNT
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE 1 = 1
+                 <include refid="StatusFilter"/>
+                 GROUP BY NVL(E.OWNER_USER,'#NA')
+                 ORDER BY COUNT(*) DESC, NVL(E.OWNER_USER,'#NA')
+          ) T
+         WHERE ROWNUM &lt;= 20
+    </insert>
+
+    <!-- ==================== 区块 6：月度趋势（近 24 个月 + 累计） ==================== -->
+    <insert id="insertBlockTrend">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'TREND', T.M, T.M, M.METRIC_CODE,
+               CASE M.METRIC_CODE WHEN 'TOTAL' THEN T.CNT ELSE T.CUM END,
+               NULL,
+               TO_NUMBER(REPLACE(T.M,'-','')) * 10
+                   + CASE M.METRIC_CODE WHEN 'TOTAL' THEN 1 ELSE 2 END
+          FROM (
+                SELECT M, CNT, SUM(CNT) OVER (ORDER BY M) AS CUM
+                  FROM (
+                        SELECT TO_CHAR(E.EFFECTIVE_TIME,'YYYY-MM') AS M, COUNT(*) AS CNT
+                          FROM V_RS_RECORD_EFFECTIVE E
+                         WHERE E.EFFECTIVE_TIME IS NOT NULL
+                         <include refid="StatusFilter"/>
+                         GROUP BY TO_CHAR(E.EFFECTIVE_TIME,'YYYY-MM')
+                  )
+          ) T
+         CROSS JOIN (
+                SELECT 'TOTAL' AS METRIC_CODE FROM DUAL
+                UNION ALL SELECT 'CUM' FROM DUAL
+         ) M
+         WHERE T.M &gt;= TO_CHAR(ADD_MONTHS(SYSDATE,-23),'YYYY-MM')
+    </insert>
+
+    <!-- ==================== 区块 7：关键字段完整度 ==================== -->
+    <insert id="insertBlockQuality">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'QUALITY', M.FIELD_KEY, M.FIELD_KEY, 'FILLED',
+               CASE M.FIELD_KEY
+                   WHEN 'RESULT_CODE' THEN C.V_CODE
+                   WHEN 'RESULT_NAME' THEN C.V_NAME
+                   WHEN 'YEAR_NO'     THEN C.V_YEAR
+                   WHEN 'OWNER_USER'  THEN C.V_USER
+                   WHEN 'OWNER_ORG'   THEN C.V_ORG
+               END,
+               NULL, M.SORT_NO
+          FROM (
+                SELECT COUNT(E.RESULT_CODE) AS V_CODE,
+                       COUNT(E.RESULT_NAME) AS V_NAME,
+                       COUNT(E.YEAR_NO)     AS V_YEAR,
+                       COUNT(E.OWNER_USER)  AS V_USER,
+                       COUNT(E.OWNER_ORG)   AS V_ORG
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE 1 = 1
+                 <include refid="StatusFilter"/>
+          ) C
+         CROSS JOIN (
+                SELECT 'RESULT_CODE' AS FIELD_KEY, 10 AS SORT_NO FROM DUAL
+                UNION ALL SELECT 'RESULT_NAME', 20 FROM DUAL
+                UNION ALL SELECT 'YEAR_NO', 30 FROM DUAL
+                UNION ALL SELECT 'OWNER_USER', 40 FROM DUAL
+                UNION ALL SELECT 'OWNER_ORG', 50 FROM DUAL
+         ) M
+    </insert>
+
+    <!-- ==================== 区块 8：来源构成（人工 / 采集） ==================== -->
+    <insert id="insertBlockSourceMix">
+        INSERT INTO RS_STAT_SNAPSHOT
+            (ID, SNAPSHOT_NO, PERSPECTIVE, BLOCK_CODE, DIM_KEY, DIM_LABEL,
+             METRIC_CODE, METRIC_VALUE_NUM, EXT_ATTR, SORT_NO)
+        SELECT SEQ_RS_STAT_SNAPSHOT.NEXTVAL,
+               #{snapshotNo,jdbcType=VARCHAR},
+               #{perspective,jdbcType=VARCHAR},
+               'SOURCE_MIX', S.K, S.K, 'TOTAL', S.CNT, NULL,
+               CASE S.K WHEN 'MANUAL' THEN 1 ELSE 2 END
+          FROM (
+                SELECT CASE WHEN E.EXTERNAL_ID IS NULL THEN 'MANUAL' ELSE 'SYNC' END AS K,
+                       COUNT(*) AS CNT
+                  FROM V_RS_RECORD_EFFECTIVE E
+                 WHERE 1 = 1
+                 <include refid="StatusFilter"/>
+                 GROUP BY CASE WHEN E.EXTERNAL_ID IS NULL THEN 'MANUAL' ELSE 'SYNC' END
+          ) S
+    </insert>
+
+</mapper>

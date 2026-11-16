@@ -1,0 +1,96 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AuditLogMapper - 审计日志 Mapper
+    功能说明：
+        管理系统操作审计日志，记录用户的各种操作行为，
+        包括操作类型、操作描述、操作人、操作时间等信息。
+        支持按操作类型查询和查询全部审计日志。
+        已废弃 selectByAction/selectAll，统一使用 selectReviewHistoryByPage（LEFT JOIN DG_TABLE_RELATION_CONFIG）。
+    所属表：DG_AUDIT_LOG
+    命名空间：avicit.form.datagovernance.dao.AuditLogDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AuditLogDao">
+
+    <!--
+        插入审计日志记录
+        说明：使用序列 SEQ_DG_AUDIT_LOG 生成主键 ID，
+              记录关联业务ID、操作类型、操作描述、操作人、操作时间。
+    -->
+    <insert id="insertAuditLog" parameterType="map">
+        INSERT INTO DG_AUDIT_LOG (
+            ID, RELATION_ID, ACTION, DESCRIPTION, OPERATOR, OPERATE_TIME
+        ) VALUES (
+            SEQ_DG_AUDIT_LOG.NEXTVAL,
+            #{relationId},
+            #{action},
+            #{description},
+            #{operator},
+            #{operateTime}
+        )
+    </insert>
+
+    <!--
+        分页查询审查历史记录（关联关系配置表）
+        说明：关联 DG_TABLE_RELATION_CONFIG 表获取子表、主表等信息，
+              支持按操作类型和关键词过滤，分页返回数据。
+    -->
+    <select id="selectReviewHistoryByPage" resultType="map">
+        SELECT * FROM (
+            SELECT t.*, ROWNUM AS RN FROM (
+                SELECT
+                    A.ID                     AS "id",
+                    A.RELATION_ID            AS "relationId",
+                    A.ACTION                 AS "action",
+                    COALESCE(A.DESCRIPTION, '')   AS "comment",
+                    COALESCE(A.OPERATOR, '')      AS "reviewer",
+                    A.OPERATE_TIME AS "reviewTime",
+                    R.CHILD_TABLE            AS "childTable",
+                    COALESCE(R.CHILD_TABLESPACE, '') AS "childTablespace",
+                    R.CHILD_COLUMN           AS "childColumn",
+                    R.PARENT_TABLE           AS "parentTable",
+                    COALESCE(R.PARENT_TABLESPACE, '') AS "parentTablespace",
+                    R.PARENT_COLUMN          AS "parentColumn"
+                FROM DG_AUDIT_LOG A
+                LEFT JOIN DG_TABLE_RELATION_CONFIG R ON A.RELATION_ID = R.ID
+                <where>
+                    <if test="action != null and action != ''">
+                        AND A.ACTION = #{action}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (
+                            R.CHILD_TABLE LIKE '%' || #{keyword} || '%'
+                            OR R.PARENT_TABLE LIKE '%' || #{keyword} || '%'
+                            OR A.OPERATOR LIKE '%' || #{keyword} || '%'
+                        )
+                    </if>
+                </where>
+                ORDER BY A.OPERATE_TIME DESC
+            ) t WHERE ROWNUM &lt;= #{endRow}
+        ) WHERE RN &gt; #{startRow}
+    </select>
+
+    <!--
+        统计审查历史记录总数
+        说明：配合分页查询使用，返回总记录数。
+    -->
+    <select id="selectReviewHistoryCount" resultType="int">
+        SELECT COUNT(*)
+        FROM DG_AUDIT_LOG A
+        LEFT JOIN DG_TABLE_RELATION_CONFIG R ON A.RELATION_ID = R.ID
+        <where>
+            <if test="action != null and action != ''">
+                AND A.ACTION = #{action}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    R.CHILD_TABLE LIKE '%' || #{keyword} || '%'
+                    OR R.PARENT_TABLE LIKE '%' || #{keyword} || '%'
+                    OR A.OPERATOR LIKE '%' || #{keyword} || '%'
+                )
+            </if>
+        </where>
+    </select>
+
+</mapper>

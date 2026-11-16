@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetTagMapper - 资产标签 Mapper
+    功能说明：
+        管理数据资产标签定义的增删改查，支持树形层级（通过 parentId）与
+        多类型分类（business/security/domain/custom）。
+        标签用于对业务对象进行多维度标注与检索。
+    所属表：DG_ASSET_TAG
+    主键序列：SEQ_DG_ASSET_TAG
+    命名空间：avicit.form.datagovernance.dao.AssetTagDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetTagDao">
+
+    <!-- 复用：资产标签查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetTagColumns">
+        ID                  AS "id",
+        COALESCE(TAG_NAME, '')   AS "tagName",
+        COALESCE(TAG_CODE, '')   AS "tagCode",
+        COALESCE(TAG_TYPE, '')   AS "tagType",
+        COALESCE(TAG_COLOR, '')  AS "tagColor",
+        COALESCE(DESCRIPTION, '') AS "description",
+        PARENT_ID           AS "parentId",
+        SORT_ORDER          AS "sortOrder",
+        COALESCE(STATUS, '')     AS "status",
+        CREATE_TIME         AS "createTime",
+        UPDATE_TIME         AS "updateTime",
+        COALESCE(CREATE_BY, '') AS "createBy",
+        COALESCE(UPDATE_BY, '') AS "updateBy"
+    </sql>
+
+    <!--
+        查询所有资产标签
+        说明：按父ID、排序号、ID 升序排列，便于 Java 层构建标签树。
+    -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.AssetTag">
+        SELECT <include refid="assetTagColumns"/>
+        FROM DG_ASSET_TAG
+        ORDER BY COALESCE(PARENT_ID, 0) ASC, SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        根据标签类型查询标签列表
+        说明：按排序号、ID 升序排列。
+    -->
+    <select id="findByType" parameterType="string" resultType="avicit.form.datagovernance.entity.AssetTag">
+        SELECT <include refid="assetTagColumns"/>
+        FROM DG_ASSET_TAG
+        WHERE TAG_TYPE = #{tagType}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <!--
+        根据ID查询资产标签详情
+        说明：按主键查询单个标签完整信息。
+    -->
+    <!--
+        按 ID 批量查询标签（2026-11-07 新增）
+        用途：业务对象详情返回标签时富化 tagName/tagColor/tagType，避免逐条查询（N+1）。
+    -->
+    <select id="findByIds" resultType="avicit.form.datagovernance.entity.AssetTag">
+        SELECT <include refid="assetTagColumns"/>
+        FROM DG_ASSET_TAG
+        WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetTag">
+        SELECT <include refid="assetTagColumns"/>
+        FROM DG_ASSET_TAG
+        WHERE ID = #{id}
+    </select>
+
+    <!--
+        新增资产标签
+        说明：使用序列 SEQ_DG_ASSET_TAG 在 INSERT 之前生成主键并回写到 params.id，
+              创建时间置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_TAG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_TAG (
+            ID, TAG_NAME, TAG_CODE, TAG_TYPE, TAG_COLOR,
+            DESCRIPTION, PARENT_ID, SORT_ORDER, STATUS, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{tagName}, #{tagCode}, #{tagType}, #{tagColor},
+            #{description}, #{parentId}, #{sortOrder}, #{status}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        更新资产标签（仅更新非空字段）
+        说明：使用 &lt;if&gt; 动态拼接 SET 子句，避免覆盖为 NULL；
+              更新时间自动置为 SYSDATE。
+    -->
+    <update id="update" parameterType="map">
+        UPDATE DG_ASSET_TAG
+        <set>
+            <if test="tagName != null">TAG_NAME = #{tagName},</if>
+            <if test="tagCode != null">TAG_CODE = #{tagCode},</if>
+            <if test="tagType != null">TAG_TYPE = #{tagType},</if>
+            <if test="tagColor != null">TAG_COLOR = #{tagColor},</if>
+            <if test="description != null">DESCRIPTION = #{description},</if>
+            <if test="parentId != null">PARENT_ID = #{parentId},</if>
+            <if test="sortOrder != null">SORT_ORDER = #{sortOrder},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="updateBy != null">UPDATE_BY = #{updateBy},</if>
+            UPDATE_TIME = SYSDATE
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <!--
+        根据ID删除资产标签
+        说明：物理删除，调用方需确保无标签关联引用（DG_ASSET_TAG_RELATION）。
+    -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ASSET_TAG WHERE ID = #{id}
+    </delete>
+
+</mapper>

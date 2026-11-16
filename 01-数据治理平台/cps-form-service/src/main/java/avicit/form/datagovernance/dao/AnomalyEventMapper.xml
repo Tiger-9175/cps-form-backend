@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.AnomalyEventMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        COALESCE(USER_ID, '')       AS "userId",
+        COALESCE(EVENT_TYPE, '')    AS "eventType",
+        COALESCE(SEVERITY, '')      AS "severity",
+        RISK_SCORE  AS "riskScore",
+        DETAIL      AS "detail",
+        BASELINE_ID AS "baselineId",
+        DEVIATION_RATE AS "deviationRate",
+        COALESCE(TO_CHAR(DETECT_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "detectTime",
+        COALESCE(STATUS, '')        AS "status",
+        COALESCE(HANDLE_BY, '')     AS "handleBy",
+        COALESCE(TO_CHAR(HANDLE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "handleTime",
+        COALESCE(HANDLE_RESULT, '') AS "handleResult",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.AnomalyEvent">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ANOMALY_EVENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ANOMALY_EVENT (ID, USER_ID, EVENT_TYPE, SEVERITY, RISK_SCORE, DETAIL, BASELINE_ID, DEVIATION_RATE, DETECT_TIME, STATUS, HANDLE_BY, HANDLE_TIME, HANDLE_RESULT, CREATE_TIME)
+        VALUES (#{id}, #{userId}, #{eventType}, #{severity}, #{riskScore, jdbcType=NUMERIC}, #{detail, jdbcType=CLOB}, #{baselineId, jdbcType=NUMERIC}, #{deviationRate, jdbcType=NUMERIC}, TO_DATE(#{detectTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{status, jdbcType=VARCHAR}, #{handleBy, jdbcType=VARCHAR}, TO_DATE(#{handleTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{handleResult, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <!-- 按主键更新（动态 SQL：仅更新非 null 字段，支持单字段局部更新如状态处理；
+         修复：原全量 UPDATE 对 null 字段以 JdbcType.OTHER 绑定报 Oracle "无效的列类型: 1111"） -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.AnomalyEvent">
+        UPDATE DG_ANOMALY_EVENT
+        <set>
+            <if test="userId != null">USER_ID = #{userId},</if>
+            <if test="eventType != null">EVENT_TYPE = #{eventType},</if>
+            <if test="severity != null">SEVERITY = #{severity},</if>
+            <if test="riskScore != null">RISK_SCORE = #{riskScore},</if>
+            <if test="detail != null">DETAIL = #{detail, jdbcType=CLOB},</if>
+            <if test="baselineId != null">BASELINE_ID = #{baselineId},</if>
+            <if test="deviationRate != null">DEVIATION_RATE = #{deviationRate},</if>
+            <if test="detectTime != null">DETECT_TIME = TO_DATE(#{detectTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="handleBy != null">HANDLE_BY = #{handleBy},</if>
+            <if test="handleTime != null">HANDLE_TIME = TO_DATE(#{handleTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="handleResult != null">HANDLE_RESULT = #{handleResult},</if>
+            ID = #{id}
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ANOMALY_EVENT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.AnomalyEvent">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_EVENT WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.AnomalyEvent">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_EVENT ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.AnomalyEvent">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_EVENT ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_ANOMALY_EVENT
+    </select>
+
+    <!--
+        2026-09-01 新增：按严重程度分页查询
+        说明：前端 /anomaly-event/by-severity 调用。注意该路径必须显式定义，
+              否则会被 Controller 的 @GetMapping("/{id}") 抢先匹配，
+              导致 "by-severity" 被当作 Long 型 id 转换而报 500。
+    -->
+    <select id="selectBySeverity" resultType="avicit.form.datagovernance.entity.AnomalyEvent">
+        SELECT <include refid="baseColumns"/> FROM DG_ANOMALY_EVENT
+        WHERE SEVERITY = #{severity}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countBySeverity" resultType="long">
+        SELECT COUNT(*) FROM DG_ANOMALY_EVENT WHERE SEVERITY = #{severity}
+    </select>
+
+    <!-- 按事件类型分组统计（NULL 归为 UNKNOWN，避免前端出现 null 键） -->
+    <select id="selectTypeStats" resultType="map">
+        SELECT NVL(EVENT_TYPE, 'UNKNOWN') AS "name", COUNT(*) AS "cnt"
+        FROM DG_ANOMALY_EVENT
+        GROUP BY EVENT_TYPE
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 按严重程度分组统计 -->
+    <select id="selectSeverityStats" resultType="map">
+        SELECT NVL(SEVERITY, 'UNKNOWN') AS "name", COUNT(*) AS "cnt"
+        FROM DG_ANOMALY_EVENT
+        GROUP BY SEVERITY
+        ORDER BY COUNT(*) DESC
+    </select>
+</mapper>

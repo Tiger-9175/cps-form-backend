@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.chatbi.dao.ChatBiSuggestionDao">
+
+    <sql id="cols">
+        s.ID          AS "id",
+        s.CONTENT     AS "content",
+        s.POSITION    AS "position",
+        s.SORT_NO     AS "sortNo",
+        s.ENABLED     AS "enabled",
+        s.CREATE_BY   AS "createBy",
+        TO_CHAR(s.CREATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        s.UPDATE_BY   AS "updateBy",
+        TO_CHAR(s.UPDATE_TIME,'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findAll" resultType="avicit.form.chatbi.entity.ChatBiSuggestion">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SUGGESTION s
+         ORDER BY s.POSITION, s.SORT_NO, s.ID
+    </select>
+
+    <select id="findEnabledByPosition" resultType="avicit.form.chatbi.entity.ChatBiSuggestion">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SUGGESTION s
+         WHERE s.POSITION = #{position}
+           AND s.ENABLED = 1
+         ORDER BY s.SORT_NO, s.ID
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiSuggestion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_SUGGESTION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_SUGGESTION (
+            ID, CONTENT, POSITION, SORT_NO, ENABLED, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{content}, #{position, jdbcType=VARCHAR}, #{sortNo, jdbcType=NUMERIC},
+            #{enabled, jdbcType=NUMERIC}, #{createBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.chatbi.entity.ChatBiSuggestion">
+        UPDATE CHATBI_SUGGESTION
+           SET CONTENT     = #{content},
+               POSITION    = #{position, jdbcType=VARCHAR},
+               SORT_NO     = #{sortNo, jdbcType=NUMERIC},
+               ENABLED     = #{enabled, jdbcType=NUMERIC},
+               UPDATE_BY   = #{updateBy, jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM CHATBI_SUGGESTION WHERE ID = #{id}
+    </delete>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(1) FROM CHATBI_SUGGESTION
+    </select>
+</mapper>

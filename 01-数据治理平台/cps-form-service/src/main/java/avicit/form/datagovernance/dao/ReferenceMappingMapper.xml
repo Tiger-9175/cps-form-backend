@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ReferenceMappingDao">
+
+    <!-- 根据 ID 查询码值映射 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.ReferenceMapping">
+        SELECT
+            ID                  AS "id",
+            SOURCE_SYSTEM       AS "sourceSystem",
+            SOURCE_SYSTEM_NAME  AS "sourceSystemName",
+            SOURCE_CODE         AS "sourceCode",
+            SOURCE_NAME         AS "sourceName",
+            TARGET_SYSTEM       AS "targetSystem",
+            TARGET_SYSTEM_NAME  AS "targetSystemName",
+            TARGET_CODE         AS "targetCode",
+            TARGET_NAME         AS "targetName",
+            STATUS              AS "status",
+            TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_REFERENCE_MAPPING
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 新增码值映射 -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_REFERENCE_MAPPING.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_REFERENCE_MAPPING (
+            ID, SOURCE_SYSTEM, SOURCE_SYSTEM_NAME, SOURCE_CODE, SOURCE_NAME,
+            TARGET_SYSTEM, TARGET_SYSTEM_NAME, TARGET_CODE, TARGET_NAME,
+            STATUS, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC}, #{sourceSystem,jdbcType=VARCHAR}, #{sourceSystemName,jdbcType=VARCHAR},
+            #{sourceCode,jdbcType=VARCHAR}, #{sourceName,jdbcType=VARCHAR},
+            #{targetSystem,jdbcType=VARCHAR}, #{targetSystemName,jdbcType=VARCHAR},
+            #{targetCode,jdbcType=VARCHAR}, #{targetName,jdbcType=VARCHAR},
+            #{status,jdbcType=VARCHAR}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <!-- 更新码值映射 -->
+    <update id="update" parameterType="map">
+        UPDATE DG_REFERENCE_MAPPING
+        SET
+            SOURCE_SYSTEM      = #{sourceSystem, jdbcType=VARCHAR},
+            SOURCE_SYSTEM_NAME = #{sourceSystemName, jdbcType=VARCHAR},
+            SOURCE_CODE        = #{sourceCode, jdbcType=VARCHAR},
+            SOURCE_NAME        = #{sourceName, jdbcType=VARCHAR},
+            TARGET_SYSTEM      = #{targetSystem, jdbcType=VARCHAR},
+            TARGET_SYSTEM_NAME = #{targetSystemName, jdbcType=VARCHAR},
+            TARGET_CODE        = #{targetCode, jdbcType=VARCHAR},
+            TARGET_NAME        = #{targetName, jdbcType=VARCHAR},
+            STATUS             = #{status, jdbcType=VARCHAR},
+            UPDATE_TIME        = SYSDATE
+        WHERE ID = #{id, jdbcType=NUMERIC}
+    </update>
+
+    <!-- 删除码值映射 -->
+    <delete id="delete" parameterType="long">
+        DELETE FROM DG_REFERENCE_MAPPING WHERE ID = #{id}
+    </delete>
+
+    <!-- 动态条件分页查询码值映射 -->
+    <select id="findPage" parameterType="map" resultType="avicit.form.datagovernance.entity.ReferenceMapping">
+        SELECT * FROM (
+            SELECT A.*, ROWNUM RN FROM (
+                SELECT
+                    ID                  AS "id",
+                    SOURCE_SYSTEM       AS "sourceSystem",
+                    SOURCE_SYSTEM_NAME  AS "sourceSystemName",
+                    SOURCE_CODE         AS "sourceCode",
+                    SOURCE_NAME         AS "sourceName",
+                    TARGET_SYSTEM       AS "targetSystem",
+                    TARGET_SYSTEM_NAME  AS "targetSystemName",
+                    TARGET_CODE         AS "targetCode",
+                    TARGET_NAME         AS "targetName",
+                    STATUS              AS "status",
+                    TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+                FROM DG_REFERENCE_MAPPING
+                <where>
+                    <if test="sourceSystem != null and sourceSystem != ''">
+                        AND SOURCE_SYSTEM = #{sourceSystem}
+                    </if>
+                    <if test="targetSystem != null and targetSystem != ''">
+                        AND TARGET_SYSTEM = #{targetSystem}
+                    </if>
+                    <if test="keyword != null and keyword != ''">
+                        AND (SOURCE_CODE LIKE '%' || #{keyword} || '%'
+                             OR SOURCE_NAME LIKE '%' || #{keyword} || '%'
+                             OR TARGET_CODE LIKE '%' || #{keyword} || '%'
+                             OR TARGET_NAME LIKE '%' || #{keyword} || '%')
+                    </if>
+                </where>
+                ORDER BY ID ASC
+            ) A WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE RN &gt; #{offset}
+    </select>
+
+    <!-- 动态条件统计码值映射总数 -->
+    <select id="countPage" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_REFERENCE_MAPPING
+        <where>
+            <if test="sourceSystem != null and sourceSystem != ''">
+                AND SOURCE_SYSTEM = #{sourceSystem}
+            </if>
+            <if test="targetSystem != null and targetSystem != ''">
+                AND TARGET_SYSTEM = #{targetSystem}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (SOURCE_CODE LIKE '%' || #{keyword} || '%'
+                     OR SOURCE_NAME LIKE '%' || #{keyword} || '%'
+                     OR TARGET_CODE LIKE '%' || #{keyword} || '%'
+                     OR TARGET_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+</mapper>

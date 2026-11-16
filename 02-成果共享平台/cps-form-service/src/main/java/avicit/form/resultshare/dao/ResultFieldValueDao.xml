@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultFieldValueMapper.xml —— 表 RS_FIELD_VALUE
+    namespace 指向 dao.ResultFieldValueDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultFieldValueDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        RESULT_ID AS "resultId",
+        CATEGORY_ID AS "categoryId",
+        FIELD_KEY AS "fieldKey",
+        FIELD_TYPE AS "fieldType",
+        VALUE_TEXT AS "valueText",
+        VALUE_NUM AS "valueNum",
+        VALUE_DATE AS "valueDate",
+        SORT_NO AS "sortNo",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultFieldValue">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_VALUE
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultFieldValue">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_VALUE
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultFieldValue">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_VALUE
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_FIELD_VALUE
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_FIELD_VALUE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_FIELD_VALUE (
+            ID, RESULT_ID, CATEGORY_ID, FIELD_KEY, FIELD_TYPE, VALUE_TEXT, VALUE_NUM, VALUE_DATE, SORT_NO, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{resultId,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{fieldKey,jdbcType=VARCHAR},
+            #{fieldType,jdbcType=VARCHAR},
+            #{valueText,jdbcType=VARCHAR},
+            #{valueNum,jdbcType=NUMERIC},
+            <!-- ★ VALUE_DATE 是 DATE 列：DATE/DATETIME 字段的值可能是 yyyy-MM-dd 或完整时间，两者都要认 -->
+            CASE WHEN #{valueDate,jdbcType=VARCHAR} IS NULL THEN NULL
+                 WHEN LENGTH(#{valueDate,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{valueDate,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{valueDate,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            #{sortNo,jdbcType=NUMERIC},
+            SYSDATE,
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_FIELD_VALUE
+           SET
+            RESULT_ID = #{resultId,jdbcType=NUMERIC},
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            FIELD_KEY = #{fieldKey,jdbcType=VARCHAR},
+            FIELD_TYPE = #{fieldType,jdbcType=VARCHAR},
+            VALUE_TEXT = #{valueText,jdbcType=VARCHAR},
+            VALUE_NUM = #{valueNum,jdbcType=NUMERIC},
+            VALUE_DATE = CASE WHEN #{valueDate,jdbcType=VARCHAR} IS NULL THEN NULL
+                              WHEN LENGTH(#{valueDate,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{valueDate,jdbcType=VARCHAR},'YYYY-MM-DD')
+                              ELSE TO_DATE(#{valueDate,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            SORT_NO = #{sortNo,jdbcType=NUMERIC},
+            UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_FIELD_VALUE WHERE ID = #{id}
+    </delete>
+
+    <!--
+        批量按成果主键取字段值（T02 列表页一次性回填）。
+        调用方须保证 resultIds 非空；空集合会生成 IN () 非法 SQL，Service 层已做空集守卫。
+    -->
+    <select id="selectByResultIds" resultType="avicit.form.resultshare.entity.ResultFieldValue">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_FIELD_VALUE
+         WHERE RESULT_ID IN
+        <foreach collection="resultIds" item="rid" open="(" separator="," close=")">
+            #{rid}
+        </foreach>
+         ORDER BY RESULT_ID, FIELD_KEY, SORT_NO
+    </select>
+
+</mapper>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.TableGrowthDao">
+
+    <insert id="batchInsert">
+        INSERT INTO DG_TABLE_GROWTH_SNAPSHOT (ID, TABLE_NAME, TABLESPACE_NAME, NUM_ROWS, SNAPSHOT_TIME)
+        SELECT SEQ_DG_TABLE_GROWTH_SNAPSHOT.NEXTVAL, t.tableName, t.tablespace, t.numRows, SYSDATE
+        FROM (
+        <foreach collection="list" item="item" separator="UNION ALL">
+            SELECT #{item.tableName} AS tableName, #{item.tablespace} AS tablespace, #{item.numRows} AS numRows FROM DUAL
+        </foreach>
+        ) t
+    </insert>
+
+    <select id="findTrend" resultType="avicit.form.datagovernance.entity.TableGrowth">
+        SELECT TABLE_NAME AS "tableName", NUM_ROWS AS "numRows",
+               SNAPSHOT_TIME AS "snapshotDate"
+        FROM (
+            SELECT * FROM DG_TABLE_GROWTH_SNAPSHOT
+            WHERE TABLE_NAME = #{tableName}
+            ORDER BY SNAPSHOT_TIME DESC
+        )
+        WHERE ROWNUM &lt;= #{limit}
+        ORDER BY SNAPSHOT_TIME ASC
+    </select>
+
+    <!--
+        高增长表 TOP N
+        【P1 修复 2026-07-29】原 SQL ROWNUM <= #{limit} 与 ORDER BY "growthRate" DESC 同层，
+        Oracle 先分配 ROWNUM 再排序，导致未取到真正增长最高的前 N 条（R6 根因）。
+        修复：内层先 ORDER BY "growthRate" DESC 排序，外层再 ROWNUM <= #{limit} 截取。
+    -->
+    <select id="findHighGrowth" resultType="avicit.form.datagovernance.entity.TableGrowth">
+        SELECT * FROM (
+            SELECT a.TABLE_NAME AS "tableName", a.NUM_ROWS AS "currentRows", b.NUM_ROWS AS "previousRows",
+                   ROUND((a.NUM_ROWS - b.NUM_ROWS) * 100.0 / DECODE(b.NUM_ROWS, 0, 1, b.NUM_ROWS), 1) AS "growthRate",
+                   a.TABLESPACE_NAME AS "tablespace"
+            FROM (
+                SELECT TABLE_NAME, TABLESPACE_NAME, NUM_ROWS, SNAPSHOT_TIME,
+                       ROW_NUMBER() OVER (PARTITION BY TABLE_NAME ORDER BY SNAPSHOT_TIME DESC) AS RN
+                FROM DG_TABLE_GROWTH_SNAPSHOT
+            ) a
+            JOIN (
+                SELECT TABLE_NAME, NUM_ROWS,
+                       ROW_NUMBER() OVER (PARTITION BY TABLE_NAME ORDER BY SNAPSHOT_TIME DESC) AS RN
+                FROM DG_TABLE_GROWTH_SNAPSHOT
+            ) b ON a.TABLE_NAME = b.TABLE_NAME AND b.RN = 2
+            WHERE a.RN = 1
+              AND a.NUM_ROWS > 0
+              AND (a.NUM_ROWS - b.NUM_ROWS) * 100.0 / DECODE(b.NUM_ROWS, 0, 1, b.NUM_ROWS) >= #{threshold}
+            ORDER BY "growthRate" DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="findLatestSnapshot" resultType="avicit.form.datagovernance.entity.TableGrowth">
+        SELECT MAX(SNAPSHOT_TIME) AS "snapshotTime",
+               COUNT(DISTINCT TABLE_NAME) AS "tableCount"
+        FROM DG_TABLE_GROWTH_SNAPSHOT
+    </select>
+
+</mapper>

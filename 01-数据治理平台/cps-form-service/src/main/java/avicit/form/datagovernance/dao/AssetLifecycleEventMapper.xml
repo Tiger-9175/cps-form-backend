@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AssetLifecycleEventMapper - 资产生命周期事件 Mapper
+    功能说明：
+        管理业务对象生命周期中的关键事件（创建、分级变更、发布、归档、下线等），
+        含阶段流转（fromStage→toStage）、数据分层（ods/dwd/dws/ads/dim）、
+        归档策略（retain/compress/purge/transfer）。
+        支持按业务对象ID查询事件轨迹、新增事件、分页查询。
+    所属表：DG_ASSET_LIFECYCLE_EVENT
+    主键序列：SEQ_DG_ASSET_LIFECYCLE_EVENT
+    命名空间：avicit.form.datagovernance.dao.AssetLifecycleEventDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.AssetLifecycleEventDao">
+
+    <!-- 复用：资产生命周期事件查询字段（显式列别名 + COALESCE 处理 NULL 字符串字段） -->
+    <sql id="assetLifecycleEventColumns">
+        ID                      AS "id",
+        BUSINESS_OBJECT_ID      AS "businessObjectId",
+        COALESCE(EVENT_TYPE, '')    AS "eventType",
+        NVL(TO_CHAR(EVENT_TIME,'YYYY-MM-DD HH24:MI:SS'),'')    AS "eventTime",
+        COALESCE(EVENT_DESC, '')    AS "eventDesc",
+        OPERATOR_USER_ID        AS "operatorUserId",
+        COALESCE(OPERATOR_USER_NAME, '') AS "operatorUserName",
+        COALESCE(FROM_STAGE, '')    AS "fromStage",
+        COALESCE(TO_STAGE, '')      AS "toStage",
+        COALESCE(DATA_LAYER, '')    AS "dataLayer",
+        COALESCE(ARCHIVE_POLICY, '') AS "archivePolicy",
+        CREATE_TIME             AS "createTime",
+        COALESCE(CREATE_BY, '') AS "createBy"
+    </sql>
+
+    <!-- 复用：动态查询条件（被 selectPage / selectCount 共享，统一访问 #{condition.xxx}） -->
+    <sql id="conditionWhere">
+        <where>
+            <if test="condition.businessObjectId != null">
+                AND BUSINESS_OBJECT_ID = #{condition.businessObjectId}
+            </if>
+            <if test="condition.eventType != null and condition.eventType != ''">
+                AND EVENT_TYPE = #{condition.eventType}
+            </if>
+            <if test="condition.operatorUserId != null">
+                AND OPERATOR_USER_ID = #{condition.operatorUserId}
+            </if>
+            <if test="condition.dataLayer != null and condition.dataLayer != ''">
+                AND DATA_LAYER = #{condition.dataLayer}
+            </if>
+            <if test="condition.fromStage != null and condition.fromStage != ''">
+                AND FROM_STAGE = #{condition.fromStage}
+            </if>
+            <if test="condition.toStage != null and condition.toStage != ''">
+                AND TO_STAGE = #{condition.toStage}
+            </if>
+            <if test="condition.startTime != null and condition.startTime != ''">
+                AND EVENT_TIME &gt;= #{condition.startTime}
+            </if>
+            <if test="condition.endTime != null and condition.endTime != ''">
+                AND EVENT_TIME &lt;= #{condition.endTime}
+            </if>
+        </where>
+    </sql>
+
+    <!--
+        根据业务对象ID查询其生命周期事件轨迹
+        说明：按事件时间正序、ID 正序排列，构成完整的时间线视图。
+    -->
+    <select id="findByBusinessObjectId" parameterType="long" resultType="avicit.form.datagovernance.entity.AssetLifecycleEvent">
+        SELECT <include refid="assetLifecycleEventColumns"/>
+        FROM DG_ASSET_LIFECYCLE_EVENT
+        WHERE BUSINESS_OBJECT_ID = #{businessObjectId}
+        ORDER BY EVENT_TIME ASC, ID ASC
+    </select>
+
+    <!--
+        新增资产生命周期事件
+        说明：使用序列 SEQ_DG_ASSET_LIFECYCLE_EVENT 在 INSERT 之前生成主键并回写到 params.id，
+              事件时间与创建时间统一置为 SYSDATE。
+    -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ASSET_LIFECYCLE_EVENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ASSET_LIFECYCLE_EVENT (
+            ID, BUSINESS_OBJECT_ID, EVENT_TYPE, EVENT_TIME, EVENT_DESC,
+            OPERATOR_USER_ID, OPERATOR_USER_NAME,
+            FROM_STAGE, TO_STAGE, DATA_LAYER, ARCHIVE_POLICY, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{businessObjectId}, #{eventType}, SYSDATE, #{eventDesc},
+            #{operatorUserId}, #{operatorUserName},
+            #{fromStage}, #{toStage}, #{dataLayer}, #{archivePolicy}, SYSDATE, #{createBy}
+        )
+    </insert>
+
+    <!--
+        分页查询资产生命周期事件
+        说明：使用 Oracle 12c+ 语法 OFFSET ... FETCH NEXT；
+              当 offset 为 null 时不分页（返回全部符合条件的记录）。
+    -->
+    <select id="selectPage" parameterType="map" resultType="avicit.form.datagovernance.entity.AssetLifecycleEvent">
+        SELECT <include refid="assetLifecycleEventColumns"/>
+        FROM DG_ASSET_LIFECYCLE_EVENT
+        <include refid="conditionWhere"/>
+        ORDER BY EVENT_TIME DESC, ID DESC
+        <if test="offset != null">
+            OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+        </if>
+    </select>
+
+    <!--
+        统计符合条件的资产生命周期事件总数
+        说明：与 selectPage 共享 conditionWhere 条件片段，保证分页计数一致。
+    -->
+    <select id="selectCount" parameterType="map" resultType="int">
+        SELECT COUNT(*) FROM DG_ASSET_LIFECYCLE_EVENT
+        <include refid="conditionWhere"/>
+    </select>
+
+</mapper>

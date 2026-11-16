@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    ReviewRecordMapper - 审核记录 Mapper
+    功能说明：
+        管理表关系配置的审核记录，包括审核人、审核动作、
+        审核意见、审核时间等信息。
+        关联查询表关系配置表，展示完整的审核上下文。
+    所属表：DG_REVIEW_RECORD
+    关联表：DG_TABLE_RELATION_CONFIG
+    命名空间：avicit.form.datagovernance.dao.ReviewRecordDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.ReviewRecordDao">
+
+    <!--
+        查询审核记录列表
+        说明：查询所有审核记录，关联表关系配置表获取关系详情，
+              按审核时间倒序排列，最新的审核记录在前。
+    -->
+    <select id="selectList" parameterType="map" resultType="map">
+        SELECT
+            R.ID                     AS "id",
+            R.RELATION_ID            AS "relationId",
+            C.CHILD_TABLE            AS "childTable",
+            COALESCE(C.CHILD_TABLESPACE, '') AS "childTablespace",
+            C.CHILD_COLUMN           AS "childColumn",
+            C.PARENT_TABLE           AS "parentTable",
+            COALESCE(C.PARENT_TABLESPACE, '') AS "parentTablespace",
+            C.PARENT_COLUMN          AS "parentColumn",
+            R.REVIEWER               AS "reviewer",
+            R.ACTION                 AS "action",
+            COALESCE(R.COMMENT_TEXT, '')       AS "comment",
+            R.REVIEW_TIME AS "reviewTime"
+        FROM DG_REVIEW_RECORD R
+        -- 左连接表关系配置表，获取关系的详细信息
+        LEFT JOIN DG_TABLE_RELATION_CONFIG C ON R.RELATION_ID = C.ID
+        ORDER BY R.REVIEW_TIME DESC
+    </select>
+</mapper>

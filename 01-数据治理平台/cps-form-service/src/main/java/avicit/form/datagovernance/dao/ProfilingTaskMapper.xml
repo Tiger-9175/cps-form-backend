@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ProfilingTaskMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(TABLE_NAME, '')    AS "tableName",
+        COALESCE(TABLE_CN_NAME, '') AS "tableCnName",
+        COALESCE(STATUS, '')        AS "status",
+        TOTAL_COLUMNS               AS "totalColumns",
+        COMPLETED_COLUMNS           AS "completedColumns",
+        TOTAL_ROWS                  AS "totalRows",
+        COALESCE(TO_CHAR(START_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "startTime",
+        COALESCE(TO_CHAR(END_TIME, 'YYYY-MM-DD HH24:MI:SS'), '')   AS "endTime",
+        ERROR_MSG                                                   AS "errorMsg",
+        COALESCE(TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "createTime",
+        COALESCE(TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ProfilingTask">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_PROFILING_TASK.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_PROFILING_TASK (
+            ID, TABLE_NAME, TABLE_CN_NAME, STATUS, TOTAL_COLUMNS, COMPLETED_COLUMNS, TOTAL_ROWS,
+            START_TIME, END_TIME, ERROR_MSG, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{tableName,jdbcType=VARCHAR}, #{tableCnName,jdbcType=VARCHAR}, #{status,jdbcType=VARCHAR},
+            #{totalColumns,jdbcType=NUMERIC}, #{completedColumns,jdbcType=NUMERIC}, #{totalRows,jdbcType=NUMERIC},
+            TO_DATE(#{startTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            TO_DATE(#{endTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{errorMsg,jdbcType=CLOB},
+            TO_DATE(#{createTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ProfilingTask">
+        UPDATE DG_PROFILING_TASK
+        SET
+            TABLE_NAME       = #{tableName,jdbcType=VARCHAR},
+            TABLE_CN_NAME    = #{tableCnName,jdbcType=VARCHAR},
+            STATUS           = #{status,jdbcType=VARCHAR},
+            TOTAL_COLUMNS    = #{totalColumns,jdbcType=NUMERIC},
+            COMPLETED_COLUMNS = #{completedColumns,jdbcType=NUMERIC},
+            TOTAL_ROWS       = #{totalRows,jdbcType=NUMERIC},
+            START_TIME       = TO_DATE(#{startTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            END_TIME         = TO_DATE(#{endTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            ERROR_MSG        = #{errorMsg,jdbcType=CLOB},
+            UPDATE_TIME      = TO_DATE(#{updateTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            UPDATE_BY        = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_PROFILING_TASK WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ProfilingTask">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_TASK
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ProfilingTask">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_TASK
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ProfilingTask">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_TASK
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_PROFILING_TASK
+    </select>
+
+</mapper>

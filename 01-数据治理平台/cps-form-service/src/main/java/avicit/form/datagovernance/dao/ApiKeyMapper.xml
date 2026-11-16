@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.ApiKeyDao">
+
+    <!-- 插入新 Key -->
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="ID" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_API_KEY.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_API_KEY (
+            ID, API_ID, KEY_VALUE, APPLICANT, APPLICANT_ID,
+            STATUS, APPLY_REASON, RATE_LIMIT, CALL_COUNT,
+            CREATE_TIME, EXPIRE_TIME
+        ) VALUES (
+            #{ID}, #{apiId}, #{keyValue}, #{applicant}, #{applicantId},
+            #{status}, #{applyReason}, #{rateLimit}, #{callCount},
+            SYSDATE, #{expireTime}
+        )
+    </insert>
+
+    <!-- 按 Key 值查询 -->
+    <select id="findByKeyValue" resultType="avicit.form.datagovernance.entity.ApiKey">
+        SELECT
+            ID            AS "id",
+            API_ID        AS "apiId",
+            KEY_VALUE     AS "keyValue",
+            APPLICANT     AS "applicant",
+            APPLICANT_ID  AS "applicantId",
+            STATUS        AS "status",
+            APPLY_REASON  AS "applyReason",
+            RATE_LIMIT    AS "rateLimit",
+            CALL_COUNT    AS "callCount",
+            CREATE_TIME AS "createTime",
+            EXPIRE_TIME   AS "expireTime",
+            UPDATE_TIME AS "updateTime",
+            LAST_USED_TIME AS "lastUsedTime"
+        FROM DG_API_KEY WHERE KEY_VALUE = #{keyValue}
+    </select>
+
+    <!-- 按 ID 查询 -->
+    <select id="findById" resultType="avicit.form.datagovernance.entity.ApiKey">
+        SELECT
+            ID            AS "id",
+            API_ID        AS "apiId",
+            KEY_VALUE     AS "keyValue",
+            APPLICANT     AS "applicant",
+            APPLICANT_ID  AS "applicantId",
+            STATUS        AS "status",
+            APPLY_REASON  AS "applyReason",
+            RATE_LIMIT    AS "rateLimit",
+            CALL_COUNT    AS "callCount",
+            CREATE_TIME AS "createTime",
+            EXPIRE_TIME   AS "expireTime",
+            UPDATE_TIME AS "updateTime",
+            LAST_USED_TIME AS "lastUsedTime"
+        FROM DG_API_KEY WHERE ID = #{id}
+    </select>
+
+    <!-- 查询用户某 API 的 ACTIVE Key -->
+    <select id="findActiveByApplicantAndApi" resultType="avicit.form.datagovernance.entity.ApiKey">
+        SELECT
+            ID            AS "id",
+            API_ID        AS "apiId",
+            KEY_VALUE     AS "keyValue",
+            APPLICANT     AS "applicant",
+            APPLICANT_ID  AS "applicantId",
+            STATUS        AS "status",
+            APPLY_REASON  AS "applyReason",
+            RATE_LIMIT    AS "rateLimit",
+            CALL_COUNT    AS "callCount",
+            CREATE_TIME AS "createTime",
+            EXPIRE_TIME   AS "expireTime",
+            UPDATE_TIME AS "updateTime",
+            LAST_USED_TIME AS "lastUsedTime"
+        FROM DG_API_KEY
+        WHERE API_ID = #{apiId}
+          AND APPLICANT_ID = #{applicantId}
+          AND STATUS = 'ACTIVE'
+          AND ROWNUM = 1
+    </select>
+
+    <!-- 按申请人查询所有 Key（含 JOIN ApiConfig 信息） -->
+    <select id="findByApplicant" resultType="avicit.form.datagovernance.entity.ApiKey">
+        SELECT
+            k.ID            AS "id",
+            k.API_ID        AS "apiId",
+            k.KEY_VALUE     AS "keyValue",
+            k.APPLICANT     AS "applicant",
+            k.APPLICANT_ID  AS "applicantId",
+            k.STATUS        AS "status",
+            k.APPLY_REASON  AS "applyReason",
+            k.RATE_LIMIT    AS "rateLimit",
+            k.CALL_COUNT    AS "callCount",
+            k.CREATE_TIME AS "createTime",
+            k.EXPIRE_TIME   AS "expireTime",
+            k.UPDATE_TIME AS "updateTime",
+            k.LAST_USED_TIME AS "lastUsedTime",
+            c.API_NAME      AS "apiName",
+            c.API_PATH      AS "apiPath",
+            c.DESCRIPTION   AS "description"
+        FROM DG_API_KEY k
+        LEFT JOIN DG_DATA_API_CONFIG c ON k.API_ID = c.ID
+        WHERE k.APPLICANT_ID = #{applicantId}
+        ORDER BY k.CREATE_TIME DESC
+    </select>
+
+    <!-- 更新状态 -->
+    <update id="updateStatus">
+        UPDATE DG_API_KEY
+        SET STATUS = #{status}, UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 记录调用（更新最后使用时间 + 调用次数） -->
+    <update id="updateLastUsed">
+        UPDATE DG_API_KEY
+        SET LAST_USED_TIME = SYSDATE,
+            CALL_COUNT = CALL_COUNT + 1
+        WHERE ID = #{id}
+    </update>
+
+</mapper>

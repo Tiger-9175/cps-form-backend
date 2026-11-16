@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiAlertEventDao">
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiAlertEvent">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_ALERT_EVENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_ALERT_EVENT (
+            ID, RULE_ID, USER_ID, METRIC_NAME, COLUMN_NAME, OPERATOR,
+            THRESHOLD, ACTUAL_VALUE, MESSAGE, CREATE_TIME
+        ) VALUES (
+            #{id}, #{ruleId, jdbcType=NUMERIC}, #{userId, jdbcType=VARCHAR},
+            #{metricName, jdbcType=VARCHAR}, #{columnName, jdbcType=VARCHAR},
+            #{operator, jdbcType=VARCHAR}, #{threshold, jdbcType=NUMERIC},
+            #{actualValue, jdbcType=NUMERIC}, #{message, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="recent" resultType="avicit.form.chatbi.entity.ChatBiAlertEvent">
+        SELECT * FROM (
+            SELECT ID           AS "id",
+                   RULE_ID      AS "ruleId",
+                   USER_ID      AS "userId",
+                   METRIC_NAME  AS "metricName",
+                   COLUMN_NAME  AS "columnName",
+                   OPERATOR     AS "operator",
+                   THRESHOLD    AS "threshold",
+                   ACTUAL_VALUE AS "actualValue",
+                   MESSAGE      AS "message",
+                   CREATE_TIME  AS "createTime"
+              FROM CHATBI_ALERT_EVENT
+             WHERE USER_ID = #{userId}
+             ORDER BY ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+</mapper>

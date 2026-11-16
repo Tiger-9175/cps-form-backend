@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    ResultAttachmentMapper.xml —— 表 RS_ATTACHMENT
+    namespace 指向 dao.ResultAttachmentDao（dg 约定：Mapper 只声明契约，Dao 承载 SQL）
+-->
+<mapper namespace="avicit.form.resultshare.dao.ResultAttachmentDao">
+
+    <!-- 全列（含主键；别名必须加双引号，否则 Oracle 折叠大写取不到值） -->
+    <sql id="Base_Column_List">
+        ID AS "id",
+        RESULT_ID AS "resultId",
+        CATEGORY_ID AS "categoryId",
+        FIELD_KEY AS "fieldKey",
+        MATERIAL_NAME AS "materialName",
+        FILE_NAME AS "fileName",
+        FILE_TYPE AS "fileType",
+        FILE_SIZE AS "fileSize",
+        STORAGE_PATH AS "storagePath",
+        FILE_HASH AS "fileHash",
+        UPLOAD_BY AS "uploadBy",
+        UPLOAD_TIME AS "uploadTime",
+        PREVIEWABLE AS "previewable",
+        DEL_FLAG AS "delFlag",
+        CREATE_TIME AS "createTime",
+        UPDATE_TIME AS "updateTime"
+    </sql>
+
+    <select id="selectById" resultType="avicit.form.resultshare.entity.ResultAttachment">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_ATTACHMENT
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.resultshare.entity.ResultAttachment">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_ATTACHMENT
+         ORDER BY ID
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.resultshare.entity.ResultAttachment">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_ATTACHMENT
+         ORDER BY ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM RS_ATTACHMENT
+    </select>
+
+    <insert id="insert" parameterType="map">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_RS_ATTACHMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO RS_ATTACHMENT (
+            ID, RESULT_ID, CATEGORY_ID, FIELD_KEY, MATERIAL_NAME, FILE_NAME, FILE_TYPE, FILE_SIZE, STORAGE_PATH, FILE_HASH, UPLOAD_BY, UPLOAD_TIME, PREVIEWABLE, DEL_FLAG, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{resultId,jdbcType=NUMERIC},
+            #{categoryId,jdbcType=NUMERIC},
+            #{fieldKey,jdbcType=VARCHAR},
+            #{materialName,jdbcType=VARCHAR},
+            #{fileName,jdbcType=VARCHAR},
+            #{fileType,jdbcType=VARCHAR},
+            #{fileSize,jdbcType=NUMERIC},
+            #{storagePath,jdbcType=VARCHAR},
+            #{fileHash,jdbcType=VARCHAR},
+            #{uploadBy,jdbcType=VARCHAR},
+            <!-- ★ UPLOAD_TIME 是 DATE 列：字符串必须显式 TO_DATE，按 VARCHAR 直绑会 ORA-01861（实测） -->
+            CASE WHEN #{uploadTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                 WHEN LENGTH(#{uploadTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{uploadTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                 ELSE TO_DATE(#{uploadTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            #{previewable,jdbcType=CHAR},
+            #{delFlag,jdbcType=CHAR},
+            SYSDATE,
+            SYSDATE
+        )
+    </insert>
+
+    <update id="updateById" parameterType="map">
+        UPDATE RS_ATTACHMENT
+           SET
+            RESULT_ID = #{resultId,jdbcType=NUMERIC},
+            CATEGORY_ID = #{categoryId,jdbcType=NUMERIC},
+            FIELD_KEY = #{fieldKey,jdbcType=VARCHAR},
+            MATERIAL_NAME = #{materialName,jdbcType=VARCHAR},
+            FILE_NAME = #{fileName,jdbcType=VARCHAR},
+            FILE_TYPE = #{fileType,jdbcType=VARCHAR},
+            FILE_SIZE = #{fileSize,jdbcType=NUMERIC},
+            STORAGE_PATH = #{storagePath,jdbcType=VARCHAR},
+            FILE_HASH = #{fileHash,jdbcType=VARCHAR},
+            UPLOAD_BY = #{uploadBy,jdbcType=VARCHAR},
+            UPLOAD_TIME = CASE WHEN #{uploadTime,jdbcType=VARCHAR} IS NULL THEN NULL
+                               WHEN LENGTH(#{uploadTime,jdbcType=VARCHAR}) &lt;= 10 THEN TO_DATE(#{uploadTime,jdbcType=VARCHAR},'YYYY-MM-DD')
+                               ELSE TO_DATE(#{uploadTime,jdbcType=VARCHAR},'YYYY-MM-DD HH24:MI:SS') END,
+            PREVIEWABLE = #{previewable,jdbcType=CHAR},
+            DEL_FLAG = #{delFlag,jdbcType=CHAR},
+            UPDATE_TIME = SYSDATE
+         WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM RS_ATTACHMENT WHERE ID = #{id}
+    </delete>
+
+    <!-- 按成果取未删除附件（T03 附件列表/详情分组） -->
+    <select id="selectByResultId" resultType="avicit.form.resultshare.entity.ResultAttachment">
+        SELECT <include refid="Base_Column_List"/>
+          FROM RS_ATTACHMENT
+         WHERE RESULT_ID = #{resultId}
+           AND DEL_FLAG = '0'
+         ORDER BY FIELD_KEY, UPLOAD_TIME
+    </select>
+
+    <!--
+        批量统计各 (成果, 材料类别) 的附件数（列表页 attachCount，无 N+1）。
+        调用方须保证 resultIds 非空；空集会生成 IN () 非法 SQL。
+        返回行 key：resultId / fieldKey / cnt
+    -->
+    <select id="countByResultIds" resultType="java.util.LinkedHashMap">
+        SELECT RESULT_ID AS "resultId",
+               FIELD_KEY AS "fieldKey",
+               COUNT(*)  AS "cnt"
+          FROM RS_ATTACHMENT
+         WHERE DEL_FLAG = '0'
+           AND RESULT_ID IN
+        <foreach collection="resultIds" item="rid" open="(" separator="," close=")">
+            #{rid}
+        </foreach>
+         GROUP BY RESULT_ID, FIELD_KEY
+    </select>
+
+</mapper>

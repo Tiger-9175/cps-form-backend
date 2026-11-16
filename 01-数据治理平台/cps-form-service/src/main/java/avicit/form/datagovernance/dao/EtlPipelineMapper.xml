@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.EtlPipelineMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(PIPELINE_NAME, '') AS "pipelineName",
+        COALESCE(PIPELINE_TYPE, '') AS "pipelineType",
+        COALESCE(CRON_EXPRESSION, '') AS "cronExpression",
+        SOURCE_CONFIG               AS "sourceConfig",
+        TARGET_CONFIG               AS "targetConfig",
+        TASKS_CONFIG                AS "tasksConfig",
+        RETRY_TIMES                 AS "retryTimes",
+        TIMEOUT_SECONDS             AS "timeoutSeconds",
+        COALESCE(STATUS, '')        AS "status",
+        COALESCE(TO_CHAR(LAST_RUN_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "lastRunTime",
+        COALESCE(LAST_RUN_STATUS, '') AS "lastRunStatus",
+        COALESCE(TARGET_TABLE, '') AS "targetTable",
+        COALESCE(DESCRIPTION, '')   AS "description",
+        COALESCE(TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "createTime",
+        COALESCE(TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "updateTime",
+        COALESCE(CREATE_BY, '')     AS "createBy",
+        COALESCE(UPDATE_BY, '')     AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.EtlPipeline">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_ETL_PIPELINE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_ETL_PIPELINE (
+            ID, PIPELINE_NAME, PIPELINE_TYPE, CRON_EXPRESSION, SOURCE_CONFIG, TARGET_CONFIG,
+            TASKS_CONFIG, RETRY_TIMES, TIMEOUT_SECONDS, STATUS, LAST_RUN_TIME, LAST_RUN_STATUS,
+            TARGET_TABLE, DESCRIPTION, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id}, #{pipelineName,jdbcType=VARCHAR}, #{pipelineType,jdbcType=VARCHAR}, #{cronExpression,jdbcType=VARCHAR},
+            #{sourceConfig,jdbcType=CLOB}, #{targetConfig,jdbcType=CLOB}, #{tasksConfig,jdbcType=CLOB},
+            #{retryTimes}, #{timeoutSeconds}, #{status,jdbcType=VARCHAR},
+            TO_DATE(#{lastRunTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{lastRunStatus,jdbcType=VARCHAR},
+            #{targetTable,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR},
+            TO_DATE(#{createTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.EtlPipeline">
+        UPDATE DG_ETL_PIPELINE
+        SET
+            PIPELINE_NAME    = #{pipelineName,jdbcType=VARCHAR},
+            PIPELINE_TYPE    = #{pipelineType,jdbcType=VARCHAR},
+            CRON_EXPRESSION  = #{cronExpression,jdbcType=VARCHAR},
+            SOURCE_CONFIG    = #{sourceConfig,jdbcType=CLOB},
+            TARGET_CONFIG    = #{targetConfig,jdbcType=CLOB},
+            TASKS_CONFIG     = #{tasksConfig,jdbcType=CLOB},
+            RETRY_TIMES      = #{retryTimes},
+            TIMEOUT_SECONDS  = #{timeoutSeconds},
+            STATUS           = #{status,jdbcType=VARCHAR},
+            LAST_RUN_TIME    = TO_DATE(#{lastRunTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            LAST_RUN_STATUS  = #{lastRunStatus,jdbcType=VARCHAR},
+            TARGET_TABLE     = #{targetTable,jdbcType=VARCHAR},
+            DESCRIPTION      = #{description,jdbcType=VARCHAR},
+            UPDATE_TIME      = TO_DATE(#{updateTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            UPDATE_BY        = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_ETL_PIPELINE WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.EtlPipeline">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_PIPELINE
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.EtlPipeline">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_PIPELINE
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.EtlPipeline">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_ETL_PIPELINE
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_ETL_PIPELINE
+    </select>
+
+</mapper>

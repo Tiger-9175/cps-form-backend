@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ReferenceStatsDao">
+
+    <!-- 码表总数 -->
+    <select id="countDicts" resultType="int">
+        SELECT COUNT(*) FROM DG_REFERENCE_DICT
+    </select>
+
+    <!-- 码值总数 -->
+    <select id="countValues" resultType="int">
+        SELECT COUNT(*) FROM DG_REFERENCE_VALUE
+    </select>
+
+    <!-- 码值映射总数 -->
+    <select id="countMappings" resultType="int">
+        SELECT COUNT(*) FROM DG_REFERENCE_MAPPING
+    </select>
+
+    <!-- 本周变更数：码表 + 码值映射 近 7 天更新 -->
+    <select id="countWeeklyChanges" resultType="int">
+        SELECT
+            (SELECT COUNT(*) FROM DG_REFERENCE_DICT WHERE UPDATE_TIME &gt;= SYSDATE - 7)
+          + (SELECT COUNT(*) FROM DG_REFERENCE_MAPPING WHERE UPDATE_TIME &gt;= SYSDATE - 7)
+        FROM DUAL
+    </select>
+
+    <!-- 按业务域（系统）统计码表/码值数量 -->
+    <select id="domainStats" resultType="map">
+        SELECT
+            COALESCE(d.SYSTEM_NAME, '未分类') AS "domain",
+            COUNT(DISTINCT d.ID) AS "dictCount",
+            COUNT(v.ID) AS "valueCount"
+        FROM DG_REFERENCE_DICT d
+        LEFT JOIN DG_REFERENCE_VALUE v ON v.DICT_ID = d.ID
+        GROUP BY COALESCE(d.SYSTEM_NAME, '未分类')
+        ORDER BY "domain" ASC
+    </select>
+
+    <!-- 码值引用 Top10：按码值在映射中被引用的次数倒序 -->
+    <select id="topRefList" resultType="map">
+        SELECT
+            "code",
+            "name",
+            "dictName",
+            "refCount",
+            "systemCount"
+        FROM (
+            SELECT
+                v.CODE AS "code",
+                v.NAME AS "name",
+                d.NAME AS "dictName",
+                COUNT(m.ID) AS "refCount",
+                COUNT(DISTINCT CASE
+                    WHEN m.SOURCE_CODE = v.CODE THEN m.SOURCE_SYSTEM
+                    WHEN m.TARGET_CODE = v.CODE THEN m.TARGET_SYSTEM
+                END) AS "systemCount"
+            FROM DG_REFERENCE_VALUE v
+            LEFT JOIN DG_REFERENCE_DICT d ON d.ID = v.DICT_ID
+            LEFT JOIN DG_REFERENCE_MAPPING m ON m.SOURCE_CODE = v.CODE OR m.TARGET_CODE = v.CODE
+            GROUP BY v.CODE, v.NAME, d.NAME
+            ORDER BY COUNT(m.ID) DESC
+        )
+        WHERE ROWNUM &lt;= 10
+    </select>
+
+    <!-- 未引用码表清单：码表下无任何码值被映射引用 -->
+    <select id="unrefDictList" resultType="map">
+        SELECT
+            d.ID AS "id",
+            d.CODE AS "code",
+            d.NAME AS "name",
+            d.SYSTEM_NAME AS "systemName",
+            d.DESCRIPTION AS "description",
+            d.STATUS AS "status"
+        FROM DG_REFERENCE_DICT d
+        WHERE NOT EXISTS (
+            SELECT 1 FROM DG_REFERENCE_VALUE v
+            WHERE v.DICT_ID = d.ID
+              AND (EXISTS (
+                    SELECT 1 FROM DG_REFERENCE_MAPPING m
+                    WHERE m.SOURCE_CODE = v.CODE OR m.TARGET_CODE = v.CODE
+                  ))
+        )
+        ORDER BY d.ID ASC
+    </select>
+
+</mapper>

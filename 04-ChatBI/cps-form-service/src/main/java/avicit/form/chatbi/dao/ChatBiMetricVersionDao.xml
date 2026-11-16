@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiMetricVersionDao">
+
+    <select id="findByMetricName" resultType="avicit.form.chatbi.entity.ChatBiMetricVersion">
+        SELECT ID             AS "id",
+               METRIC_NAME    AS "metricName",
+               METRIC_CODE    AS "metricCode",
+               VERSION_NO     AS "versionNo",
+               STATUS         AS "status",
+               CHANGE_SUMMARY AS "changeSummary",
+               APPLICANT_ID   AS "applicantId",
+               APPLICANT_NAME AS "applicantName",
+               APPLY_TIME     AS "applyTime",
+               APPROVER_ID    AS "approverId",
+               APPROVER_NAME  AS "approverName",
+               APPROVE_TIME   AS "approveTime",
+               COMMENT_TEXT   AS "commentText"
+          FROM CHATBI_METRIC_VERSION
+         WHERE METRIC_NAME = #{metricName}
+         ORDER BY VERSION_NO DESC
+    </select>
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiMetricVersion">
+        SELECT ID             AS "id",
+               METRIC_NAME    AS "metricName",
+               METRIC_CODE    AS "metricCode",
+               VERSION_NO     AS "versionNo",
+               STATUS         AS "status",
+               SNAPSHOT_JSON  AS "snapshotJson",
+               CHANGE_SUMMARY AS "changeSummary",
+               APPLICANT_ID   AS "applicantId",
+               APPLICANT_NAME AS "applicantName",
+               APPLY_TIME     AS "applyTime",
+               APPROVER_ID    AS "approverId",
+               APPROVER_NAME  AS "approverName",
+               APPROVE_TIME   AS "approveTime",
+               COMMENT_TEXT   AS "commentText"
+          FROM CHATBI_METRIC_VERSION
+         WHERE ID = #{id}
+    </select>
+
+    <select id="nextVersionNo" resultType="int">
+        SELECT NVL(MAX(VERSION_NO), 0) + 1
+          FROM CHATBI_METRIC_VERSION
+         WHERE METRIC_NAME = #{metricName}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiMetricVersion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_METRIC_VERSION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_METRIC_VERSION (
+            ID, METRIC_NAME, METRIC_CODE, VERSION_NO, STATUS, SNAPSHOT_JSON,
+            CHANGE_SUMMARY, APPLICANT_ID, APPLICANT_NAME, APPLY_TIME,
+            APPROVER_ID, APPROVER_NAME, APPROVE_TIME, COMMENT_TEXT
+        ) VALUES (
+            #{id}, #{metricName}, #{metricCode, jdbcType=VARCHAR}, #{versionNo},
+            #{status}, #{snapshotJson, jdbcType=CLOB},
+            #{changeSummary, jdbcType=VARCHAR}, #{applicantId, jdbcType=VARCHAR},
+            #{applicantName, jdbcType=VARCHAR}, SYSDATE,
+            #{approverId, jdbcType=VARCHAR}, #{approverName, jdbcType=VARCHAR},
+            #{approveTime, jdbcType=TIMESTAMP}, #{commentText, jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE CHATBI_METRIC_VERSION
+           SET STATUS = #{status},
+               APPROVER_ID = #{approverId, jdbcType=VARCHAR},
+               APPROVER_NAME = #{approverName, jdbcType=VARCHAR},
+               COMMENT_TEXT = #{commentText, jdbcType=VARCHAR},
+               APPROVE_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND STATUS = 'PENDING'
+    </update>
+
+</mapper>

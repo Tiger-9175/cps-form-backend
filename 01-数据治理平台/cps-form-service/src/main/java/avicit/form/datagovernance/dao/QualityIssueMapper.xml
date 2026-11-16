@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    QualityIssueMapper - 质量问题 Mapper
+    所属表：DG_QUALITY_ISSUE
+    命名空间：avicit.form.datagovernance.dao.QualityIssueMapper
+    通用方法：insert / updateById / deleteById / selectById / selectList / selectPage / selectCount
+-->
+<mapper namespace="avicit.form.datagovernance.dao.QualityIssueMapper">
+
+    <!-- 公共列映射（已对齐权威 DDL：DG_QUALITY_ISSUE 表使用 TABLESPACE_NAME，无 ASSIGNEE/FIX_TIME/CREATE_TIME/CREATE_BY/UPDATE_BY） -->
+    <sql id="baseColumns">
+        ID                          AS "id",
+        COALESCE(ISSUE_TYPE, '')    AS "issueType",
+        COALESCE(SEVERITY, '')      AS "severity",
+        COALESCE(TABLE_NAME, '')    AS "tableName",
+        COALESCE(TABLESPACE_NAME,'') AS "tablespace",
+        COALESCE(COLUMN_NAME, '')   AS "columnName",
+        COALESCE(DESCRIPTION, '')   AS "description",
+        COALESCE(STATUS, '')        AS "status",
+        TO_CHAR(FOUND_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "foundTime",
+        COALESCE(RULE_NAME, '')     AS "ruleName",
+        COALESCE(RULE_TYPE, '')     AS "ruleType",
+        COALESCE(SUGGESTION, '')    AS "suggestion",
+        COALESCE(TABLE_OWNER, '')   AS "tableOwner",
+        ISSUE_GROUP_ID              AS "issueGroupId",
+        ROOT_CAUSE_KEY              AS "rootCauseKey",
+        AFFECTED_COUNT              AS "affectedCount",
+        FIX_MODE                    AS "fixMode",
+        OWNER_DEPT                  AS "ownerDept",
+        UPDATE_TIME                 AS "updateTime"
+    </sql>
+
+    <!-- 新增（selectKey 通过 Oracle 序列 SEQ_DG_QUALITY_ISSUE 回填主键；FOUND_TIME 默认 SYSDATE 由 DDL 处理） -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.QualityIssue">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_QUALITY_ISSUE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_QUALITY_ISSUE (
+            ID, ISSUE_TYPE, SEVERITY, TABLE_NAME, TABLESPACE_NAME, COLUMN_NAME, DESCRIPTION, STATUS, FOUND_TIME, RULE_NAME, RULE_TYPE, SUGGESTION, TABLE_OWNER,
+            ISSUE_GROUP_ID, ROOT_CAUSE_KEY, AFFECTED_COUNT, FIX_MODE, OWNER_DEPT, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{issueType,jdbcType=VARCHAR}, #{severity,jdbcType=VARCHAR},
+            #{tableName,jdbcType=VARCHAR}, #{tablespace,jdbcType=VARCHAR},
+            #{columnName,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR},
+            #{status,jdbcType=VARCHAR},
+            TO_DATE(#{foundTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{ruleName,jdbcType=VARCHAR}, #{ruleType,jdbcType=VARCHAR},
+            #{suggestion,jdbcType=VARCHAR}, #{tableOwner,jdbcType=VARCHAR},
+            #{issueGroupId,jdbcType=VARCHAR}, #{rootCauseKey,jdbcType=VARCHAR},
+            #{affectedCount,jdbcType=NUMERIC}, #{fixMode,jdbcType=VARCHAR},
+            #{ownerDept,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <!-- 按主键更新 -->
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.QualityIssue">
+        UPDATE DG_QUALITY_ISSUE
+        SET
+            ISSUE_TYPE           = #{issueType,jdbcType=VARCHAR},
+            SEVERITY             = #{severity,jdbcType=VARCHAR},
+            TABLE_NAME           = #{tableName,jdbcType=VARCHAR},
+            TABLESPACE_NAME      = #{tablespace,jdbcType=VARCHAR},
+            COLUMN_NAME          = #{columnName,jdbcType=VARCHAR},
+            DESCRIPTION          = #{description,jdbcType=VARCHAR},
+            STATUS               = #{status,jdbcType=VARCHAR},
+            FOUND_TIME           = TO_DATE(#{foundTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            RULE_NAME            = #{ruleName,jdbcType=VARCHAR},
+            RULE_TYPE            = #{ruleType,jdbcType=VARCHAR},
+            SUGGESTION           = #{suggestion,jdbcType=VARCHAR},
+            TABLE_OWNER          = #{tableOwner,jdbcType=VARCHAR},
+            ISSUE_GROUP_ID       = #{issueGroupId,jdbcType=VARCHAR},
+            ROOT_CAUSE_KEY       = #{rootCauseKey,jdbcType=VARCHAR},
+            AFFECTED_COUNT       = #{affectedCount,jdbcType=NUMERIC},
+            FIX_MODE             = #{fixMode,jdbcType=VARCHAR},
+            OWNER_DEPT           = #{ownerDept,jdbcType=VARCHAR},
+            UPDATE_TIME          = SYSDATE
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按主键删除 -->
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_QUALITY_ISSUE WHERE ID = #{id}
+    </delete>
+
+    <!-- 按主键查询 -->
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 全量查询（按 ID 倒序） -->
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE
+        ORDER BY ID DESC
+    </select>
+
+    <!-- 分页查询（Oracle 12c+ OFFSET FETCH 语法） -->
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.QualityIssue">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_QUALITY_ISSUE
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <!-- 总数统计 -->
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_QUALITY_ISSUE
+    </select>
+
+</mapper>

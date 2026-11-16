@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.LogicalRelationMapper">
+
+    <sql id="baseColumns">
+        ID                              AS "id",
+        MODEL_ID                        AS "modelId",
+        SOURCE_TABLE_ID                 AS "sourceTableId",
+        COALESCE(SOURCE_TABLE_NAME, '') AS "sourceTableName",
+        SOURCE_FIELD_ID                 AS "sourceFieldId",
+        COALESCE(SOURCE_FIELD_NAME, '') AS "sourceFieldName",
+        TARGET_TABLE_ID                 AS "targetTableId",
+        COALESCE(TARGET_TABLE_NAME, '') AS "targetTableName",
+        TARGET_FIELD_ID                 AS "targetFieldId",
+        COALESCE(TARGET_FIELD_NAME, '') AS "targetFieldName",
+        COALESCE(RELATION_TYPE, '')     AS "relationType",
+        COALESCE(RELATION_NAME, '')     AS "relationName",
+        COALESCE(DESCRIPTION, '')       AS "description",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime",
+        COALESCE(CREATE_BY, '')         AS "createBy",
+        COALESCE(UPDATE_BY, '')         AS "updateBy"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.LogicalRelation">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DM_LOGICAL_RELATION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DM_LOGICAL_RELATION (
+            ID, MODEL_ID, SOURCE_TABLE_ID, SOURCE_TABLE_NAME, SOURCE_FIELD_ID, SOURCE_FIELD_NAME,
+            TARGET_TABLE_ID, TARGET_TABLE_NAME, TARGET_FIELD_ID, TARGET_FIELD_NAME,
+            RELATION_TYPE, RELATION_NAME, DESCRIPTION, CREATE_TIME, CREATE_BY
+        ) VALUES (
+            #{id},
+            #{modelId,jdbcType=NUMERIC},
+            #{sourceTableId,jdbcType=NUMERIC},
+            #{sourceTableName,jdbcType=VARCHAR},
+            #{sourceFieldId,jdbcType=NUMERIC},
+            #{sourceFieldName,jdbcType=VARCHAR},
+            #{targetTableId,jdbcType=NUMERIC},
+            #{targetTableName,jdbcType=VARCHAR},
+            #{targetFieldId,jdbcType=NUMERIC},
+            #{targetFieldName,jdbcType=VARCHAR},
+            #{relationType,jdbcType=VARCHAR},
+            #{relationName,jdbcType=VARCHAR},
+            #{description,jdbcType=VARCHAR},
+            SYSDATE,
+            #{createBy,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.LogicalRelation">
+        UPDATE DG_DM_LOGICAL_RELATION SET
+            MODEL_ID = #{modelId,jdbcType=NUMERIC},
+            SOURCE_TABLE_ID = #{sourceTableId,jdbcType=NUMERIC},
+            SOURCE_TABLE_NAME = #{sourceTableName,jdbcType=VARCHAR},
+            SOURCE_FIELD_ID = #{sourceFieldId,jdbcType=NUMERIC},
+            SOURCE_FIELD_NAME = #{sourceFieldName,jdbcType=VARCHAR},
+            TARGET_TABLE_ID = #{targetTableId,jdbcType=NUMERIC},
+            TARGET_TABLE_NAME = #{targetTableName,jdbcType=VARCHAR},
+            TARGET_FIELD_ID = #{targetFieldId,jdbcType=NUMERIC},
+            TARGET_FIELD_NAME = #{targetFieldName,jdbcType=VARCHAR},
+            RELATION_TYPE = #{relationType,jdbcType=VARCHAR},
+            RELATION_NAME = #{relationName,jdbcType=VARCHAR},
+            DESCRIPTION = #{description,jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE,
+            UPDATE_BY = #{updateBy,jdbcType=VARCHAR}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_RELATION WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_RELATION WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.LogicalRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_RELATION ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.LogicalRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_RELATION ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_DM_LOGICAL_RELATION
+    </select>
+
+    <select id="findByModelId" parameterType="long" resultType="avicit.form.datagovernance.entity.LogicalRelation">
+        SELECT <include refid="baseColumns"/> FROM DG_DM_LOGICAL_RELATION
+        WHERE MODEL_ID = #{modelId}
+        ORDER BY ID ASC
+    </select>
+
+    <delete id="deleteByModelId" parameterType="long">
+        DELETE FROM DG_DM_LOGICAL_RELATION WHERE MODEL_ID = #{modelId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,37 @@
+-- ============================================================
+-- ChatBI P0-06 审计链路验收（只读）
+-- ============================================================
+SET DEFINE OFF;
+SET HEADING OFF;
+SET FEEDBACK OFF;
+SET PAGESIZE 100;
+SET LINESIZE 700;
+
+PROMPT ==== 1. 问答审计 ====
+SELECT 'QUERY=' || COUNT(*)
+       || '|SUCCESS=' || SUM(CASE WHEN STATUS = 'SUCCESS' THEN 1 ELSE 0 END)
+       || '|FAILED=' || SUM(CASE WHEN STATUS = 'FAILED' THEN 1 ELSE 0 END)
+  FROM LCQD.CHATBI_QUERY_LOG;
+
+PROMPT ==== 2. 路由日志 ====
+SELECT 'ROUTE=' || COUNT(*) FROM LCQD.CHATBI_ROUTE_LOG;
+
+PROMPT ==== 3. 状态与计划 ====
+SELECT 'STATE=' || COUNT(*)
+       || '|WITH_PLAN=' || SUM(CASE WHEN LAST_PLAN_JSON IS NOT NULL THEN 1 ELSE 0 END)
+  FROM LCQD.CHATBI_DIALOGUE_STATE;
+
+PROMPT ==== 4. 最近状态计划 ====
+SELECT 'STATE=' || CONVERSATION_ID
+       || '|METRIC=' || NVL(ACTIVE_METRIC_CODE, '-')
+       || '|TIME=' || NVL(TIME_RANGE, '-')
+       || '|FILTERS=' || DBMS_LOB.SUBSTR(FILTERS_JSON, 150, 1)
+       || '|INTENT=' || NVL(LAST_INTENT, '-')
+       || '|PLAN=' || DBMS_LOB.SUBSTR(LAST_PLAN_JSON, 300, 1)
+  FROM (SELECT * FROM LCQD.CHATBI_DIALOGUE_STATE ORDER BY UPDATE_TIME DESC)
+ WHERE ROWNUM <= 10;
+
+PROMPT ==== 5. 未授权/拒绝规则（当前不启用） ====
+SELECT 'PERM_RULE=' || COUNT(*) FROM LCQD.CHATBI_METRIC_PERMISSION;
+
+EXIT;

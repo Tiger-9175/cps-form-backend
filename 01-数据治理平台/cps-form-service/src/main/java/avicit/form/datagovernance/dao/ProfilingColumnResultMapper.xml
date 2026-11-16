@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="avicit.form.datagovernance.dao.ProfilingColumnResultMapper">
+
+    <sql id="baseColumns">
+        ID                          AS "id",
+        TASK_ID                     AS "taskId",
+        COALESCE(COLUMN_NAME, '')   AS "columnName",
+        COALESCE(DATA_TYPE, '')     AS "dataType",
+        TOTAL_COUNT                 AS "totalCount",
+        DISTINCT_COUNT              AS "distinctCount",
+        NULL_COUNT                  AS "nullCount",
+        NULL_RATE                   AS "nullRate",
+        ZERO_COUNT                  AS "zeroCount",
+        ZERO_RATE                   AS "zeroRate",
+        EMPTY_COUNT                 AS "emptyCount",
+        EMPTY_RATE                  AS "emptyRate",
+        COALESCE(MIN_VALUE, '')     AS "minValue",
+        COALESCE(MAX_VALUE, '')     AS "maxValue",
+        AVG_VALUE                   AS "avgValue",
+        MEDIAN_VALUE                AS "medianValue",
+        STDDEV_VALUE                AS "stddevValue",
+        TOP_VALUES                  AS "topValues",
+        COALESCE(PATTERN_MATCH, '') AS "patternMatch",
+        PATTERN_RATE                AS "patternRate",
+        OUTLIER_COUNT               AS "outlierCount",
+        QUALITY_SCORE               AS "qualityScore",
+        COALESCE(TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS'), '') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.ProfilingColumnResult">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_PROFILING_COLUMN_RESULT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_PROFILING_COLUMN_RESULT (
+            ID, TASK_ID, COLUMN_NAME, DATA_TYPE, TOTAL_COUNT, DISTINCT_COUNT, NULL_COUNT,
+            NULL_RATE, ZERO_COUNT, ZERO_RATE, EMPTY_COUNT, EMPTY_RATE, MIN_VALUE, MAX_VALUE,
+            AVG_VALUE, MEDIAN_VALUE, STDDEV_VALUE, TOP_VALUES, PATTERN_MATCH, PATTERN_RATE,
+            OUTLIER_COUNT, QUALITY_SCORE, CREATE_TIME
+        ) VALUES (
+            #{id}, #{taskId,jdbcType=NUMERIC}, #{columnName,jdbcType=VARCHAR}, #{dataType,jdbcType=VARCHAR},
+            #{totalCount,jdbcType=NUMERIC}, #{distinctCount,jdbcType=NUMERIC}, #{nullCount,jdbcType=NUMERIC},
+            #{nullRate,jdbcType=NUMERIC}, #{zeroCount,jdbcType=NUMERIC}, #{zeroRate,jdbcType=NUMERIC},
+            #{emptyCount,jdbcType=NUMERIC}, #{emptyRate,jdbcType=NUMERIC},
+            #{minValue,jdbcType=VARCHAR}, #{maxValue,jdbcType=VARCHAR},
+            #{avgValue,jdbcType=NUMERIC}, #{medianValue,jdbcType=NUMERIC}, #{stddevValue,jdbcType=NUMERIC},
+            #{topValues,jdbcType=CLOB}, #{patternMatch,jdbcType=VARCHAR}, #{patternRate,jdbcType=NUMERIC},
+            #{outlierCount,jdbcType=NUMERIC}, #{qualityScore,jdbcType=NUMERIC},
+            TO_DATE(#{createTime,jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS')
+        )
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.ProfilingColumnResult">
+        UPDATE DG_PROFILING_COLUMN_RESULT
+        SET
+            TASK_ID          = #{taskId,jdbcType=NUMERIC},
+            COLUMN_NAME      = #{columnName,jdbcType=VARCHAR},
+            DATA_TYPE        = #{dataType,jdbcType=VARCHAR},
+            TOTAL_COUNT      = #{totalCount,jdbcType=NUMERIC},
+            DISTINCT_COUNT   = #{distinctCount,jdbcType=NUMERIC},
+            NULL_COUNT       = #{nullCount,jdbcType=NUMERIC},
+            NULL_RATE        = #{nullRate,jdbcType=NUMERIC},
+            ZERO_COUNT       = #{zeroCount,jdbcType=NUMERIC},
+            ZERO_RATE        = #{zeroRate,jdbcType=NUMERIC},
+            EMPTY_COUNT      = #{emptyCount,jdbcType=NUMERIC},
+            EMPTY_RATE       = #{emptyRate,jdbcType=NUMERIC},
+            MIN_VALUE        = #{minValue,jdbcType=VARCHAR},
+            MAX_VALUE        = #{maxValue,jdbcType=VARCHAR},
+            AVG_VALUE        = #{avgValue,jdbcType=NUMERIC},
+            MEDIAN_VALUE     = #{medianValue,jdbcType=NUMERIC},
+            STDDEV_VALUE     = #{stddevValue,jdbcType=NUMERIC},
+            TOP_VALUES       = #{topValues,jdbcType=CLOB},
+            PATTERN_MATCH    = #{patternMatch,jdbcType=VARCHAR},
+            PATTERN_RATE     = #{patternRate,jdbcType=NUMERIC},
+            OUTLIER_COUNT    = #{outlierCount,jdbcType=NUMERIC},
+            QUALITY_SCORE    = #{qualityScore,jdbcType=NUMERIC}
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_PROFILING_COLUMN_RESULT WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.ProfilingColumnResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_COLUMN_RESULT
+        WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.ProfilingColumnResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_COLUMN_RESULT
+        ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.ProfilingColumnResult">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM DG_PROFILING_COLUMN_RESULT
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_PROFILING_COLUMN_RESULT
+    </select>
+
+</mapper>

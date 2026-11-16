@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentTagDao - 智能体标签 Mapper
+    所属表：DG_AGENT_TAG
+    命名空间：avicit.form.agentmarket.dao.AgentTagDao
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentTagDao">
+
+    <!-- 查询全部标签（按排序值升序，同序按主键），带引用该标签的智能体数量 -->
+    <select id="findAll" resultType="avicit.form.agentmarket.entity.AgentTag">
+        SELECT
+            t.ID AS "id",
+            t.TAG_NAME AS "tagName",
+            t.SORT AS "sort",
+            t.CREATE_TIME AS "createTime",
+            (SELECT COUNT(1) FROM DG_AGENT a WHERE a.CATEGORY = t.TAG_NAME) AS "agentCount"
+        FROM DG_AGENT_TAG t
+        ORDER BY NVL(t.SORT, 0) ASC, t.ID ASC
+    </select>
+
+    <!-- 更新标签名称/排序（重命名、拖拽排序） -->
+    <update id="update">
+        UPDATE DG_AGENT_TAG
+        SET
+            TAG_NAME = #{tagName},
+            SORT     = #{sort}
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 按名称统计（排除自身，用于重命名时重名校验） -->
+    <select id="countByNameExclude" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_TAG
+        WHERE TAG_NAME = #{tagName} AND ID &lt;&gt; #{id}
+    </select>
+
+    <!-- 新增标签，使用序列 SEQ_DG_AGENT_TAG 生成主键 -->
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.AgentTag">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_TAG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_TAG (ID, TAG_NAME, SORT, CREATE_TIME)
+        VALUES (#{id}, #{tagName}, #{sort}, SYSDATE)
+    </insert>
+
+    <!-- 删除标签 -->
+    <delete id="delete">
+        DELETE FROM DG_AGENT_TAG WHERE ID = #{id}
+    </delete>
+
+    <!-- 按名称统计（重名校验） -->
+    <select id="countByName" resultType="int">
+        SELECT COUNT(1) FROM DG_AGENT_TAG WHERE TAG_NAME = #{tagName}
+    </select>
+
+</mapper>

@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.DataStandardCatalogDao">
+
+    <resultMap id="BaseResultMap" type="avicit.form.datagovernance.entity.DataStandardCatalog">
+        <result column="ID" property="id" />
+        <result column="CATALOG_CODE" property="catalogCode" />
+        <result column="CATALOG_NAME" property="catalogName" />
+        <result column="DOMAIN_ID" property="domainId" />
+        <result column="PARENT_ID" property="parentId" />
+        <result column="DESCRIPTION" property="description" />
+        <result column="SORT_ORDER" property="sortOrder" />
+        <result column="STATUS" property="status" />
+        <result column="CREATE_TIME" property="createTime" />
+        <result column="UPDATE_TIME" property="updateTime" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        ID, CATALOG_CODE, CATALOG_NAME, DOMAIN_ID, PARENT_ID,
+        DESCRIPTION, SORT_ORDER, STATUS, CREATE_TIME, UPDATE_TIME
+    </sql>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <select id="selectByParentId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG
+        WHERE PARENT_ID = #{parentId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <select id="selectByDomainId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG
+        WHERE DOMAIN_ID = #{domainId}
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG WHERE ID = #{id}
+    </select>
+
+    <select id="selectByCode" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG WHERE CATALOG_CODE = #{catalogCode}
+    </select>
+
+    <select id="selectByPage" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List" />
+        FROM DG_DATA_STANDARD_CATALOG
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (CATALOG_CODE LIKE '%' || #{keyword} || '%'
+                     OR CATALOG_NAME LIKE '%' || #{keyword} || '%'
+                     OR DESCRIPTION LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+        ORDER BY SORT_ORDER ASC, ID ASC
+    </select>
+
+    <select id="countByPage" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_CATALOG
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (CATALOG_CODE LIKE '%' || #{keyword} || '%'
+                     OR CATALOG_NAME LIKE '%' || #{keyword} || '%'
+                     OR DESCRIPTION LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataStandardCatalog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_STANDARD_CATALOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_STANDARD_CATALOG (
+            ID, CATALOG_CODE, CATALOG_NAME, DOMAIN_ID, PARENT_ID,
+            DESCRIPTION, SORT_ORDER, STATUS, CREATE_TIME
+        ) VALUES (
+            #{id,jdbcType=NUMERIC},
+            #{catalogCode,jdbcType=VARCHAR},
+            #{catalogName,jdbcType=VARCHAR},
+            #{domainId,jdbcType=NUMERIC},
+            #{parentId,jdbcType=NUMERIC},
+            #{description,jdbcType=VARCHAR},
+            #{sortOrder,jdbcType=NUMERIC},
+            #{status,jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.datagovernance.entity.DataStandardCatalog">
+        UPDATE DG_DATA_STANDARD_CATALOG
+        <set>
+            <if test="catalogCode != null">CATALOG_CODE = #{catalogCode,jdbcType=VARCHAR},</if>
+            <if test="catalogName != null">CATALOG_NAME = #{catalogName,jdbcType=VARCHAR},</if>
+            <if test="domainId != null">DOMAIN_ID = #{domainId,jdbcType=NUMERIC},</if>
+            <if test="parentId != null">PARENT_ID = #{parentId,jdbcType=NUMERIC},</if>
+            <if test="description != null">DESCRIPTION = #{description,jdbcType=VARCHAR},</if>
+            <if test="sortOrder != null">SORT_ORDER = #{sortOrder,jdbcType=NUMERIC},</if>
+            <if test="status != null">STATUS = #{status,jdbcType=VARCHAR},</if>
+            UPDATE_TIME = SYSDATE,
+        </set>
+        WHERE ID = #{id,jdbcType=NUMERIC}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM DG_DATA_STANDARD_CATALOG WHERE ID = #{id}
+    </delete>
+
+    <select id="countChildren" resultType="int">
+        SELECT COUNT(*) FROM DG_DATA_STANDARD_CATALOG WHERE PARENT_ID = #{parentId}
+    </select>
+
+</mapper>

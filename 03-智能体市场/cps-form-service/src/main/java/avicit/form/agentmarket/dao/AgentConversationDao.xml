@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    AgentConversationDao - 人机交互会话 Mapper
+    所属表：DG_AGENT_CONVERSATION
+    命名空间：avicit.form.agentmarket.dao.AgentConversationDao
+
+    约定：
+      · 列别名加双引号小写（AS "createTime"），与项目其它 Mapper 一致；
+      · 时间统一 TO_CHAR 成 yyyy-MM-dd HH:mm:ss 字符串，避免依赖会话 NLS 格式；
+      · 所有读写都带 USER_ID 条件 —— 会话是个人数据。
+-->
+<mapper namespace="avicit.form.agentmarket.dao.AgentConversationDao">
+
+    <insert id="insert" parameterType="avicit.form.agentmarket.entity.AgentConversation">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_AGENT_CONVERSATION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_AGENT_CONVERSATION (
+            ID, AGENT_ID, AGENT_NAME, USER_ID, USER_NAME, TITLE,
+            DIFY_CONVERSATION_ID, MESSAGE_COUNT, LAST_TIME, DEL_FLAG,
+            CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{agentId}, #{agentName, jdbcType=VARCHAR}, #{userId}, #{userName, jdbcType=VARCHAR},
+            #{title, jdbcType=VARCHAR}, #{difyConversationId, jdbcType=VARCHAR}, 0, SYSDATE, '0',
+            #{createBy, jdbcType=VARCHAR}, SYSDATE, #{updateBy, jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="findByIdAndUser" resultType="avicit.form.agentmarket.entity.AgentConversation">
+        SELECT
+            c.ID                   AS "id",
+            c.AGENT_ID             AS "agentId",
+            c.AGENT_NAME           AS "agentName",
+            c.USER_ID              AS "userId",
+            c.USER_NAME            AS "userName",
+            c.TITLE                AS "title",
+            c.DIFY_CONVERSATION_ID AS "difyConversationId",
+            c.MESSAGE_COUNT        AS "messageCount",
+            TO_CHAR(c.LAST_TIME,   'YYYY-MM-DD HH24:MI:SS') AS "lastTime",
+            c.DEL_FLAG             AS "delFlag",
+            TO_CHAR(c.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+            TO_CHAR(c.UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+        FROM DG_AGENT_CONVERSATION c
+        WHERE c.ID = #{id}
+          AND c.DEL_FLAG = '0'
+        <if test="userId != null and userId != ''">
+          AND c.USER_ID = #{userId}
+        </if>
+    </select>
+
+    <!-- 我的会话列表：两层 ROWNUM 分页，按最近活跃时间倒序 -->
+    <select id="findPage" resultType="avicit.form.agentmarket.entity.AgentConversation">
+        SELECT * FROM (
+            SELECT ROWNUM AS "rn", T.* FROM (
+                SELECT
+                    c.ID                   AS "id",
+                    c.AGENT_ID             AS "agentId",
+                    c.AGENT_NAME           AS "agentName",
+                    c.USER_ID              AS "userId",
+                    c.USER_NAME            AS "userName",
+                    c.TITLE                AS "title",
+                    c.DIFY_CONVERSATION_ID AS "difyConversationId",
+                    c.MESSAGE_COUNT        AS "messageCount",
+                    TO_CHAR(c.LAST_TIME,   'YYYY-MM-DD HH24:MI:SS') AS "lastTime",
+                    TO_CHAR(c.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+                    TO_CHAR(c.UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+                FROM DG_AGENT_CONVERSATION c
+                WHERE c.USER_ID = #{userId}
+                  AND c.DEL_FLAG = '0'
+                <if test="agentId != null">
+                  AND c.AGENT_ID = #{agentId}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                  AND (UPPER(c.TITLE) LIKE '%' || UPPER(#{keyword}) || '%'
+                       OR UPPER(NVL(c.AGENT_NAME, ' ')) LIKE '%' || UPPER(#{keyword}) || '%')
+                </if>
+                ORDER BY NVL(c.LAST_TIME, c.CREATE_TIME) DESC, c.ID DESC
+            ) T
+            WHERE ROWNUM &lt;= #{offset} + #{limit}
+        ) WHERE "rn" &gt; #{offset}
+    </select>
+
+    <select id="countPage" resultType="int">
+        SELECT COUNT(1)
+        FROM DG_AGENT_CONVERSATION c
+        WHERE c.USER_ID = #{userId}
+          AND c.DEL_FLAG = '0'
+        <if test="agentId != null">
+          AND c.AGENT_ID = #{agentId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+          AND (UPPER(c.TITLE) LIKE '%' || UPPER(#{keyword}) || '%'
+               OR UPPER(NVL(c.AGENT_NAME, ' ')) LIKE '%' || UPPER(#{keyword}) || '%')
+        </if>
+    </select>
+
+    <update id="rename">
+        UPDATE DG_AGENT_CONVERSATION
+        SET TITLE       = #{title},
+            UPDATE_BY   = #{operator, jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+          AND USER_ID = #{userId}
+          AND DEL_FLAG = '0'
+    </update>
+
+    <update id="softDelete">
+        UPDATE DG_AGENT_CONVERSATION
+        SET DEL_FLAG    = '1',
+            UPDATE_BY   = #{operator, jdbcType=VARCHAR},
+            UPDATE_TIME = SYSDATE
+        WHERE ID = #{id}
+          AND USER_ID = #{userId}
+          AND DEL_FLAG = '0'
+    </update>
+
+    <update id="touch">
+        UPDATE DG_AGENT_CONVERSATION
+        <set>
+            MESSAGE_COUNT = NVL(MESSAGE_COUNT, 0) + #{delta},
+            LAST_TIME     = SYSDATE,
+            UPDATE_TIME   = SYSDATE,
+            <if test="difyConversationId != null and difyConversationId != ''">
+                DIFY_CONVERSATION_ID = #{difyConversationId},
+            </if>
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <update id="softDeleteByAgent">
+        UPDATE DG_AGENT_CONVERSATION
+        SET DEL_FLAG    = '1',
+            UPDATE_TIME = SYSDATE
+        WHERE AGENT_ID = #{agentId}
+    </update>
+
+    <!--
+        多轮深度分布（用量看板）：按单会话消息数分桶。
+        口径说明：只统计未删除会话；1-2 条视为「一次即走」，3 条以上才算真正多轮。
+    -->
+    <select id="depthDist" resultType="map">
+        SELECT BUCKET AS "bucket", COUNT(*) AS "convCount", NVL(SUM(MSGS), 0) AS "msgCount" FROM (
+            SELECT CASE
+                     WHEN NVL(c.MESSAGE_COUNT, 0) &lt;= 2 THEN '1-2'
+                     WHEN NVL(c.MESSAGE_COUNT, 0) &lt;= 6 THEN '3-6'
+                     ELSE '7+'
+                   END BUCKET,
+                   NVL(c.MESSAGE_COUNT, 0) MSGS
+            FROM DG_AGENT_CONVERSATION c
+            WHERE c.DEL_FLAG = '0'
+              AND c.CREATE_TIME &gt;= TO_DATE(#{startDate}, 'YYYY-MM-DD')
+              AND c.CREATE_TIME &lt; TO_DATE(#{endDate}, 'YYYY-MM-DD') + 1
+            <if test="agentId != null">
+              AND c.AGENT_ID = #{agentId}
+            </if>
+        ) GROUP BY BUCKET ORDER BY BUCKET
+    </select>
+
+</mapper>

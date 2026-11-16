@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+    DataPermRequestMapper - 数据权限申请 Mapper
+    所属表：DG_DATA_PERM_REQUEST
+    命名空间：avicit.form.datagovernance.dao.DataPermRequestDao
+-->
+<mapper namespace="avicit.form.datagovernance.dao.DataPermRequestDao">
+
+    <!-- 新增申请 -->
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.DataPermRequest">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_DATA_PERM_REQUEST.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_DATA_PERM_REQUEST (
+            ID, APPLICANT, OBJECT_TYPE, TABLE_NAME, DOMAIN_ID,
+            REQUEST_LEVEL, REASON, STATUS, EXPIRE_TIME, CREATE_TIME
+        ) VALUES (
+            #{id}, #{applicant}, #{objectType}, #{tableName}, #{domainId},
+            #{requestLevel}, #{reason}, 'PENDING', #{expireTime}, CURRENT_TIMESTAMP
+        )
+    </insert>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" parameterType="long" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT
+            ID              AS "id",
+            APPLICANT       AS "applicant",
+            OBJECT_TYPE     AS "objectType",
+            TABLE_NAME      AS "tableName",
+            DOMAIN_ID       AS "domainId",
+            REQUEST_LEVEL   AS "requestLevel",
+            REASON          AS "reason",
+            STATUS          AS "status",
+            REVIEWER        AS "reviewer",
+            REVIEW_TIME     AS "reviewTime",
+            REVIEW_COMMENT  AS "reviewComment",
+            EXPIRE_TIME     AS "expireTime",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_DATA_PERM_REQUEST
+        WHERE ID = #{id}
+    </select>
+
+    <!-- 根据申请人查询所有申请 -->
+    <select id="findByApplicant" parameterType="string" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT
+            ID              AS "id",
+            APPLICANT       AS "applicant",
+            OBJECT_TYPE     AS "objectType",
+            TABLE_NAME      AS "tableName",
+            DOMAIN_ID       AS "domainId",
+            REQUEST_LEVEL   AS "requestLevel",
+            REASON          AS "reason",
+            STATUS          AS "status",
+            REVIEWER        AS "reviewer",
+            REVIEW_TIME     AS "reviewTime",
+            REVIEW_COMMENT  AS "reviewComment",
+            EXPIRE_TIME     AS "expireTime",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_DATA_PERM_REQUEST
+        WHERE APPLICANT = #{applicant}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 根据申请人+状态查询 -->
+    <select id="findByApplicantAndStatus" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT
+            ID              AS "id",
+            APPLICANT       AS "applicant",
+            OBJECT_TYPE     AS "objectType",
+            TABLE_NAME      AS "tableName",
+            DOMAIN_ID       AS "domainId",
+            REQUEST_LEVEL   AS "requestLevel",
+            REASON          AS "reason",
+            STATUS          AS "status",
+            REVIEWER        AS "reviewer",
+            REVIEW_TIME     AS "reviewTime",
+            REVIEW_COMMENT  AS "reviewComment",
+            EXPIRE_TIME     AS "expireTime",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_DATA_PERM_REQUEST
+        WHERE APPLICANT = #{applicant} AND STATUS = #{status}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 查询所有申请 -->
+    <select id="findAll" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT
+            ID              AS "id",
+            APPLICANT       AS "applicant",
+            OBJECT_TYPE     AS "objectType",
+            TABLE_NAME      AS "tableName",
+            DOMAIN_ID       AS "domainId",
+            REQUEST_LEVEL   AS "requestLevel",
+            REASON          AS "reason",
+            STATUS          AS "status",
+            REVIEWER        AS "reviewer",
+            REVIEW_TIME     AS "reviewTime",
+            REVIEW_COMMENT  AS "reviewComment",
+            EXPIRE_TIME     AS "expireTime",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_DATA_PERM_REQUEST
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 按状态分页查询 -->
+    <select id="findByStatus" parameterType="string" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT
+            ID              AS "id",
+            APPLICANT       AS "applicant",
+            OBJECT_TYPE     AS "objectType",
+            TABLE_NAME      AS "tableName",
+            DOMAIN_ID       AS "domainId",
+            REQUEST_LEVEL   AS "requestLevel",
+            REASON          AS "reason",
+            STATUS          AS "status",
+            REVIEWER        AS "reviewer",
+            REVIEW_TIME     AS "reviewTime",
+            REVIEW_COMMENT  AS "reviewComment",
+            EXPIRE_TIME     AS "expireTime",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
+        FROM DG_DATA_PERM_REQUEST
+        WHERE STATUS = #{status}
+        ORDER BY CREATE_TIME DESC
+    </select>
+
+    <!-- 外部流程引擎回写审批结果 -->
+    <update id="updateReviewResult">
+        UPDATE DG_DATA_PERM_REQUEST
+        SET
+            STATUS         = #{status},
+            REVIEWER       = #{reviewer},
+            REVIEW_COMMENT = #{reviewComment},
+            REVIEW_TIME    = CURRENT_TIMESTAMP,
+            UPDATE_TIME    = CURRENT_TIMESTAMP
+        WHERE ID = #{id}
+    </update>
+
+    <!-- 统计某申请人某对象的有效批准数 -->
+    <select id="countApprovedByApplicant" resultType="int">
+        SELECT COUNT(*)
+        FROM DG_DATA_PERM_REQUEST
+        WHERE APPLICANT = #{applicant}
+          AND OBJECT_TYPE = #{objectType}
+          AND STATUS = 'APPROVED'
+          AND (EXPIRE_TIME IS NULL OR EXPIRE_TIME >= CURRENT_TIMESTAMP)
+          AND (
+              (OBJECT_TYPE = 'TABLE' AND TABLE_NAME = #{targetRef})
+              OR
+              (OBJECT_TYPE = 'DOMAIN' AND TO_CHAR(DOMAIN_ID) = #{targetRef})
+          )
+    </select>
+
+    <!-- V3.8.0: 分页查询用户的已审批权限 -->
+    <select id="findApprovedByApplicant" resultType="avicit.form.datagovernance.entity.DataPermRequest">
+        SELECT * FROM (
+            SELECT
+                ID              AS "id",
+                APPLICANT       AS "applicant",
+                OBJECT_TYPE     AS "objectType",
+                TABLE_NAME      AS "tableName",
+                DOMAIN_ID       AS "domainId",
+                REQUEST_LEVEL   AS "requestLevel",
+                REASON          AS "reason",
+                STATUS          AS "status",
+                REVIEWER        AS "reviewer",
+                REVIEW_TIME     AS "reviewTime",
+                REVIEW_COMMENT  AS "reviewComment",
+                EXPIRE_TIME     AS "expireTime",
+                CREATE_TIME     AS "createTime",
+                UPDATE_TIME     AS "updateTime",
+                ROW_NUMBER() OVER (ORDER BY CREATE_TIME DESC) AS rn
+            FROM DG_DATA_PERM_REQUEST
+            WHERE APPLICANT = #{applicant}
+              AND STATUS = 'APPROVED'
+              AND (EXPIRE_TIME IS NULL OR EXPIRE_TIME >= CURRENT_TIMESTAMP)
+        ) WHERE rn BETWEEN #{offset} + 1 AND #{offset} + #{limit}
+    </select>
+
+    <!-- V3.8.0: 统计用户的已审批权限总数 -->
+    <select id="countApprovedByApplicantTotal" resultType="int">
+        SELECT COUNT(*)
+        FROM DG_DATA_PERM_REQUEST
+        WHERE APPLICANT = #{applicant}
+          AND STATUS = 'APPROVED'
+          AND (EXPIRE_TIME IS NULL OR EXPIRE_TIME >= CURRENT_TIMESTAMP)
+    </select>
+
+</mapper>

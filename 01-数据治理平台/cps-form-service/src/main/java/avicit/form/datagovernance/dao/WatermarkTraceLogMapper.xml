@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.datagovernance.dao.WatermarkTraceLogMapper">
+
+    <sql id="baseColumns">
+        ID          AS "id",
+        WATERMARK_ID    AS "watermarkId",
+        COALESCE(WATERMARK_CONTENT, '') AS "watermarkContent",
+        COALESCE(LEAK_URL, '')          AS "leakUrl",
+        COALESCE(TO_CHAR(LEAK_TIME, 'YYYY-MM-DD HH24:MI:SS'), '')     AS "leakTime",
+        COALESCE(FOUND_BY, '')          AS "foundBy",
+        COALESCE(STATUS, '')            AS "status",
+        COALESCE(HANDLE_RESULT, '')     AS "handleResult",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+    </sql>
+
+    <insert id="insert" parameterType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DG_WATERMARK_TRACE_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DG_WATERMARK_TRACE_LOG (ID, WATERMARK_ID, WATERMARK_CONTENT, LEAK_URL, LEAK_TIME, FOUND_BY, STATUS, HANDLE_RESULT, CREATE_TIME)
+        VALUES (#{id}, #{watermarkId}, #{watermarkContent}, #{leakUrl}, TO_DATE(#{leakTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'), #{foundBy}, #{status}, #{handleResult}, SYSDATE)
+    </insert>
+
+    <update id="updateById" parameterType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        UPDATE DG_WATERMARK_TRACE_LOG
+        <set>
+            <if test="watermarkId != null">WATERMARK_ID = #{watermarkId},</if>
+            <if test="watermarkContent != null">WATERMARK_CONTENT = #{watermarkContent},</if>
+            <if test="leakUrl != null">LEAK_URL = #{leakUrl},</if>
+            <if test="leakTime != null">LEAK_TIME = TO_DATE(#{leakTime}, 'YYYY-MM-DD HH24:MI:SS'),</if>
+            <if test="foundBy != null">FOUND_BY = #{foundBy},</if>
+            <if test="status != null">STATUS = #{status},</if>
+            <if test="handleResult != null">HANDLE_RESULT = #{handleResult},</if>
+            ID = #{id}
+        </set>
+        WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="long">
+        DELETE FROM DG_WATERMARK_TRACE_LOG WHERE ID = #{id}
+    </delete>
+
+    <select id="selectById" parameterType="long" resultType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        SELECT <include refid="baseColumns"/> FROM DG_WATERMARK_TRACE_LOG WHERE ID = #{id}
+    </select>
+
+    <select id="selectList" resultType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        SELECT <include refid="baseColumns"/> FROM DG_WATERMARK_TRACE_LOG ORDER BY ID DESC
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        SELECT <include refid="baseColumns"/> FROM DG_WATERMARK_TRACE_LOG ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM DG_WATERMARK_TRACE_LOG
+    </select>
+
+    <!-- ==== 2026-09-01 新增：前端 /watermark-trace-log 扩展端点 ====
+         注意：Controller 中 /by-watermark/{watermarkId}、/trace 必须定义在 /{id} 之前，
+               否则 "by-watermark"、"trace" 会被 /{id} 抢先匹配后转 Long 失败（实测 405/500）。 -->
+
+    <!-- 按水印 ID 分页查询 -->
+    <select id="selectByWatermark" resultType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        SELECT <include refid="baseColumns"/> FROM DG_WATERMARK_TRACE_LOG
+        WHERE WATERMARK_ID = #{watermarkId}
+        ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countByWatermark" resultType="long">
+        SELECT COUNT(*) FROM DG_WATERMARK_TRACE_LOG WHERE WATERMARK_ID = #{watermarkId}
+    </select>
+
+    <!-- 按水印内容溯源：先精确匹配，未命中再模糊匹配（用户常只粘贴片段）。
+         WATERMARK_CONTENT 为 VARCHAR2(512)，可直接 LIKE，无 CLOB 限制。 -->
+    <select id="selectByContent" resultType="avicit.form.datagovernance.entity.WatermarkTraceLog">
+        SELECT <include refid="baseColumns"/> FROM DG_WATERMARK_TRACE_LOG
+        WHERE WATERMARK_CONTENT = #{markContent}
+           OR WATERMARK_CONTENT LIKE '%' || #{markContent} || '%'
+        ORDER BY ID DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+</mapper>

@@ -1,0 +1,134 @@
+-- ============================================================================
+--  V5.9_010_auto_asset_level.sql
+--  P3-A：按可解释规则批量预分级，让资产等级真正有区分度
+--
+--  ★ 现状（2026-11-13 探查）：
+--    616 张表里 614 个 NORMAL、1 个 CORE、1 个 IMPORTANT（后两个是联调时手工打的）
+--    → 等级筛选毫无意义。
+--
+--  ★ 为什么不能只靠数据信号：
+--    血缘入度：仅 2 张表被引用（614 张入度 0）
+--    有质量规则：8 张；有标准锚点：11 张
+--    信号太稀疏，靠它分级只能覆盖约 2% 的表，其余仍全 NORMAL。
+--    因此采用「业务语义为主 + 数据信号加码」的混合规则。
+--
+--  ★ 分级规则（按执行顺序，后者覆盖前者；每条都记到 UPDATE_BY 便于追溯）：
+--    R8 默认            → NORMAL
+--    R5 产品/计划/设计/供应商域 → IMPORTANT   （业务核心域）
+--    R4 主数据域        → IMPORTANT
+--    R6 有质量规则或标准锚点    → IMPORTANT   （已被治理关注，至少提一级）
+--    R3 主数据核心表     → CORE                （MDS_ITEM/CUSTOMER/SUPPLIER/EQUIPMENT/BOM）
+--    R2 表名含敏感语义   → CORE                （SECRET/SALARY/PASSWORD/IDCARD/BANK/CREDIT）
+--    R1 归档/临时/备份   → NORMAL              （最后执行，强制压回最低：备份数据无资产价值）
+--
+--  执行环境：docker 容器 oracletrae / PDB=XEPDB1 / schema=LCQD
+--  幂等：规则是确定性映射，重复执行结果一致
+-- ============================================================================
+
+SET DEFINE OFF
+SET SERVEROUTPUT ON
+SET PAGESIZE 140
+SET LINESIZE 170
+
+ALTER SESSION SET CURRENT_SCHEMA = LCQD;
+
+DECLARE
+  n NUMBER;
+BEGIN
+  DBMS_OUTPUT.PUT_LINE('===== 自动分级开始 =====');
+
+  -- R8：默认 NORMAL
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'NORMAL', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R8_DEFAULT';
+  DBMS_OUTPUT.PUT_LINE('  R8 默认 NORMAL: ' || SQL%ROWCOUNT);
+
+  -- R5：产品 / 生产计划 / 设计工艺 / 供应商域 → IMPORTANT
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'IMPORTANT', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R5_BIZ_DOMAIN'
+   WHERE DOMAIN_ID IN (SELECT ID FROM DG_BUSINESS_DOMAIN
+                        WHERE DOMAIN_CODE IN ('PRODUCT','PRODUCTION_PLAN','DESIGN','SUPPLIER'));
+  DBMS_OUTPUT.PUT_LINE('  R5 业务核心域 IMPORTANT: ' || SQL%ROWCOUNT);
+
+  -- R4：主数据域 → IMPORTANT
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'IMPORTANT', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R4_MASTER_DOMAIN'
+   WHERE DOMAIN_ID IN (SELECT ID FROM DG_BUSINESS_DOMAIN WHERE DOMAIN_CODE = 'MASTER_DATA');
+  DBMS_OUTPUT.PUT_LINE('  R4 主数据域 IMPORTANT: ' || SQL%ROWCOUNT);
+
+  -- R6：有质量规则或标准锚点 → IMPORTANT（已被治理关注）
+  UPDATE DG_TABLE_BUSINESS_META m
+     SET m.ASSET_LEVEL = 'IMPORTANT', m.UPDATE_TIME = SYSDATE, m.UPDATE_BY = 'AUTO_LEVEL:R6_GOVERNED'
+   WHERE EXISTS (SELECT 1 FROM DG_QUALITY_CHECK_RULE r
+                  WHERE UPPER(r.TABLE_FILTER) = UPPER(m.TABLE_NAME))
+      OR EXISTS (SELECT 1 FROM DG_DATA_STANDARD_BINDING b
+                  WHERE UPPER(b.TABLE_NAME) = UPPER(m.TABLE_NAME));
+  DBMS_OUTPUT.PUT_LINE('  R6 已治理 IMPORTANT: ' || SQL%ROWCOUNT);
+
+  -- R3：主数据核心表 → CORE
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'CORE', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R3_MASTER_CORE'
+   WHERE UPPER(TABLE_NAME) IN ('MDS_ITEM','MDS_CUSTOMER','MDS_SUPPLIER','MDS_EQUIPMENT','MDS_BOM');
+  DBMS_OUTPUT.PUT_LINE('  R3 主数据核心 CORE: ' || SQL%ROWCOUNT);
+
+  -- R2：表名含敏感语义 → CORE
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'CORE', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R2_SENSITIVE'
+   WHERE REGEXP_LIKE(UPPER(TABLE_NAME), '(SECRET|SALARY|PASSWORD|IDCARD|ID_CARD|BANK|CREDIT)');
+  DBMS_OUTPUT.PUT_LINE('  R2 敏感语义 CORE: ' || SQL%ROWCOUNT);
+
+  -- R1：归档 / 临时 / 备份 → NORMAL（最后压回）
+  UPDATE DG_TABLE_BUSINESS_META
+     SET ASSET_LEVEL = 'NORMAL', UPDATE_TIME = SYSDATE, UPDATE_BY = 'AUTO_LEVEL:R1_ARCHIVE'
+   WHERE REGEXP_LIKE(UPPER(TABLE_NAME), '(_BAK|_TEMP|_HIS|_BACKUP|_COPY|_OLD|_TEST|_DEL)');
+  DBMS_OUTPUT.PUT_LINE('  R1 归档临时 NORMAL: ' || SQL%ROWCOUNT);
+
+  -- 同步到资产对象（P1 修复后资产侧已有双写通道，这里直接写）
+  UPDATE DG_BUSINESS_OBJECT o
+     SET o.ASSET_LEVEL = (SELECT m.ASSET_LEVEL FROM DG_TABLE_BUSINESS_META m
+                           WHERE UPPER(m.TABLE_NAME) = UPPER(o.BUSINESS_CODE)),
+         o.LAST_UPDATED_TIME = SYSDATE
+   WHERE EXISTS (SELECT 1 FROM DG_TABLE_BUSINESS_META m
+                  WHERE UPPER(m.TABLE_NAME) = UPPER(o.BUSINESS_CODE));
+  DBMS_OUTPUT.PUT_LINE('  同步到资产对象: ' || SQL%ROWCOUNT);
+
+  COMMIT;
+  DBMS_OUTPUT.PUT_LINE('===== 自动分级完成 =====');
+END;
+/
+
+PROMPT
+PROMPT ============================================================
+PROMPT  自检 1：等级分布（两表对照，期望一致）
+PROMPT ============================================================
+SELECT 'META' AS SRC, NVL(ASSET_LEVEL,'(空)') AS LVL, COUNT(*) AS CNT
+  FROM DG_TABLE_BUSINESS_META GROUP BY ASSET_LEVEL
+UNION ALL
+SELECT 'OBJ', NVL(ASSET_LEVEL,'(空)'), COUNT(*)
+  FROM DG_BUSINESS_OBJECT GROUP BY ASSET_LEVEL
+ ORDER BY 1, 2;
+
+PROMPT
+PROMPT  自检 2：各规则的命中数（可追溯）
+PROMPT ============================================================
+SELECT UPDATE_BY AS 规则, ASSET_LEVEL AS 等级, COUNT(*) AS 表数
+  FROM DG_TABLE_BUSINESS_META
+ WHERE UPDATE_BY LIKE 'AUTO_LEVEL:%'
+ GROUP BY UPDATE_BY, ASSET_LEVEL
+ ORDER BY 1;
+
+PROMPT
+PROMPT  自检 3：CORE / IMPORTANT 抽样（看是否合理）
+PROMPT ============================================================
+SELECT * FROM (
+  SELECT TABLE_NAME, SUBSTR(TABLE_ALIAS,1,26) AS 中文名, ASSET_LEVEL, UPDATE_BY
+    FROM DG_TABLE_BUSINESS_META
+   WHERE ASSET_LEVEL IN ('CORE','IMPORTANT')
+   ORDER BY CASE ASSET_LEVEL WHEN 'CORE' THEN 1 ELSE 2 END, TABLE_NAME
+) WHERE ROWNUM <= 12;
+
+PROMPT
+PROMPT  回滚：UPDATE DG_TABLE_BUSINESS_META SET ASSET_LEVEL='NORMAL'
+PROMPT        WHERE UPDATE_BY LIKE 'AUTO_LEVEL:%';
+PROMPT ============================================================
+
+EXIT

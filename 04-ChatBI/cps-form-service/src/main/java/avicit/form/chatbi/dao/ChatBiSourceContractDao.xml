@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiSourceContractDao">
+
+    <sql id="cols">
+        ID AS "id",
+        SOURCE_TYPE AS "sourceType",
+        SOURCE_REF AS "sourceRef",
+        SOURCE_NAME AS "sourceName",
+        ENDPOINT AS "endpoint",
+        DATASOURCE AS "datasource",
+        TEMPLATE_SQL AS "templateSql",
+        PARAM_SCHEMA AS "paramSchema",
+        RESPONSE_SCHEMA AS "responseSchema",
+        DIMENSIONS_JSON AS "dimensionsJson",
+        TIME_FIELD AS "timeField",
+        GRAIN AS "grain",
+        FRESHNESS AS "freshness",
+        MAX_ROWS AS "maxRows",
+        TIMEOUT_MS AS "timeoutMs",
+        OWNER AS "owner",
+        VERSION AS "version",
+        STATUS AS "status",
+        VALIDATE_MESSAGE AS "validateMessage",
+        CREATED_BY AS "createdBy",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findAll" resultType="avicit.form.chatbi.entity.ChatBiSourceContract">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SOURCE_CONTRACT
+        <where>
+            <if test="sourceType != null and sourceType != ''">
+                SOURCE_TYPE = #{sourceType}
+            </if>
+        </where>
+         ORDER BY SOURCE_TYPE, SOURCE_REF
+    </select>
+
+    <select id="findById" resultType="avicit.form.chatbi.entity.ChatBiSourceContract">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SOURCE_CONTRACT
+         WHERE ID = #{id}
+    </select>
+
+    <select id="findByRef" resultType="avicit.form.chatbi.entity.ChatBiSourceContract">
+        SELECT <include refid="cols"/>
+          FROM CHATBI_SOURCE_CONTRACT
+         WHERE SOURCE_TYPE = #{sourceType}
+           AND SOURCE_REF = #{sourceRef}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.chatbi.entity.ChatBiSourceContract">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_SOURCE_CONTRACT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_SOURCE_CONTRACT
+            (ID, SOURCE_TYPE, SOURCE_REF, SOURCE_NAME, ENDPOINT, DATASOURCE,
+             TEMPLATE_SQL, PARAM_SCHEMA, RESPONSE_SCHEMA, DIMENSIONS_JSON,
+             TIME_FIELD, GRAIN, FRESHNESS, MAX_ROWS, TIMEOUT_MS, OWNER,
+             VERSION, STATUS, VALIDATE_MESSAGE, CREATED_BY, CREATE_TIME, UPDATE_TIME)
+        VALUES (#{id}, #{sourceType}, #{sourceRef}, #{sourceName, jdbcType=VARCHAR},
+                #{endpoint, jdbcType=VARCHAR}, #{datasource, jdbcType=VARCHAR},
+                #{templateSql, jdbcType=CLOB}, #{paramSchema, jdbcType=CLOB},
+                #{responseSchema, jdbcType=CLOB}, #{dimensionsJson, jdbcType=CLOB},
+                #{timeField, jdbcType=VARCHAR}, #{grain, jdbcType=VARCHAR},
+                #{freshness, jdbcType=VARCHAR}, #{maxRows, jdbcType=NUMERIC},
+                #{timeoutMs, jdbcType=NUMERIC}, #{owner, jdbcType=VARCHAR},
+                #{version, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR},
+                #{validateMessage, jdbcType=VARCHAR}, #{createdBy, jdbcType=VARCHAR},
+                SYSDATE, SYSDATE)
+    </insert>
+
+    <update id="update" parameterType="avicit.form.chatbi.entity.ChatBiSourceContract">
+        UPDATE CHATBI_SOURCE_CONTRACT
+           SET SOURCE_NAME = #{sourceName, jdbcType=VARCHAR},
+               ENDPOINT = #{endpoint, jdbcType=VARCHAR},
+               DATASOURCE = #{datasource, jdbcType=VARCHAR},
+               TEMPLATE_SQL = #{templateSql, jdbcType=CLOB},
+               PARAM_SCHEMA = #{paramSchema, jdbcType=CLOB},
+               RESPONSE_SCHEMA = #{responseSchema, jdbcType=CLOB},
+               DIMENSIONS_JSON = #{dimensionsJson, jdbcType=CLOB},
+               TIME_FIELD = #{timeField, jdbcType=VARCHAR},
+               GRAIN = #{grain, jdbcType=VARCHAR},
+               FRESHNESS = #{freshness, jdbcType=VARCHAR},
+               MAX_ROWS = #{maxRows, jdbcType=NUMERIC},
+               TIMEOUT_MS = #{timeoutMs, jdbcType=NUMERIC},
+               OWNER = #{owner, jdbcType=VARCHAR},
+               VERSION = #{version, jdbcType=VARCHAR},
+               STATUS = #{status, jdbcType=VARCHAR},
+               VALIDATE_MESSAGE = #{validateMessage, jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM CHATBI_SOURCE_CONTRACT WHERE ID = #{id}
+    </delete>
+
+</mapper>

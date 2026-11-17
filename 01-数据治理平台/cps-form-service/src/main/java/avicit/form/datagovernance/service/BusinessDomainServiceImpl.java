@@ -234,12 +234,25 @@ public class BusinessDomainServiceImpl
             }
         }
 
+        // parentId 兜底（2026-11-17 修复「编辑子架构后跳到根层级」）：
+        // 下游 update SQL 对 PARENT_ID 是全量赋值（PARENT_ID = #{parentId}），
+        // 前端编辑弹窗此前未回传 parentId（handleEditChild 里把它置成了 null），
+        // 结果子节点被静默打成根节点。这里在未显式传值时沿用库中原父。
+        // 若确需把节点移到根，应显式传 0 而非 null（0 视为「置为根」）。
+        Long parentId = request.getParentId();
+        if (parentId == null && id != null) {
+            BusinessDomain current = baseMapper.findById(id);
+            if (current != null) {
+                parentId = current.getParentId();
+            }
+        }
+
         Map<String, Object> params = new HashMap<>();
         params.put("id", id);
         params.put("domainCode", request.getDomainCode());
         params.put("domainName", request.getDomainName());
         params.put("description", request.getDescription());
-        params.put("parentId", request.getParentId());
+        params.put("parentId", parentId);
         params.put("ownerUser", request.getOwnerUser());
         params.put("owner", request.getOwnerUser()); // 兼容 Service 内部可能的 owner 字段读取
         params.put("sortOrder", request.getSortOrder());

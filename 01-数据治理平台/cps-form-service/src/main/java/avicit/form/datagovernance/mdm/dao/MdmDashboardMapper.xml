@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    主数据驾驶舱统计 Mapper（2026-11-23）
+    ============================================================
+    全部为聚合查询，一次拿全量统计，避免「遍历域逐个查」的 N+1。
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmDashboardDao">
+
+    <!-- 按域聚合记录统计 -->
+    <select id="countByDomain" resultType="java.util.HashMap">
+        SELECT d.ID                                                      AS "domainId",
+               d.DOMAIN_CODE                                             AS "domainCode",
+               d.DOMAIN_NAME                                             AS "domainName",
+               COUNT(r.ID)                                               AS "recordCount",
+               NVL(SUM(CASE WHEN r.IS_GOLDEN = 'Y' THEN 1 ELSE 0 END), 0) AS "goldenCount",
+               NVL(SUM(CASE WHEN r.VALIDATION_STATUS = 'FAIL' THEN 1 ELSE 0 END), 0) AS "validationFailed",
+               NVL(SUM(CASE WHEN r.DATA_SOURCE = 'COLLECT' THEN 1 ELSE 0 END), 0)   AS "collectedCount",
+               NVL(SUM(CASE WHEN NVL(r.DATA_SOURCE,'MANUAL') = 'MANUAL' THEN 1 ELSE 0 END), 0) AS "manualCount",
+               TO_CHAR(MAX(r.UPDATE_TIME), 'YYYY-MM-DD HH24:MI')          AS "lastUpdate"
+          FROM DG_MDM_DOMAIN d
+          LEFT JOIN DG_MDM_RECORD r ON r.DOMAIN_ID = d.ID
+         GROUP BY d.ID, d.DOMAIN_CODE, d.DOMAIN_NAME
+         ORDER BY COUNT(r.ID) DESC, d.ID ASC
+    </select>
+
+    <!-- 按数据来源分布 -->
+    <select id="countBySource" resultType="java.util.HashMap">
+        SELECT NVL(DATA_SOURCE, 'MANUAL') AS "source",
+               COUNT(*)                   AS "count"
+          FROM DG_MDM_RECORD
+         GROUP BY NVL(DATA_SOURCE, 'MANUAL')
+         ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 标签分布（记录级） -->
+    <select id="countByTag" resultType="java.util.HashMap">
+        SELECT t.TAG_ID                                        AS "tagId",
+               NVL(a.TAG_NAME, a.TAG_CODE)                     AS "tagName",
+               COALESCE(a.TAG_COLOR, '#1890ff')                AS "tagColor",
+               COUNT(DISTINCT t.RECORD_ID)                     AS "recordCount"
+          FROM DG_MDM_RECORD_TAG t
+          INNER JOIN DG_ASSET_TAG a ON a.ID = t.TAG_ID
+         GROUP BY t.TAG_ID, a.TAG_NAME, a.TAG_CODE, a.TAG_COLOR
+         ORDER BY COUNT(DISTINCT t.RECORD_ID) DESC
+    </select>
+
+    <!-- 近 N 天每日新增 -->
+    <select id="countByDay" resultType="java.util.HashMap">
+        SELECT TO_CHAR(CREATE_TIME, 'YYYY-MM-DD') AS "date",
+               COUNT(*)                           AS "count"
+          FROM DG_MDM_RECORD
+         WHERE CREATE_TIME &gt;= SYSDATE - #{days}
+         GROUP BY TO_CHAR(CREATE_TIME, 'YYYY-MM-DD')
+         ORDER BY 1
+    </select>
+
+    <!-- 采集来源视图状态 -->
+    <select id="listSourceViewStatus" resultType="java.util.HashMap">
+        SELECT ID                                                            AS "id",
+               VIEW_NAME                                                     AS "viewName",
+               DOMAIN_ID                                                     AS "domainId",
+               NVL(ENABLED, 1)                                               AS "enabled",
+               TO_CHAR(LAST_SYNC_TIME, 'YYYY-MM-DD HH24:MI')                 AS "lastSyncTime",
+               LAST_SYNC_STATUS                                              AS "lastSyncStatus",
+               LAST_SYNC_ROW_COUNT                                           AS "lastRowCount",
+               LAST_SYNC_ERROR                                               AS "lastSyncError"
+          FROM DG_MDM_SOURCE_VIEW
+         ORDER BY NVL(LAST_SYNC_TIME, TO_DATE('1970-01-01','YYYY-MM-DD')) DESC
+    </select>
+
+</mapper>

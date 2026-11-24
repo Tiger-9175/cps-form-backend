@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiBenchmarkDao">
+
+    <sql id="caseCols">
+        ID AS "id",
+        QUESTION AS "question",
+        CATEGORY AS "category",
+        DIFFICULTY AS "difficulty",
+        EXPECTED_METRIC AS "expectedMetric",
+        EXPECTED_ROWS AS "expectedRows",
+        EXPECTED_COLUMNS AS "expectedColumns",
+        SETUP_QUESTION AS "setupQuestion",
+        SOURCE AS "source",
+        ENABLED AS "enabled",
+        OWNER AS "owner",
+        TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime",
+        TO_CHAR(UPDATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "updateTime"
+    </sql>
+
+    <select id="findCases" resultType="avicit.form.chatbi.entity.ChatBiBenchmarkCase">
+        SELECT <include refid="caseCols"/>
+          FROM CHATBI_BENCHMARK_CASE
+        <where>
+            <if test="category != null and category != ''">
+                CATEGORY = #{category}
+            </if>
+        </where>
+         ORDER BY CATEGORY, ID
+    </select>
+
+    <select id="findCaseById" resultType="avicit.form.chatbi.entity.ChatBiBenchmarkCase">
+        SELECT <include refid="caseCols"/>
+          FROM CHATBI_BENCHMARK_CASE WHERE ID = #{id}
+    </select>
+
+    <select id="findByQuestion" resultType="avicit.form.chatbi.entity.ChatBiBenchmarkCase">
+        SELECT <include refid="caseCols"/>
+          FROM CHATBI_BENCHMARK_CASE
+         WHERE QUESTION = #{question} AND ROWNUM = 1
+    </select>
+
+    <insert id="insertCase" parameterType="avicit.form.chatbi.entity.ChatBiBenchmarkCase">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_CHATBI_BENCHMARK_CASE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHATBI_BENCHMARK_CASE
+            (ID, QUESTION, CATEGORY, DIFFICULTY, EXPECTED_METRIC, EXPECTED_ROWS,
+             EXPECTED_COLUMNS, SETUP_QUESTION, SOURCE, ENABLED, OWNER,
+             CREATE_TIME, UPDATE_TIME)
+        VALUES (#{id}, #{question}, #{category}, #{difficulty},
+                #{expectedMetric, jdbcType=VARCHAR}, #{expectedRows, jdbcType=VARCHAR},
+                #{expectedColumns, jdbcType=VARCHAR}, #{setupQuestion, jdbcType=VARCHAR},
+                #{source, jdbcType=VARCHAR}, #{enabled}, #{owner, jdbcType=VARCHAR},
+                SYSDATE, SYSDATE)
+    </insert>
+
+    <delete id="deleteCase">
+        DELETE FROM CHATBI_BENCHMARK_CASE WHERE ID = #{id}
+    </delete>
+
+    <insert id="insertRun">
+        INSERT INTO CHATBI_BENCHMARK_RUN
+            (ID, BATCH_ID, CASE_ID, QUESTION, STATUS, ACTUAL_METRIC,
+             ACTUAL_ROWS, ACTUAL_COLUMNS, MESSAGE, ELAPSED_MS, RUN_TIME)
+        VALUES (SEQ_CHATBI_BENCHMARK_RUN.NEXTVAL, #{batchId}, #{caseId},
+                #{question}, #{status}, #{actualMetric, jdbcType=VARCHAR},
+                #{actualRows, jdbcType=NUMERIC}, #{actualColumns, jdbcType=VARCHAR},
+                #{message, jdbcType=VARCHAR}, #{elapsedMs, jdbcType=NUMERIC}, SYSDATE)
+    </insert>
+
+    <select id="findRuns" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT BATCH_ID AS "batchId",
+                   CASE_ID AS "caseId",
+                   QUESTION AS "question",
+                   STATUS AS "status",
+                   ACTUAL_METRIC AS "actualMetric",
+                   ACTUAL_ROWS AS "actualRows",
+                   ACTUAL_COLUMNS AS "actualColumns",
+                   MESSAGE AS "message",
+                   ELAPSED_MS AS "elapsedMs",
+                   TO_CHAR(RUN_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "runTime"
+              FROM CHATBI_BENCHMARK_RUN
+            <where>
+                <if test="batchId != null and batchId != ''">
+                    BATCH_ID = #{batchId}
+                </if>
+            </where>
+             ORDER BY ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="categorySummary" resultType="java.util.LinkedHashMap">
+        SELECT c.CATEGORY AS "category",
+               COUNT(DISTINCT c.ID) AS "total",
+               NVL(SUM(CASE WHEN r.STATUS = 'PASS' THEN 1 ELSE 0 END), 0) AS "passed"
+          FROM CHATBI_BENCHMARK_CASE c
+          LEFT JOIN (
+              SELECT CASE_ID, STATUS FROM (
+                  SELECT CASE_ID, STATUS,
+                         ROW_NUMBER() OVER (PARTITION BY CASE_ID ORDER BY ID DESC) RN
+                    FROM CHATBI_BENCHMARK_RUN
+              ) WHERE RN = 1
+          ) r ON r.CASE_ID = c.ID
+         GROUP BY c.CATEGORY
+         ORDER BY c.CATEGORY
+    </select>
+
+</mapper>

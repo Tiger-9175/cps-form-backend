@@ -73,6 +73,11 @@ public class ChatBiAskResult implements Serializable {
     private String metricName;
     /** 本次查询触发的阈值告警消息。 */
     private List<String> alertMessages = new ArrayList<>();
+    /** 执行时冻结的指标版本，避免回放时随最新版本漂移。 */
+    private String activeMetricVersion;
+
+    /** 可信回答卡片：来源/版本/质量/时效/血缘摘要。 */
+    private java.util.Map<String, Object> trust = new java.util.LinkedHashMap<>();
 
     public boolean isSuccess() { return success; }
     public void setSuccess(boolean success) { this.success = success; }
@@ -205,6 +210,14 @@ public class ChatBiAskResult implements Serializable {
 
     public List<String> getAlertMessages() { return alertMessages; }
     public void setAlertMessages(List<String> alertMessages) { this.alertMessages = alertMessages; }
+
+    public java.util.Map<String, Object> getTrust() { return trust; }
+    public void setTrust(java.util.Map<String, Object> trust) { this.trust = trust; }
+
+    public String getActiveMetricVersion() { return activeMetricVersion; }
+    public void setActiveMetricVersion(String activeMetricVersion) {
+        this.activeMetricVersion = activeMetricVersion;
+    }
 
     /** 相似指标候选卡片。 */
     public static class MetricCandidate implements Serializable {

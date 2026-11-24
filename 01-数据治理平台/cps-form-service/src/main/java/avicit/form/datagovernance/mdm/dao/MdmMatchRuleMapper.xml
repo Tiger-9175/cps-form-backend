@@ -22,7 +22,12 @@
             THRESHOLD       AS "threshold",
             COALESCE(ENABLED, 'Y')           AS "enabled",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+                    RULE_TYPE AS "ruleType",
+            MATCH_ATTRIBUTES AS "matchAttributes",
+            FUZZY_THRESHOLD AS "fuzzyThreshold",
+            WEIGHT_CONFIG AS "weightConfig",
+            PRIORITY AS "priority"
         FROM DG_MDM_MATCH_RULE
         WHERE DOMAIN_ID = #{domainId}
         ORDER BY ID ASC
@@ -33,12 +38,20 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_MATCH_RULE.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23 补：规则类型 / 参与字段 / 模糊阈值 / 权重 / 优先级。
+             这些是查重算法的输入参数，此前只存了 MATCH_ATTR_IDS 与 THRESHOLD 两个。 -->
         INSERT INTO DG_MDM_MATCH_RULE (
             ID, DOMAIN_ID, RULE_NAME, MATCH_TYPE,
-            MATCH_ATTR_IDS, THRESHOLD, ENABLED, CREATE_TIME
+            MATCH_ATTR_IDS, THRESHOLD, ENABLED,
+            RULE_TYPE, MATCH_ATTRIBUTES, FUZZY_THRESHOLD, WEIGHT_CONFIG, PRIORITY,
+            CREATE_TIME
         ) VALUES (
             #{id}, #{domainId}, #{ruleName}, #{matchType, jdbcType=VARCHAR},
-            #{matchAttrIds, jdbcType=VARCHAR}, #{threshold, jdbcType=NUMERIC}, #{enabled, jdbcType=VARCHAR}, SYSDATE
+            #{matchAttrIds, jdbcType=VARCHAR}, #{threshold, jdbcType=NUMERIC}, #{enabled, jdbcType=VARCHAR},
+            #{ruleType, jdbcType=VARCHAR}, #{matchAttributes, jdbcType=VARCHAR},
+            #{fuzzyThreshold, jdbcType=NUMERIC}, #{weightConfig, jdbcType=VARCHAR},
+            NVL(#{priority, jdbcType=NUMERIC}, 100),
+            SYSDATE
         )
     </insert>
 
@@ -51,6 +64,11 @@
             MATCH_ATTR_IDS  = #{matchAttrIds, jdbcType=VARCHAR},
             THRESHOLD       = #{threshold, jdbcType=NUMERIC},
             ENABLED         = #{enabled, jdbcType=VARCHAR},
+            RULE_TYPE       = #{ruleType, jdbcType=VARCHAR},
+            MATCH_ATTRIBUTES = #{matchAttributes, jdbcType=VARCHAR},
+            FUZZY_THRESHOLD = #{fuzzyThreshold, jdbcType=NUMERIC},
+            WEIGHT_CONFIG   = #{weightConfig, jdbcType=VARCHAR},
+            PRIORITY        = NVL(#{priority, jdbcType=NUMERIC}, 100),
             UPDATE_TIME     = SYSDATE
         WHERE ID = #{id}
     </update>

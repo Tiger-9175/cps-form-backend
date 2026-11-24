@@ -237,7 +237,9 @@ public class MdmDomainController {
     @PostMapping("/domains/{domainId}/generate-code")
     public ApiResponse<?> generateCode(@PathVariable Long domainId) {
         try {
-            long code = domainService.generateNextCode(domainId);
+            // 2026-11-23：改为返回完整编码（按 rulePattern 拼装前缀/日期/序号），
+            // 原先调 generateNextCode 只返回流水号数字，配置的前缀与日期全部丢失。
+            String code = domainService.generateCode(domainId);
             return ApiResponse.success(code, "编码生成成功");
         } catch (Exception e) {
             log.error("生成编码失败", e);

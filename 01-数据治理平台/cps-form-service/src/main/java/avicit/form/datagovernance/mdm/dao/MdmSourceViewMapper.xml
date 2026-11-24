@@ -149,14 +149,25 @@
     <!-- ======================== DG_MDM_SYNC_LOG 同步日志 ======================== -->
 
     <insert id="insertSyncLog" parameterType="avicit.form.datagovernance.mdm.entity.MdmSyncLog">
+        <!--
+            2026-11-24 修复「同步日志写入失败但 message 为空」：
+            ① START_TIME / END_TIME 在表里是 DATE，而实体是 String，
+               原写法 jdbcType=TIMESTAMP 绑定 String 直接类型不匹配；
+               改用 TO_DATE 显式转换，不依赖会话的 NLS_DATE_FORMAT。
+            ② ERROR_MSG 在表里是 VARCHAR2 不是 CLOB，jdbcType 相应改为 VARCHAR。
+            ③ 补 CREATE_TIME，避免该列长期为空。
+        -->
         INSERT INTO DG_MDM_SYNC_LOG (
             ID, SOURCE_VIEW_ID, DOMAIN_ID, SYNC_TYPE,
             TOTAL_ROWS, INSERTED_ROWS, UPDATED_ROWS, SKIPPED_ROWS, FAILED_ROWS,
-            STATUS, ERROR_MSG, START_TIME, END_TIME, OPERATOR
+            STATUS, ERROR_MSG, START_TIME, END_TIME, OPERATOR, CREATE_TIME
         ) VALUES (
             SEQ_DG_MDM_SYNC_LOG.NEXTVAL, #{sourceViewId, jdbcType=NUMERIC}, #{domainId, jdbcType=NUMERIC}, #{syncType, jdbcType=VARCHAR},
             #{totalRows, jdbcType=NUMERIC}, #{insertedRows, jdbcType=NUMERIC}, #{updatedRows, jdbcType=NUMERIC}, #{skippedRows, jdbcType=NUMERIC}, #{failedRows, jdbcType=NUMERIC},
-            #{status, jdbcType=VARCHAR}, #{errorMsg, jdbcType=CLOB}, #{startTime, jdbcType=TIMESTAMP}, #{endTime, jdbcType=TIMESTAMP}, #{operator, jdbcType=VARCHAR}
+            #{status, jdbcType=VARCHAR}, #{errorMsg, jdbcType=VARCHAR},
+            TO_DATE(#{startTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            TO_DATE(#{endTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
+            #{operator, jdbcType=VARCHAR}, SYSDATE
         )
     </insert>
 

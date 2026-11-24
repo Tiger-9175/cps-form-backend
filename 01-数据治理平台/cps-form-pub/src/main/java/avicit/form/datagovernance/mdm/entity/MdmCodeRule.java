@@ -23,6 +23,8 @@ public class MdmCodeRule {
     private Integer includeDate;
     private Integer randomLength;
     private String separator;
+    /** 是否启用：1 启用 / 0 停用（对应 ENABLED 列） */
+    private Integer enabled;
     private String description;
     private String createTime;
     private String updateTime;
@@ -91,4 +93,7 @@ public class MdmCodeRule {
                 ", updateTime='" + updateTime + '\'' +
                 '}';
     }
+
+    public Integer getEnabled() { return enabled; }
+    public void setEnabled(Integer enabled) { this.enabled = enabled; }
 }

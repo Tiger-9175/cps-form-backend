@@ -24,6 +24,18 @@ public class DifyService {
     private static final boolean RUNNING_IN_DOCKER = new java.io.File("/.dockerenv").exists();
 
     /**
+     * 是否跳过 Dify 的 HTTPS 证书校验（内网自签名证书场景）。
+     *
+     * <p>默认关闭。确实使用自签证书时用启动参数打开：{@code -Ddify.tls.insecure=true}
+     * 或环境变量 {@code DIFY_TLS_INSECURE=true}。仅作用于 Dify 调用，不影响其它 HTTPS 请求。</p>
+     */
+    private static final boolean TLS_INSECURE = Boolean.parseBoolean(
+            System.getProperty("dify.tls.insecure",
+                    System.getenv().getOrDefault("DIFY_TLS_INSECURE", "false")));
+
+    private static volatile javax.net.ssl.SSLSocketFactory INSECURE_FACTORY;
+
+    /**
      * 流式调用 Dify（按智能体绑定的 appKey/baseUrl），结果通过 SSE 转发给前端。
      *
      * <p>只保留带参版本：智能体市场里每个智能体都有自己的 Dify 应用，
@@ -40,6 +52,7 @@ public class DifyService {
             endpoint = resolvedBaseUrl + "/chat-messages";
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
+            prepareConnection(conn);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Authorization", "Bearer " + appKey);
             conn.setRequestProperty("Content-Type", "application/json");
@@ -139,6 +152,7 @@ public class DifyService {
             endpoint = resolvedBaseUrl + "/chat-messages";
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
+            prepareConnection(conn);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Authorization", "Bearer " + appKey);
             conn.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
@@ -370,6 +384,61 @@ public class DifyService {
     }
 
     /**
+     * Dify 连接的 TLS 预处理：仅当开启 {@code dify.tls.insecure} 且目标为 HTTPS 时放宽证书校验。
+     *
+     * <p>内网 Dify 常用自签名证书，默认校验会报 PKIX/SSLHandshakeException；
+     * 该开关只作用于 Dify 调用，不影响系统其它 HTTPS 请求。</p>
+     */
+    private void prepareConnection(HttpURLConnection conn) {
+        if (!(conn instanceof javax.net.ssl.HttpsURLConnection) || !TLS_INSECURE) {
+            return;
+        }
+        try {
+            javax.net.ssl.HttpsURLConnection https = (javax.net.ssl.HttpsURLConnection) conn;
+            https.setSSLSocketFactory(insecureSocketFactory());
+            https.setHostnameVerifier((host, session) -> true);
+            log.warn("已按 dify.tls.insecure=true 跳过 Dify HTTPS 证书校验（仅限内网自签证书场景）");
+        } catch (Exception e) {
+            log.warn("配置 Dify TLS 跳过校验失败，将使用默认校验", e);
+        }
+    }
+
+    /** 宽松信任所有证书的 SocketFactory（仅 Dify 调用使用） */
+    private javax.net.ssl.SSLSocketFactory insecureSocketFactory() throws Exception {
+        if (INSECURE_FACTORY == null) {
+            synchronized (DifyService.class) {
+                if (INSECURE_FACTORY == null) {
+                    javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+                    ctx.init(null, new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager() {
+                        public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                            // 内网自签证书：不校验
+                        }
+
+                        public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                            // 内网自签证书：不校验
+                        }
+
+                        public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                            return new java.security.cert.X509Certificate[0];
+                        }
+                    }}, new java.security.SecureRandom());
+                    INSECURE_FACTORY = ctx.getSocketFactory();
+                }
+            }
+        }
+        return INSECURE_FACTORY;
+    }
+
+    /** 地址里是否显式带了端口（用于「连接被拒」时提示补端口） */
+    private boolean hasExplicitPort(String url) {
+        try {
+            return new java.net.URI(url).getPort() != -1;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /**
      * 调用失败时的可定位提示：带上实际请求的目标地址，并把常见的「连接被拒」翻译成可操作的建议。
      *
      * <p>只拼地址与异常原因，不含密钥。</p>
@@ -381,8 +450,11 @@ public class DifyService {
         }
         log.warn("{}，endpoint={}，baseUrl={}，cause={}", action, endpoint, rawBaseUrl, e.toString());
         if (e instanceof java.net.ConnectException) {
-            sb.append("；目标端口不可达：请确认该地址在服务器上可访问（Dify 本地 docker 部署通常是 http://localhost/v1，")
-                    .append("容器内才是 http://host.docker.internal/v1）");
+            sb.append("；目标端口不可达：请确认该地址在服务器上可访问");
+            if (!hasExplicitPort(endpoint)) {
+                // 典型场景：Dify 监听 9527，但地址只写了 https://host/v1 → 实际连到 443
+                sb.append("；当前地址未写端口，若 Dify 使用非标准端口，请写成 https://主机:9527/v1");
+            }
         } else if (e instanceof java.net.UnknownHostException) {
             sb.append("；域名无法解析：请检查地址中的主机名");
         } else if (e instanceof java.net.SocketTimeoutException) {
@@ -415,6 +487,7 @@ public class DifyService {
             endpoint = resolvedBaseUrl + "/chat-messages";
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
+            prepareConnection(conn);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Authorization", "Bearer " + appKey);
             conn.setRequestProperty("Content-Type", "application/json");

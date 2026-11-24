@@ -21,6 +21,14 @@ public class MdmDistributionLog {
     private String errorMsg;
     private Integer retryCount;
 
+    // ===== 2026-11-23 补齐 =====
+    /** 分发动作（PUBLISH 发布 / RESEND 重发 / RETRY 重试） */
+    private String action;
+    /** 耗时（毫秒） */
+    private Long durationMs;
+    /** HTTP 状态码（DB/文件目标为空） */
+    private Integer httpStatus;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -66,4 +74,13 @@ public class MdmDistributionLog {
                 ", retryCount=" + retryCount +
                 '}';
     }
+
+    public String getAction() { return action; }
+    public void setAction(String action) { this.action = action; }
+
+    public Long getDurationMs() { return durationMs; }
+    public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+
+    public Integer getHttpStatus() { return httpStatus; }
+    public void setHttpStatus(Integer httpStatus) { this.httpStatus = httpStatus; }
 }

@@ -20,6 +20,24 @@ public class MdmRecord {
     private String createTime;
     private String updateTime;
 
+    // ===== 2026-11-23 补：表里存在但实体缺失的字段 =====
+    // ATTRIBUTES_JSON 是主数据的业务字段值存储（CLOB），
+    // 此前实体与 Mapper 都没有它，导致记录只能存编码+名称，业务字段值读不出来。
+    /** 业务字段值（JSON 字符串） */
+    private String attributesJson;
+    /** 数据来源：MANUAL 手工录入 / COLLECT SQL采集 / IMPORT 批量导入 */
+    private String dataSource;
+    /** 校验状态：PASS / FAIL */
+    private String validationStatus;
+    /** 校验未通过的原因 */
+    private String validationMsg;
+    /** 合并时保留的源记录 ID 列表（逗号分隔），供追溯与拆分 */
+    private String sourceRecordIds;
+    /** 版本号（每次变更递增） */
+    private Integer version;
+    /** 合并后指向的黄金记录 ID；非空表示该记录已被合并（软删除） */
+    private Long mergedInto;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -61,4 +79,26 @@ public class MdmRecord {
                 ", updateTime='" + updateTime + '\'' +
                 '}';
     }
+
+    public String getAttributesJson() { return attributesJson; }
+    public void setAttributesJson(String attributesJson) { this.attributesJson = attributesJson; }
+
+    public String getDataSource() { return dataSource; }
+    public void setDataSource(String dataSource) { this.dataSource = dataSource; }
+
+    public String getValidationStatus() { return validationStatus; }
+    public void setValidationStatus(String validationStatus) { this.validationStatus = validationStatus; }
+
+    public String getValidationMsg() { return validationMsg; }
+    public void setValidationMsg(String validationMsg) { this.validationMsg = validationMsg; }
+
+    public String getSourceRecordIds() { return sourceRecordIds; }
+    public void setSourceRecordIds(String sourceRecordIds) { this.sourceRecordIds = sourceRecordIds; }
+
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
+
+    public Long getMergedInto() { return mergedInto; }
+    public void setMergedInto(Long mergedInto) { this.mergedInto = mergedInto; }
+
 }

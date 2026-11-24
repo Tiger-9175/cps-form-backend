@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +49,10 @@ public class MdmRecordController {
                                        @RequestParam(required = false) String status) {
         try {
             List<MdmRecord> list = recordService.listRecords(domainId, keyword, status);
-            return ApiResponse.success(list);
+            // 2026-11-23：改用 page 包装，补上 total —— 原先只返回数组，
+            // 前端分页组件拿不到总数（total 恒为 undefined）。
+            int size = list == null ? 0 : list.size();
+            return ApiResponse.page(list, size, 1, size);
         } catch (Exception e) {
             log.error("查询记录列表失败", e);
             return ApiResponse.fail(e.getMessage());
@@ -142,6 +147,34 @@ public class MdmRecordController {
             log.error("导出记录失败", e);
             return ApiResponse.fail(e.getMessage());
         }
+    }
+
+    /**
+     * 下载 CSV 文件（2026-11-23 新增）。
+     *
+     * <p>与 {@code /export} 的区别：那个只返回 JSON 里的字符串内容，浏览器不会触发下载；
+     * 本接口直接写二进制流并带 {@code Content-Disposition}，点击即下载。</p>
+     *
+     * <p>列 = 系统字段 + 该域 {@code IS_VISIBLE=1} 的业务字段（从 ATTRIBUTES_JSON 展开），
+     * 隐藏字段不导出；文件带 UTF-8 BOM，Excel 双击打开中文不乱码。</p>
+     *
+     * <p>GET /api/form/mdm/records/export-file?domainId=1&amp;keyword=&amp;status=&amp;tagId=</p>
+     */
+    @GetMapping("/export-file")
+    public void exportFile(@RequestParam Long domainId,
+                           @RequestParam(required = false) String keyword,
+                           @RequestParam(required = false) String status,
+                           @RequestParam(required = false) Long tagId,
+                           HttpServletResponse response) throws IOException {
+        byte[] bytes = recordService.exportCsv(domainId, keyword, status, tagId);
+        String fileName = "mdm_export_" + System.currentTimeMillis() + ".csv";
+        response.reset();
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        response.setHeader("Content-Length", String.valueOf(bytes.length));
+        response.getOutputStream().write(bytes);
+        response.getOutputStream().flush();
     }
 
     // ==================== 重复识别 & 合并 ====================

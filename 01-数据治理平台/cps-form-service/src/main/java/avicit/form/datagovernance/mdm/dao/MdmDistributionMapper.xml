@@ -15,7 +15,7 @@
     <!-- ======================== DG_MDM_DISTRIBUTION_CONFIG 分发配置 ======================== -->
 
     <!-- 查询域下的所有分发配置 -->
-    <select id="findConfigsByDomainId" parameterType="long" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionConfig">
+    <select id="findConfigsByDomainId" resultType="avicit.form.datagovernance.mdm.entity.MdmDistributionConfig">
         SELECT
             ID              AS "id",
             DOMAIN_ID       AS "domainId",
@@ -26,9 +26,28 @@
             COALESCE(HEADERS, '')        AS "headers",
             COALESCE(ENABLED, 'Y')       AS "enabled",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
-        FROM DG_MDM_DISTRIBUTION_CONFIG
-        WHERE DOMAIN_ID = #{domainId}
+            UPDATE_TIME     AS "updateTime",
+                    TARGET_NAME AS "targetName",
+            TARGET_TYPE AS "targetType",
+            HEADERS_JSON AS "headersJson",
+            AUTH_TYPE AS "authType",
+            AUTH_CONFIG AS "authConfig",
+            FILE_FORMAT AS "fileFormat",
+            FILE_PATH AS "filePath",
+            AUTO_SYNC AS "autoSync",
+            BATCH_SIZE AS "batchSize",
+            RETRY_TIMES AS "retryTimes",
+            FIELD_MAPPING AS "fieldMapping",
+            CRON_EXPRESSION AS "cronExpression"
+FROM DG_MDM_DISTRIBUTION_CONFIG
+        <!-- 2026-11-23：domainId 为空时查全部。
+             原写法 WHERE DOMAIN_ID = #{domainId} 在参数为 null 时恒不成立
+             （SQL 里 NULL = NULL 为 UNKNOWN），导致「配置建了但列表为空」。 -->
+        <where>
+            <if test="domainId != null">
+                DOMAIN_ID = #{domainId}
+            </if>
+        </where>
         ORDER BY ID ASC
     </select>
 
@@ -44,8 +63,20 @@
             COALESCE(HEADERS, '')        AS "headers",
             COALESCE(ENABLED, 'Y')       AS "enabled",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
-        FROM DG_MDM_DISTRIBUTION_CONFIG
+            UPDATE_TIME     AS "updateTime",
+                    TARGET_NAME AS "targetName",
+            TARGET_TYPE AS "targetType",
+            HEADERS_JSON AS "headersJson",
+            AUTH_TYPE AS "authType",
+            AUTH_CONFIG AS "authConfig",
+            FILE_FORMAT AS "fileFormat",
+            FILE_PATH AS "filePath",
+            AUTO_SYNC AS "autoSync",
+            BATCH_SIZE AS "batchSize",
+            RETRY_TIMES AS "retryTimes",
+            FIELD_MAPPING AS "fieldMapping",
+            CRON_EXPRESSION AS "cronExpression"
+FROM DG_MDM_DISTRIBUTION_CONFIG
         WHERE ID = #{id}
     </select>
 
@@ -54,12 +85,26 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_DISTRIBUTION_CONFIG.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23 补：目标类型 / 认证 / 文件参数 / 批量与重试 / 字段映射 / 定时。
+             此前只存了 targetUrl + method + headers，配置 REST 之外的推送目标时参数全丢。 -->
         INSERT INTO DG_MDM_DISTRIBUTION_CONFIG (
             ID, DOMAIN_ID, CONFIG_NAME, TARGET_SYSTEM,
-            TARGET_URL, HTTP_METHOD, HEADERS, ENABLED, CREATE_TIME
+            TARGET_URL, HTTP_METHOD, HEADERS, ENABLED,
+            TARGET_NAME, TARGET_TYPE, HEADERS_JSON, AUTH_TYPE, AUTH_CONFIG,
+            FILE_FORMAT, FILE_PATH, AUTO_SYNC,
+            BATCH_SIZE, RETRY_TIMES, FIELD_MAPPING, CRON_EXPRESSION,
+            CREATE_TIME
         ) VALUES (
             #{id}, #{domainId}, #{configName}, #{targetSystem, jdbcType=VARCHAR},
-            #{targetUrl, jdbcType=VARCHAR}, #{method, jdbcType=VARCHAR}, #{headers, jdbcType=VARCHAR}, #{enabled, jdbcType=VARCHAR}, SYSDATE
+            #{targetUrl, jdbcType=VARCHAR}, #{method, jdbcType=VARCHAR}, #{headers, jdbcType=VARCHAR}, #{enabled, jdbcType=VARCHAR},
+            #{targetName, jdbcType=VARCHAR}, #{targetType, jdbcType=VARCHAR},
+            #{headersJson, jdbcType=VARCHAR}, #{authType, jdbcType=VARCHAR}, #{authConfig, jdbcType=VARCHAR},
+            #{fileFormat, jdbcType=VARCHAR}, #{filePath, jdbcType=VARCHAR},
+            NVL(#{autoSync, jdbcType=NUMERIC}, 0),
+            NVL(#{batchSize, jdbcType=NUMERIC}, 100),
+            NVL(#{retryTimes, jdbcType=NUMERIC}, 3),
+            #{fieldMapping, jdbcType=VARCHAR}, #{cronExpression, jdbcType=VARCHAR},
+            SYSDATE
         )
     </insert>
 
@@ -73,6 +118,18 @@
             HTTP_METHOD     = #{method, jdbcType=VARCHAR},
             HEADERS         = #{headers, jdbcType=VARCHAR},
             ENABLED         = #{enabled, jdbcType=VARCHAR},
+            TARGET_NAME     = #{targetName, jdbcType=VARCHAR},
+            TARGET_TYPE     = #{targetType, jdbcType=VARCHAR},
+            HEADERS_JSON    = #{headersJson, jdbcType=VARCHAR},
+            AUTH_TYPE       = #{authType, jdbcType=VARCHAR},
+            AUTH_CONFIG     = #{authConfig, jdbcType=VARCHAR},
+            FILE_FORMAT     = #{fileFormat, jdbcType=VARCHAR},
+            FILE_PATH       = #{filePath, jdbcType=VARCHAR},
+            AUTO_SYNC       = NVL(#{autoSync, jdbcType=NUMERIC}, 0),
+            BATCH_SIZE      = NVL(#{batchSize, jdbcType=NUMERIC}, 100),
+            RETRY_TIMES     = NVL(#{retryTimes, jdbcType=NUMERIC}, 3),
+            FIELD_MAPPING   = #{fieldMapping, jdbcType=VARCHAR},
+            CRON_EXPRESSION = #{cronExpression, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE
         WHERE ID = #{id}
     </update>

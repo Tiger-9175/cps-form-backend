@@ -21,6 +21,13 @@
             DOMAIN_ID       AS "domainId",
             RECORD_CODE     AS "recordCode",
             RECORD_NAME     AS "recordName",
+            ATTRIBUTES_JSON AS "attributesJson",
+            COALESCE(DATA_SOURCE, 'MANUAL')          AS "dataSource",
+            COALESCE(VALIDATION_STATUS, 'PASS')      AS "validationStatus",
+            VALIDATION_MSG                           AS "validationMsg",
+            SOURCE_RECORD_IDS                        AS "sourceRecordIds",
+            VERSION                                  AS "version",
+            MERGED_INTO                              AS "mergedInto",
             COALESCE(STATUS, 'ACTIVE')   AS "status",
             COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
             COALESCE(SOURCE, '')         AS "source",
@@ -28,8 +35,11 @@
             UPDATE_TIME     AS "updateTime"
         FROM DG_MDM_RECORD
         <where>
+            <!-- 已合并的记录（MERGED_INTO 非空）不再出现在常规列表，
+                 取代此前「合并即物理删除」的破坏性做法 -->
+            MERGED_INTO IS NULL
             <if test="domainId != null">
-                DOMAIN_ID = #{domainId}
+                AND DOMAIN_ID = #{domainId}
             </if>
             <if test="keyword != null and keyword != ''">
                 AND (RECORD_CODE LIKE '%' || #{keyword} || '%'
@@ -49,6 +59,13 @@
             DOMAIN_ID       AS "domainId",
             RECORD_CODE     AS "recordCode",
             RECORD_NAME     AS "recordName",
+            ATTRIBUTES_JSON AS "attributesJson",
+            COALESCE(DATA_SOURCE, 'MANUAL')          AS "dataSource",
+            COALESCE(VALIDATION_STATUS, 'PASS')      AS "validationStatus",
+            VALIDATION_MSG                           AS "validationMsg",
+            SOURCE_RECORD_IDS                        AS "sourceRecordIds",
+            VERSION                                  AS "version",
+            MERGED_INTO                              AS "mergedInto",
             COALESCE(STATUS, 'ACTIVE')   AS "status",
             COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
             COALESCE(SOURCE, '')         AS "source",
@@ -65,6 +82,13 @@
             DOMAIN_ID       AS "domainId",
             RECORD_CODE     AS "recordCode",
             RECORD_NAME     AS "recordName",
+            ATTRIBUTES_JSON AS "attributesJson",
+            COALESCE(DATA_SOURCE, 'MANUAL')          AS "dataSource",
+            COALESCE(VALIDATION_STATUS, 'PASS')      AS "validationStatus",
+            VALIDATION_MSG                           AS "validationMsg",
+            SOURCE_RECORD_IDS                        AS "sourceRecordIds",
+            VERSION                                  AS "version",
+            MERGED_INTO                              AS "mergedInto",
             COALESCE(STATUS, 'ACTIVE')   AS "status",
             COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
             COALESCE(SOURCE, '')         AS "source",
@@ -81,6 +105,13 @@
             DOMAIN_ID       AS "domainId",
             RECORD_CODE     AS "recordCode",
             RECORD_NAME     AS "recordName",
+            ATTRIBUTES_JSON AS "attributesJson",
+            COALESCE(DATA_SOURCE, 'MANUAL')          AS "dataSource",
+            COALESCE(VALIDATION_STATUS, 'PASS')      AS "validationStatus",
+            VALIDATION_MSG                           AS "validationMsg",
+            SOURCE_RECORD_IDS                        AS "sourceRecordIds",
+            VERSION                                  AS "version",
+            MERGED_INTO                              AS "mergedInto",
             COALESCE(STATUS, 'ACTIVE')   AS "status",
             COALESCE(IS_GOLDEN, 'N')     AS "isGolden",
             COALESCE(SOURCE, '')         AS "source",
@@ -97,12 +128,23 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_RECORD.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23：补 ATTRIBUTES_JSON 等列。
+             此前 INSERT 只写编码/名称，主数据的业务字段值从未落库（实体也没有该字段），
+             导致「录入的字段值查不出来」。 -->
         INSERT INTO DG_MDM_RECORD (
             ID, DOMAIN_ID, RECORD_CODE, RECORD_NAME,
-            STATUS, IS_GOLDEN, SOURCE, CREATE_TIME
+            ATTRIBUTES_JSON, STATUS, IS_GOLDEN, SOURCE,
+            DATA_SOURCE, VALIDATION_STATUS, VALIDATION_MSG, VERSION, CREATE_TIME
         ) VALUES (
             #{id}, #{domainId}, #{recordCode}, #{recordName, jdbcType=VARCHAR},
-            COALESCE(#{status, jdbcType=VARCHAR}, 'ACTIVE'), COALESCE(#{isGolden, jdbcType=VARCHAR}, 'N'), #{source, jdbcType=VARCHAR},
+            #{attributesJson, jdbcType=VARCHAR},
+            NVL(#{status, jdbcType=VARCHAR}, 'ACTIVE'),
+            NVL(#{isGolden, jdbcType=VARCHAR}, 'N'),
+            #{source, jdbcType=VARCHAR},
+            NVL(#{dataSource, jdbcType=VARCHAR}, 'MANUAL'),
+            NVL(#{validationStatus, jdbcType=VARCHAR}, 'PASS'),
+            #{validationMsg, jdbcType=VARCHAR},
+            NVL(#{version, jdbcType=NUMERIC}, 1),
             SYSDATE
         )
     </insert>
@@ -113,9 +155,14 @@
         SET
             RECORD_CODE     = #{recordCode},
             RECORD_NAME     = #{recordName, jdbcType=VARCHAR},
+            <!-- 字段值用 if 保护：未传时保持原值，避免局部更新把业务字段整片清空 -->
+            <if test="attributesJson != null">ATTRIBUTES_JSON = #{attributesJson, jdbcType=CLOB},</if>
             STATUS          = #{status, jdbcType=VARCHAR},
             IS_GOLDEN       = #{isGolden, jdbcType=VARCHAR},
             SOURCE          = #{source, jdbcType=VARCHAR},
+            <if test="validationStatus != null">VALIDATION_STATUS = #{validationStatus, jdbcType=VARCHAR},</if>
+            <if test="validationMsg != null">VALIDATION_MSG = #{validationMsg, jdbcType=VARCHAR},</if>
+            VERSION         = NVL(VERSION, 1) + 1,
             UPDATE_TIME     = SYSDATE
         WHERE ID = #{id}
     </update>
@@ -148,6 +195,10 @@
             RECORD_ID       AS "recordId",
             VERSION_NO      AS "versionNo",
             RECORD_DATA     AS "recordData",
+            <!-- 2026-11-23 补：版本快照原先没有业务字段值，回滚只能恢复编码与名称 -->
+            VERSION         AS "version",
+            ATTRIBUTES_JSON AS "attributesJson",
+            CHANGE_DESC     AS "changeDesc",
             COALESCE(CHANGE_TYPE, 'UPDATE') AS "changeType",
             COALESCE(CHANGE_USER, '')       AS "changeUser",
             CHANGE_TIME     AS "changeTime",
@@ -162,12 +213,16 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_RECORD_VERSION.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23 补：版本号 / 业务字段值快照 / 变更说明。
+             此前快照只存了 RECORD_DATA（实体序列化），缺业务字段值 → 回滚恢复不出数据。 -->
         INSERT INTO DG_MDM_RECORD_VERSION (
             ID, RECORD_ID, VERSION_NO, RECORD_DATA,
-            CHANGE_TYPE, CHANGE_USER, CHANGE_TIME, DESCRIPTION
+            CHANGE_TYPE, CHANGE_USER, CHANGE_TIME, DESCRIPTION,
+            VERSION, ATTRIBUTES_JSON, CHANGE_DESC
         ) VALUES (
             #{id}, #{recordId}, #{versionNo}, #{recordData, jdbcType=CLOB},
-            #{changeType, jdbcType=VARCHAR}, #{changeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR}
+            #{changeType, jdbcType=VARCHAR}, #{changeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR},
+            #{version, jdbcType=NUMERIC}, #{attributesJson, jdbcType=VARCHAR}, #{changeDesc, jdbcType=VARCHAR}
         )
     </insert>
 
@@ -179,6 +234,12 @@
             ID              AS "id",
             RECORD_ID       AS "recordId",
             COALESCE(MERGE_TYPE, 'MERGE')       AS "mergeType",
+            <!-- 2026-11-23 补：合并日志缺域、相似度、匹配规则、字段决策与操作人 -->
+            DOMAIN_ID           AS "domainId",
+            SIMILARITY          AS "similarity",
+            MATCH_RULE_DESC     AS "matchRuleDesc",
+            RESOLUTION_JSON     AS "resolutionJson",
+            OPERATOR            AS "operator",
             SOURCE_RECORD_ID    AS "sourceRecordId",
             TARGET_RECORD_ID    AS "targetRecordId",
             COALESCE(MERGE_USER, '')            AS "mergeUser",
@@ -194,12 +255,18 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_MERGE_LOG.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23 补：所属域 / 相似度 / 匹配规则 / 字段决策 / 操作人。
+             此前合并日志只有记录 ID 与类型，无法回答「为什么合并、按什么规则、各字段取了谁」。 -->
         INSERT INTO DG_MDM_MERGE_LOG (
             ID, RECORD_ID, MERGE_TYPE, SOURCE_RECORD_ID,
-            TARGET_RECORD_ID, MERGE_USER, MERGE_TIME, DESCRIPTION
+            TARGET_RECORD_ID, MERGE_USER, MERGE_TIME, DESCRIPTION,
+            DOMAIN_ID, SIMILARITY, MATCH_RULE_DESC, RESOLUTION_JSON, OPERATOR
         ) VALUES (
             #{id}, #{recordId}, #{mergeType, jdbcType=VARCHAR}, #{sourceRecordId, jdbcType=NUMERIC},
-            #{targetRecordId, jdbcType=NUMERIC}, #{mergeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR}
+            #{targetRecordId, jdbcType=NUMERIC}, #{mergeUser, jdbcType=VARCHAR}, SYSDATE, #{description, jdbcType=VARCHAR},
+            #{domainId, jdbcType=NUMERIC}, #{similarity, jdbcType=NUMERIC},
+            #{matchRuleDesc, jdbcType=VARCHAR}, #{resolutionJson, jdbcType=VARCHAR},
+            #{operator, jdbcType=VARCHAR}
         )
     </insert>
 
@@ -220,4 +287,17 @@
         WHERE DOMAIN_ID = #{domainId}
     </select>
 
+
+    <!--
+        标记记录已被合并（软删除，2026-11-23）
+        ============================================================
+        原实现合并时直接 DELETE 源记录，数据不可追溯、不可撤销。
+        改为写 MERGED_INTO 指向黄金记录，配合 SOURCE_RECORD_IDS 保留来源链。
+    -->
+    <update id="markMerged">
+        UPDATE DG_MDM_RECORD
+           SET MERGED_INTO = #{targetId},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{recordId}
+    </update>
 </mapper>

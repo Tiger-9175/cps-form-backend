@@ -19,6 +19,18 @@ public class MdmMergeLog {
     private String mergeTime;
     private String description;
 
+    // ===== 2026-11-23 补齐：表有列但实体缺失的映射 =====
+    /** 所属主数据域 */
+    private Long domainId;
+    /** 合并时的相似度 */
+    private Double similarity;
+    /** 命中/使用的匹配规则说明 */
+    private String matchRuleDesc;
+    /** 字段级合并决策（JSON：字段→取值来源） */
+    private String resolutionJson;
+    /** 操作人 */
+    private String operator;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -56,4 +68,19 @@ public class MdmMergeLog {
                 ", description='" + description + '\'' +
                 '}';
     }
+
+    public Long getDomainId() { return domainId; }
+    public void setDomainId(Long domainId) { this.domainId = domainId; }
+
+    public Double getSimilarity() { return similarity; }
+    public void setSimilarity(Double similarity) { this.similarity = similarity; }
+
+    public String getMatchRuleDesc() { return matchRuleDesc; }
+    public void setMatchRuleDesc(String matchRuleDesc) { this.matchRuleDesc = matchRuleDesc; }
+
+    public String getResolutionJson() { return resolutionJson; }
+    public void setResolutionJson(String resolutionJson) { this.resolutionJson = resolutionJson; }
+
+    public String getOperator() { return operator; }
+    public void setOperator(String operator) { this.operator = operator; }
 }

@@ -19,6 +19,14 @@ public class MdmRecordVersion {
     private String changeTime;
     private String description;
 
+    // ===== 2026-11-23 补齐：表有列但实体缺失的映射 =====
+    /** 该版本下的业务字段值快照（JSON），回滚时用于恢复 */
+    private String attributesJson;
+    /** 变更说明（CHANGE_DESC） */
+    private String changeDesc;
+    /** 版本号（VERSION 列） */
+    private Integer version;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -56,4 +64,13 @@ public class MdmRecordVersion {
                 ", description='" + description + '\'' +
                 '}';
     }
+
+    public String getAttributesJson() { return attributesJson; }
+    public void setAttributesJson(String attributesJson) { this.attributesJson = attributesJson; }
+
+    public String getChangeDesc() { return changeDesc; }
+    public void setChangeDesc(String changeDesc) { this.changeDesc = changeDesc; }
+
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
 }

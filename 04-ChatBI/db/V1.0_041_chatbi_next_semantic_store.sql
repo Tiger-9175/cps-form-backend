@@ -1,0 +1,20 @@
+-- ChatBI Next 语义模型主存储（单文档 + 版本审计）
+-- 外部 data/semantic-model.json 仅作为首次启动兜底
+BEGIN
+  EXECUTE IMMEDIATE '
+    CREATE TABLE LCQD.CHATBI_NEXT_SEMANTIC_MODEL (
+      ID VARCHAR2(64) PRIMARY KEY,
+      MODEL_VERSION VARCHAR2(64),
+      MODEL_JSON CLOB,
+      UPDATED_AT DATE,
+      UPDATED_BY VARCHAR2(64)
+    )';
+EXCEPTION
+  WHEN OTHERS THEN
+    IF SQLCODE != -955 THEN
+      RAISE;
+    END IF;
+END;
+/
+
+COMMIT;

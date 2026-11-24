@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.form.chatbi.dao.ChatBiApiSnapshotDao">
+
+    <insert id="insert">
+        INSERT INTO CHATBI_API_SNAPSHOT
+            (ID, CONTRACT_ID, SOURCE_REF, STATUS, SCHEMA_HASH, COLUMNS_JSON,
+             SAMPLE_JSON, ROW_COUNT, LATENCY_MS, MESSAGE, CHECKED_BY, CHECK_TIME)
+        VALUES (SEQ_CHATBI_API_SNAPSHOT.NEXTVAL, #{contractId, jdbcType=NUMERIC},
+                #{sourceRef}, #{status}, #{schemaHash, jdbcType=VARCHAR},
+                #{columnsJson, jdbcType=CLOB}, #{sampleJson, jdbcType=CLOB},
+                #{rowCount, jdbcType=NUMERIC}, #{latencyMs, jdbcType=NUMERIC},
+                #{message, jdbcType=VARCHAR}, #{checkedBy, jdbcType=VARCHAR}, SYSDATE)
+    </insert>
+
+    <select id="latest" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT CONTRACT_ID AS "contractId",
+                   SOURCE_REF AS "sourceRef",
+                   STATUS AS "status",
+                   SCHEMA_HASH AS "schemaHash",
+                   COLUMNS_JSON AS "columnsJson",
+                   SAMPLE_JSON AS "sampleJson",
+                   ROW_COUNT AS "rowCount",
+                   LATENCY_MS AS "latencyMs",
+                   MESSAGE AS "message",
+                   CHECKED_BY AS "checkedBy",
+                   TO_CHAR(CHECK_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "checkedTime"
+              FROM CHATBI_API_SNAPSHOT
+             WHERE SOURCE_REF = #{sourceRef}
+             ORDER BY ID DESC
+        ) WHERE ROWNUM = 1
+    </select>
+
+    <select id="history" resultType="java.util.LinkedHashMap">
+        SELECT * FROM (
+            SELECT STATUS AS "status",
+                   SCHEMA_HASH AS "schemaHash",
+                   ROW_COUNT AS "rowCount",
+                   LATENCY_MS AS "latencyMs",
+                   MESSAGE AS "message",
+                   TO_CHAR(CHECK_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "checkedTime"
+              FROM CHATBI_API_SNAPSHOT
+             WHERE SOURCE_REF = #{sourceRef}
+             ORDER BY ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="summary" resultType="java.util.LinkedHashMap">
+        SELECT SOURCE_REF AS "sourceRef",
+               COUNT(1) AS "checks",
+               MAX(CASE WHEN STATUS = 'PASS' THEN 1 ELSE 0 END) AS "everPassed",
+               MAX(CHECK_TIME) AS "lastCheckTime"
+          FROM CHATBI_API_SNAPSHOT
+         GROUP BY SOURCE_REF
+    </select>
+
+</mapper>

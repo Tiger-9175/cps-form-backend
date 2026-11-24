@@ -108,6 +108,21 @@ public interface MdmDomainService {
 
     /**
      * 生成下一个编码值（自增）。
+     *
+     * <p>仅返回流水号数字，不含前缀/日期。用于兼容旧调用方；
+     * 需要完整编码（如 MAT-20261123-0001）请用 {@link #generateCode(Long)}。</p>
      */
     long generateNextCode(Long domainId);
+
+    /**
+     * 生成完整编码（按规则的 rulePattern 拼装）。
+     *
+     * <p>2026-11-23 新增：原实现只返回流水号 `1/2/3`，配置的 PREFIX / DATE_FORMAT
+     * 全部未生效。本方法在自增流水号的基础上复用 {@link #previewCode(Map)} 的
+     * 占位符替换逻辑，保证「预览」与「实际生成」口径完全一致。</p>
+     *
+     * @param domainId 主数据域 ID
+     * @return 完整编码字符串，如 MAT-20261123-0001
+     */
+    String generateCode(Long domainId);
 }

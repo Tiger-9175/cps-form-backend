@@ -26,6 +26,16 @@ public class MdmSourceView {
     private String createBy;
     private String updateBy;
 
+    // ===== 2026-11-23 补齐 =====
+    /** 同步模式：FULL 全量 / INCREMENTAL 增量 */
+    private String syncMode;
+    /** 增量字段（如 UPDATE_TIME） */
+    private String incrementalField;
+    /** 上次同步的水位值 */
+    private String lastSyncValue;
+    /** 定时表达式 */
+    private String cronExpression;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -91,4 +101,16 @@ public class MdmSourceView {
                 ", updateBy='" + updateBy + '\'' +
                 '}';
     }
+
+    public String getSyncMode() { return syncMode; }
+    public void setSyncMode(String syncMode) { this.syncMode = syncMode; }
+
+    public String getIncrementalField() { return incrementalField; }
+    public void setIncrementalField(String incrementalField) { this.incrementalField = incrementalField; }
+
+    public String getLastSyncValue() { return lastSyncValue; }
+    public void setLastSyncValue(String lastSyncValue) { this.lastSyncValue = lastSyncValue; }
+
+    public String getCronExpression() { return cronExpression; }
+    public void setCronExpression(String cronExpression) { this.cronExpression = cronExpression; }
 }

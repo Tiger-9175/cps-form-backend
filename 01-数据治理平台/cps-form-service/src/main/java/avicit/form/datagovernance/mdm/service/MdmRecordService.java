@@ -69,6 +69,26 @@ public interface MdmRecordService {
     Map<String, Object> exportRecords(Long domainId, String keyword, String status, String format);
 
     /**
+     * 导出为可直接下载的 CSV 字节流（2026-11-23 新增）。
+     *
+     * <p>与 {@link #exportRecords} 的区别：</p>
+     * <ul>
+     *   <li>{@code exportRecords} 返回 JSON 包裹的字符串内容，前端拿不到文件；</li>
+     *   <li>本方法返回带 UTF-8 BOM 的 CSV 字节流，由 Controller 直接写响应，
+     *       浏览器触发下载，Excel 打开中文不乱码。</li>
+     * </ul>
+     * <p>列 = 系统字段（编码/名称/状态/黄金/来源）+ 该域下 <b>IS_VISIBLE=1</b> 的业务字段，
+     * 业务字段值从 ATTRIBUTES_JSON 展开；隐藏字段不导出，与录入表单保持一致。</p>
+     *
+     * @param domainId 主数据域
+     * @param keyword  关键词（编码/名称）
+     * @param status   状态过滤
+     * @param tagId    标签过滤（可选）
+     * @return CSV 字节流
+     */
+    byte[] exportCsv(Long domainId, String keyword, String status, Long tagId);
+
+    /**
      * 标记当前记录为黄金记录，同时将同域下其他记录设为非黄金。
      */
     void markAsGolden(Long id);

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -40,9 +41,11 @@ public class MdmDomainServiceImpl implements MdmDomainService {
 
     private static final Logger log = LoggerFactory.getLogger(MdmDomainServiceImpl.class);
 
-    private static final Pattern SEQ_PATTERN = Pattern.compile("\\{SEQ:(\\d+)\\}");
+    // 2026-11-23：允许无参数写法。原正则只匹配 {SEQ:4} / {RANDOM:3}，
+    // 用户在模板里写 {SEQ} 时既不替换也不报错，前端预览会原样显示占位符。
+    private static final Pattern SEQ_PATTERN = Pattern.compile("\\{SEQ(?::(\\d+))?\\}");
     private static final Pattern DATE_PATTERN = Pattern.compile("\\{DATE:?\\d*\\}");
-    private static final Pattern RANDOM_PATTERN = Pattern.compile("\\{RANDOM:(\\d+)\\}");
+    private static final Pattern RANDOM_PATTERN = Pattern.compile("\\{RANDOM(?::(\\d+))?\\}");
 
     @Autowired
     private MdmDomainDao mdmDomainDao;
@@ -304,6 +307,57 @@ public class MdmDomainServiceImpl implements MdmDomainService {
         mdmDomainDao.updateCodeRule(rule);
         log.info("生成编码值: domainId={}, seq={}", domainId, nextSeq);
         return nextSeq;
+    }
+
+    /**
+     * 生成完整编码（2026-11-23 新增）。
+     *
+     * <p>原 {@link #generateNextCode(Long)} 只返回流水号（1、2、3），配置的
+     * PREFIX / DATE_FORMAT / SEPARATOR 全部未生效，主数据编码退化成纯数字。
+     * 本方法在自增流水号后复用 {@link #previewCode(Map)} 的占位符替换，
+     * 保证「预览」与「实际生成」口径一致。</p>
+     *
+     * <p>规则未配置 rulePattern 时，退化为「前缀 + 补零序号」，
+     * 避免返回 previewCode 对空模板输出的占位符。</p>
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String generateCode(Long domainId) {
+        log.debug("生成完整编码, domainId={}", domainId);
+        MdmCodeRule rule = mdmDomainDao.findCodeRuleByDomainId(domainId);
+        if (rule == null) {
+            throw new IllegalStateException("主数据域 " + domainId + " 未配置编码规则");
+        }
+
+        // incrementSeqForUpdate 返回自增前的值，+1 才是本次可用的序号
+        long nextSeq = mdmDomainDao.incrementSeqForUpdate(rule.getId()) + 1;
+        rule.setCurrentSeq(nextSeq);
+        mdmDomainDao.updateCodeRule(rule);
+
+        String pattern = rule.getRulePattern();
+        if (pattern == null || pattern.trim().isEmpty()) {
+            String prefix = rule.getPrefix() == null ? "" : rule.getPrefix();
+            int len = rule.getSeqLength() == null ? 6 : rule.getSeqLength();
+            String code = prefix + pad(nextSeq, len);
+            log.info("生成编码(无模板): domainId={}, code={}", domainId, code);
+            return code;
+        }
+
+        MdmDomain domain = mdmDomainDao.findDomainById(domainId);
+        Map<String, Object> params = new HashMap<>();
+        params.put("rulePattern", pattern);
+        params.put("prefix", rule.getPrefix());
+        params.put("domainCode", domain != null ? domain.getDomainCode() : null);
+        params.put("seqLength", rule.getSeqLength());
+        params.put("currentSeq", nextSeq);
+        params.put("includeDomain", rule.getIncludeDomain());
+        params.put("includeDate", rule.getIncludeDate());
+        params.put("dateFormat", rule.getDateFormat());
+        params.put("randomLength", rule.getRandomLength());
+
+        String code = previewCode(params);
+        log.info("生成编码: domainId={}, seq={}, code={}", domainId, nextSeq, code);
+        return code;
     }
 
     // ==================== 编码预览辅助方法 ====================

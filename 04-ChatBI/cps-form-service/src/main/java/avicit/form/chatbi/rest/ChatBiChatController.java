@@ -6,7 +6,7 @@ import avicit.form.chatbi.common.ChatBiUser;
 import avicit.form.chatbi.config.ChatBiUserContext;
 import avicit.form.chatbi.dto.ChatBiAskRequest;
 import avicit.form.chatbi.dto.ChatBiAskResult;
-import avicit.form.chatbi.service.ChatBiChatService;
+import avicit.form.chatbi.service.ChatBiAskFacade;
 import avicit.form.chatbi.service.ChatBiConversationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -45,14 +45,14 @@ public class ChatBiChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatBiChatController.class);
     private static final ObjectMapper SSE_MAPPER = new ObjectMapper();
 
-    private final ChatBiChatService chatService;
+    private final ChatBiAskFacade askFacade;
     private final ChatBiConversationService conversationService;
     private final ThreadPoolTaskExecutor executor;
 
-    public ChatBiChatController(ChatBiChatService chatService,
+    public ChatBiChatController(ChatBiAskFacade askFacade,
                                 ChatBiConversationService conversationService,
                                 @Qualifier("chatBiSseExecutor") ThreadPoolTaskExecutor executor) {
-        this.chatService = chatService;
+        this.askFacade = askFacade;
         this.conversationService = conversationService;
         this.executor = executor;
     }
@@ -67,8 +67,8 @@ public class ChatBiChatController {
         }
         try {
             ChatBiUser user = ChatBiUserContext.require(http);
-            ChatBiAskResult result = chatService.ask(question, request.getSessionId(), user,
-                    new ChatBiChatService.StepListener() {
+            ChatBiAskResult result = askFacade.ask(question, request.getSessionId(), user,
+                    new ChatBiAskFacade.Listener() {
                     }, request.isAppendUser());
             return ApiResponse.success(result);
         } catch (Exception e) {
@@ -104,8 +104,8 @@ public class ChatBiChatController {
         }
 
         try {
-            ChatBiAskResult result = chatService.ask(question, sessionId, user,
-                    new ChatBiChatService.StepListener() {
+            ChatBiAskResult result = askFacade.ask(question, sessionId, user,
+                    new ChatBiAskFacade.Listener() {
                         @Override
                         public void onStep(String stage, String message) {
                             Map<String, String> payload = new LinkedHashMap<>();
@@ -140,7 +140,7 @@ public class ChatBiChatController {
             String sessionId = request == null ? null : request.getSessionId();
             if (sessionId != null && !sessionId.trim().isEmpty()) {
                 conversationService.verifyOwned(sessionId, user.getUserId());
-                chatService.cancel(sessionId);
+                askFacade.cancel(sessionId);
             }
             return ApiResponse.success("已停止");
         } catch (Exception e) {
@@ -151,7 +151,7 @@ public class ChatBiChatController {
     @PostMapping("/clear")
     public ApiResponse<Void> clear(@RequestBody ChatBiAskRequest request, HttpServletRequest http) {
         ChatBiUserContext.require(http);
-        chatService.clearHistory(request == null ? null : request.getSessionId());
+        askFacade.clearHistory(request == null ? null : request.getSessionId());
         return ApiResponse.success("已清空");
     }
 
@@ -165,7 +165,7 @@ public class ChatBiChatController {
             if (id == null) {
                 throw new IllegalArgumentException("messageId 不能为空");
             }
-            String summary = chatService.summarize(Long.valueOf(String.valueOf(id)), user);
+            String summary = askFacade.summarize(Long.valueOf(String.valueOf(id)), user);
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("summary", summary);
             return ApiResponse.success(data);
@@ -178,8 +178,8 @@ public class ChatBiChatController {
     public ApiResponse<Map<String, Object>> summary(HttpServletRequest http) {
         ChatBiUserContext.require(http);
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("metricCount", chatService.metricCount());
-        payload.put("apiCount", chatService.apiCount());
+        payload.put("metricCount", askFacade.metricCount());
+        payload.put("apiCount", askFacade.apiCount());
         return ApiResponse.success(payload);
     }
 

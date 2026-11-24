@@ -165,6 +165,17 @@
             SORT_ORDER      AS "sortOrder",
             COALESCE(DESCRIPTION, '')        AS "description",
             COALESCE(SOURCE_TYPE, 'MANUAL')  AS "sourceType",
+            <!-- 2026-11-23 补：字段级配置（枚举/唯一/必填/主键/默认值/占位符/显示隐藏/校验） -->
+            ENUM_VALUES      AS "enumValues",
+            IS_UNIQUE        AS "isUnique",
+            IS_MANDATORY     AS "isMandatory",
+            IS_KEY_ATTR      AS "isKeyAttr",
+            DEFAULT_VALUE    AS "defaultValue",
+            PLACEHOLDER      AS "placeholder",
+            IS_VISIBLE       AS "isVisible",
+            IS_EDITABLE      AS "isEditable",
+            VALIDATION_RULE  AS "validationRule",
+            VALIDATION_MSG   AS "validationMsg",
             CREATE_TIME     AS "createTime",
             UPDATE_TIME     AS "updateTime"
         FROM DG_MDM_ATTRIBUTE_DEF
@@ -187,7 +198,19 @@
             COALESCE(IS_PRIMARY, 'N')        AS "isPrimary",
             SORT_ORDER      AS "sortOrder",
             COALESCE(DESCRIPTION, '')        AS "description",
-            COALESCE(SOURCE_TYPE, 'MANUAL')  AS "sourceType"
+            COALESCE(SOURCE_TYPE, 'MANUAL')  AS "sourceType",
+            ENUM_VALUES      AS "enumValues",
+            IS_UNIQUE        AS "isUnique",
+            IS_MANDATORY     AS "isMandatory",
+            IS_KEY_ATTR      AS "isKeyAttr",
+            DEFAULT_VALUE    AS "defaultValue",
+            PLACEHOLDER      AS "placeholder",
+            IS_VISIBLE       AS "isVisible",
+            IS_EDITABLE      AS "isEditable",
+            VALIDATION_RULE  AS "validationRule",
+            VALIDATION_MSG   AS "validationMsg",
+            CREATE_TIME     AS "createTime",
+            UPDATE_TIME     AS "updateTime"
         FROM DG_MDM_ATTRIBUTE_DEF
         WHERE ID = #{id}
     </select>
@@ -197,16 +220,31 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_ATTRIBUTE_DEF.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23 补：枚举/唯一/必填/主键/默认值/占位符/显示隐藏/校验规则。
+             此前这些列既不读也不写，字段配置只能存「编码+名称+类型」。 -->
         INSERT INTO DG_MDM_ATTRIBUTE_DEF (
             ID, DOMAIN_ID, ATTR_CODE, ATTR_NAME, ATTR_TYPE,
             DATA_TYPE, DATA_LENGTH, DATA_PRECISION,
             IS_REQUIRED, IS_PRIMARY, SORT_ORDER, DESCRIPTION, SOURCE_TYPE,
+            ENUM_VALUES, IS_UNIQUE, IS_MANDATORY, IS_KEY_ATTR,
+            DEFAULT_VALUE, PLACEHOLDER, IS_VISIBLE, IS_EDITABLE,
+            VALIDATION_RULE, VALIDATION_MSG,
             CREATE_TIME
         ) VALUES (
             #{id}, #{domainId}, #{attrCode}, #{attrName}, #{attrType, jdbcType=VARCHAR},
             #{dataType, jdbcType=VARCHAR}, #{length, jdbcType=NUMERIC}, #{precision, jdbcType=NUMERIC},
             #{isRequired, jdbcType=VARCHAR}, #{isPrimary, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC}, #{description, jdbcType=VARCHAR},
-            COALESCE(#{sourceType, jdbcType=VARCHAR}, 'MANUAL'),
+            NVL(#{sourceType, jdbcType=VARCHAR}, 'MANUAL'),
+            #{enumValues, jdbcType=VARCHAR},
+            NVL(#{isUnique, jdbcType=NUMERIC}, 0),
+            NVL(#{isMandatory, jdbcType=NUMERIC}, 0),
+            NVL(#{isKeyAttr, jdbcType=NUMERIC}, 0),
+            #{defaultValue, jdbcType=VARCHAR},
+            #{placeholder, jdbcType=VARCHAR},
+            NVL(#{isVisible, jdbcType=NUMERIC}, 1),
+            NVL(#{isEditable, jdbcType=NUMERIC}, 1),
+            #{validationRule, jdbcType=VARCHAR},
+            #{validationMsg, jdbcType=VARCHAR},
             SYSDATE
         )
     </insert>
@@ -225,6 +263,16 @@
             IS_PRIMARY      = #{isPrimary, jdbcType=VARCHAR},
             SORT_ORDER      = #{sortOrder, jdbcType=NUMERIC},
             DESCRIPTION     = #{description, jdbcType=VARCHAR},
+            ENUM_VALUES     = #{enumValues, jdbcType=VARCHAR},
+            IS_UNIQUE       = NVL(#{isUnique, jdbcType=NUMERIC}, 0),
+            IS_MANDATORY    = NVL(#{isMandatory, jdbcType=NUMERIC}, 0),
+            IS_KEY_ATTR     = NVL(#{isKeyAttr, jdbcType=NUMERIC}, 0),
+            DEFAULT_VALUE   = #{defaultValue, jdbcType=VARCHAR},
+            PLACEHOLDER     = #{placeholder, jdbcType=VARCHAR},
+            IS_VISIBLE      = NVL(#{isVisible, jdbcType=NUMERIC}, 1),
+            IS_EDITABLE     = NVL(#{isEditable, jdbcType=NUMERIC}, 1),
+            VALIDATION_RULE = #{validationRule, jdbcType=VARCHAR},
+            VALIDATION_MSG  = #{validationMsg, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE
         WHERE ID = #{id}
     </update>
@@ -248,11 +296,17 @@
         SELECT
             ID              AS "id",
             DOMAIN_ID       AS "domainId",
+            RULE_NAME                        AS "ruleName",
+            RULE_PATTERN                     AS "rulePattern",
             COALESCE(RULE_TYPE, 'AUTO')      AS "ruleType",
             COALESCE(PREFIX, '')             AS "prefix",
+            NVL(INCLUDE_DOMAIN, 0)           AS "includeDomain",
             COALESCE(DATE_FORMAT, 'yyyyMMdd') AS "dateFormat",
             SEQ_LENGTH      AS "seqLength",
             CURRENT_SEQ     AS "currentSeq",
+            NVL(INCLUDE_DATE, 0)             AS "includeDate",
+            NVL(RANDOM_LENGTH, 0)            AS "randomLength",
+            NVL(ENABLED, 1)                  AS "enabled",
             COALESCE(SEPARATOR, '')          AS "separator",
             COALESCE(DESCRIPTION, '')        AS "description",
             CREATE_TIME     AS "createTime",
@@ -266,14 +320,20 @@
         <selectKey keyProperty="id" resultType="long" order="BEFORE">
             SELECT SEQ_DG_MDM_CODE_RULE.NEXTVAL FROM DUAL
         </selectKey>
+        <!-- 2026-11-23：补 RULE_NAME / RULE_PATTERN / INCLUDE_DOMAIN / INCLUDE_DATE
+             / RANDOM_LENGTH / ENABLED 六列。此前这些列既不写也不读，
+             导致「配置的编码模板（{PREFIX}-{DATE}-{SEQ:4}）保存后丢失」，
+             生成编码时 rulePattern 恒为 null，只能退化成「前缀+序号」。 -->
         INSERT INTO DG_MDM_CODE_RULE (
-            ID, DOMAIN_ID, RULE_TYPE, PREFIX, DATE_FORMAT,
-            SEQ_LENGTH, CURRENT_SEQ, SEPARATOR, DESCRIPTION,
-            CREATE_TIME
+            ID, DOMAIN_ID, RULE_NAME, RULE_PATTERN, RULE_TYPE,
+            PREFIX, INCLUDE_DOMAIN, SEQ_LENGTH, CURRENT_SEQ,
+            INCLUDE_DATE, DATE_FORMAT, RANDOM_LENGTH, ENABLED,
+            SEPARATOR, DESCRIPTION, CREATE_TIME
         ) VALUES (
-            #{id}, #{domainId}, #{ruleType, jdbcType=VARCHAR}, #{prefix, jdbcType=VARCHAR}, #{dateFormat, jdbcType=VARCHAR},
-            #{seqLength, jdbcType=NUMERIC}, COALESCE(#{currentSeq, jdbcType=NUMERIC}, 0), #{separator, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR},
-            SYSDATE
+            #{id}, #{domainId}, #{ruleName, jdbcType=VARCHAR}, #{rulePattern, jdbcType=VARCHAR}, #{ruleType, jdbcType=VARCHAR},
+            #{prefix, jdbcType=VARCHAR}, NVL(#{includeDomain, jdbcType=NUMERIC}, 0), #{seqLength, jdbcType=NUMERIC}, NVL(#{currentSeq, jdbcType=NUMERIC}, 0),
+            NVL(#{includeDate, jdbcType=NUMERIC}, 0), #{dateFormat, jdbcType=VARCHAR}, NVL(#{randomLength, jdbcType=NUMERIC}, 0), NVL(#{enabled, jdbcType=NUMERIC}, 1),
+            #{separator, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR}, SYSDATE
         )
     </insert>
 
@@ -281,11 +341,17 @@
     <update id="updateCodeRule">
         UPDATE DG_MDM_CODE_RULE
         SET
+            RULE_NAME       = #{ruleName, jdbcType=VARCHAR},
+            RULE_PATTERN    = #{rulePattern, jdbcType=VARCHAR},
             RULE_TYPE       = #{ruleType, jdbcType=VARCHAR},
             PREFIX          = #{prefix, jdbcType=VARCHAR},
+            INCLUDE_DOMAIN  = NVL(#{includeDomain, jdbcType=NUMERIC}, 0),
+            INCLUDE_DATE    = NVL(#{includeDate, jdbcType=NUMERIC}, 0),
             DATE_FORMAT     = #{dateFormat, jdbcType=VARCHAR},
             SEQ_LENGTH      = #{seqLength, jdbcType=NUMERIC},
             CURRENT_SEQ     = #{currentSeq, jdbcType=NUMERIC},
+            RANDOM_LENGTH   = NVL(#{randomLength, jdbcType=NUMERIC}, 0),
+            ENABLED         = NVL(#{enabled, jdbcType=NUMERIC}, 1),
             SEPARATOR       = #{separator, jdbcType=VARCHAR},
             DESCRIPTION     = #{description, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    主数据标签关联 Mapper（2026-11-23）
+    ============================================================
+    标签字典复用【配置与字典】的 DG_ASSET_TAG（支持 PARENT_ID 多级）。
+    两张关联表结构同构，区别仅是业务主体（DOMAIN_ID / RECORD_ID）。
+-->
+<mapper namespace="avicit.form.datagovernance.mdm.dao.MdmTagDao">
+
+    <sql id="tagInfoColumns">
+        a.TAG_CODE   AS "tagCode",
+        a.TAG_NAME   AS "tagName",
+        a.TAG_TYPE   AS "tagType",
+        a.TAG_COLOR  AS "tagColor"
+    </sql>
+
+    <!-- 域已打标签 -->
+    <select id="findDomainTags" resultType="avicit.form.datagovernance.mdm.entity.MdmDomainTag">
+        SELECT t.ID            AS "id",
+               t.DOMAIN_ID     AS "domainId",
+               t.TAG_ID        AS "tagId",
+               t.TAGGED_BY     AS "taggedBy",
+               TO_CHAR(t.TAGGED_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "taggedTime",
+               <include refid="tagInfoColumns"/>
+          FROM DG_MDM_DOMAIN_TAG t
+         INNER JOIN DG_ASSET_TAG a ON a.ID = t.TAG_ID
+         WHERE t.DOMAIN_ID = #{domainId}
+         ORDER BY a.TAG_TYPE, a.TAG_NAME
+    </select>
+
+    <!-- 记录已打标签 -->
+    <select id="findRecordTags" resultType="avicit.form.datagovernance.mdm.entity.MdmRecordTag">
+        SELECT t.ID            AS "id",
+               t.RECORD_ID     AS "recordId",
+               t.DOMAIN_ID     AS "domainId",
+               t.TAG_ID        AS "tagId",
+               t.TAGGED_BY     AS "taggedBy",
+               TO_CHAR(t.TAGGED_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "taggedTime",
+               <include refid="tagInfoColumns"/>
+          FROM DG_MDM_RECORD_TAG t
+         INNER JOIN DG_ASSET_TAG a ON a.ID = t.TAG_ID
+         WHERE t.RECORD_ID = #{recordId}
+         ORDER BY a.TAG_TYPE, a.TAG_NAME
+    </select>
+
+    <!-- 新增域标签（已存在则跳过，靠唯一约束 + IGNORE 语义在 Service 层处理） -->
+    <insert id="insertDomainTag">
+        INSERT INTO DG_MDM_DOMAIN_TAG (ID, DOMAIN_ID, TAG_ID, TAGGED_BY, TAGGED_TIME, CREATE_TIME)
+        VALUES (SEQ_DG_MDM_DOMAIN_TAG.NEXTVAL, #{domainId}, #{tagId, jdbcType=NUMERIC},
+                #{taggedBy, jdbcType=VARCHAR}, SYSDATE, SYSDATE)
+    </insert>
+
+    <insert id="insertRecordTag">
+        INSERT INTO DG_MDM_RECORD_TAG (ID, RECORD_ID, DOMAIN_ID, TAG_ID, TAGGED_BY, TAGGED_TIME, CREATE_TIME)
+        VALUES (SEQ_DG_MDM_RECORD_TAG.NEXTVAL, #{recordId}, #{domainId, jdbcType=NUMERIC},
+                #{tagId, jdbcType=NUMERIC}, #{taggedBy, jdbcType=VARCHAR}, SYSDATE, SYSDATE)
+    </insert>
+
+    <delete id="deleteDomainTag">
+        DELETE FROM DG_MDM_DOMAIN_TAG WHERE DOMAIN_ID = #{domainId} AND TAG_ID = #{tagId}
+    </delete>
+
+    <delete id="deleteRecordTag">
+        DELETE FROM DG_MDM_RECORD_TAG WHERE RECORD_ID = #{recordId} AND TAG_ID = #{tagId}
+    </delete>
+
+    <delete id="deleteAllDomainTags">
+        DELETE FROM DG_MDM_DOMAIN_TAG WHERE DOMAIN_ID = #{domainId}
+    </delete>
+
+    <delete id="deleteAllRecordTags">
+        DELETE FROM DG_MDM_RECORD_TAG WHERE RECORD_ID = #{recordId}
+    </delete>
+
+    <!-- 可打标签字典 -->
+    <select id="findAvailableTags" resultType="java.util.HashMap">
+        SELECT ID                            AS "id",
+               TAG_CODE                      AS "code",
+               TAG_NAME                      AS "name",
+               COALESCE(TAG_TYPE, 'CUSTOM')  AS "type",
+               COALESCE(TAG_COLOR, '#1890ff') AS "color",
+               PARENT_ID                     AS "parentId"
+          FROM DG_ASSET_TAG
+         WHERE NVL(STATUS, 1) = 1
+         ORDER BY NVL(SORT_ORDER, 0), ID
+    </select>
+
+    <select id="findDomainIdsByTag" resultType="java.lang.Long">
+        SELECT DISTINCT DOMAIN_ID FROM DG_MDM_DOMAIN_TAG WHERE TAG_ID = #{tagId}
+    </select>
+
+    <select id="findRecordIdsByTag" resultType="java.lang.Long">
+        SELECT DISTINCT RECORD_ID FROM DG_MDM_RECORD_TAG WHERE TAG_ID = #{tagId}
+    </select>
+
+</mapper>

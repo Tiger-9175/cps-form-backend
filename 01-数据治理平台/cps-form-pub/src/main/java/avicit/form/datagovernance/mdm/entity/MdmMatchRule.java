@@ -20,6 +20,18 @@ public class MdmMatchRule {
     private String createTime;
     private String updateTime;
 
+    // ===== 2026-11-23 补齐：表有列但实体缺失的映射 =====
+    /** 规则类型（EXACT / FUZZY / CUSTOM） */
+    private String ruleType;
+    /** 参与匹配的字段（逗号分隔字段名） */
+    private String matchAttributes;
+    /** 模糊匹配阈值（0~1） */
+    private Double fuzzyThreshold;
+    /** 字段权重配置（JSON） */
+    private String weightConfig;
+    /** 规则优先级，数字越小越先执行 */
+    private Integer priority;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -61,4 +73,19 @@ public class MdmMatchRule {
                 ", updateTime='" + updateTime + '\'' +
                 '}';
     }
+
+    public String getRuleType() { return ruleType; }
+    public void setRuleType(String ruleType) { this.ruleType = ruleType; }
+
+    public String getMatchAttributes() { return matchAttributes; }
+    public void setMatchAttributes(String matchAttributes) { this.matchAttributes = matchAttributes; }
+
+    public Double getFuzzyThreshold() { return fuzzyThreshold; }
+    public void setFuzzyThreshold(Double fuzzyThreshold) { this.fuzzyThreshold = fuzzyThreshold; }
+
+    public String getWeightConfig() { return weightConfig; }
+    public void setWeightConfig(String weightConfig) { this.weightConfig = weightConfig; }
+
+    public Integer getPriority() { return priority; }
+    public void setPriority(Integer priority) { this.priority = priority; }
 }

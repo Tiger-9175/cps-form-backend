@@ -27,14 +27,17 @@ public class ChatBiMetricRecallService {
     private final ChatBiSemanticCacheService cache;
     private final ChatBiMetricCardService cards;
     private final ChatBiMetricPermissionService permissions;
+    private final ChatBiMetricCapabilityService capabilities;
     private volatile Index index;
 
     public ChatBiMetricRecallService(ChatBiSemanticCacheService cache,
                                      ChatBiMetricCardService cards,
-                                     ChatBiMetricPermissionService permissions) {
+                                     ChatBiMetricPermissionService permissions,
+                                     ChatBiMetricCapabilityService capabilities) {
         this.cache = cache;
         this.cards = cards;
         this.permissions = permissions;
+        this.capabilities = capabilities;
     }
 
     public List<ChatBiSemMetric> recall(String question, int limit) {
@@ -44,8 +47,15 @@ public class ChatBiMetricRecallService {
             return Collections.emptyList();
         }
         String q = normalize(question);
+        Set<String> allowed = recallableCodes(idx, question);
         if (q.isEmpty()) {
-            return new ArrayList<>(idx.metrics);
+            List<ChatBiSemMetric> out = new ArrayList<>();
+            for (ChatBiSemMetric m : idx.metrics) {
+                if (m != null && allowed.contains(m.getMetricCode())) {
+                    out.add(m);
+                }
+            }
+            return out;
         }
 
         Map<String, Double> score = new HashMap<>();
@@ -86,7 +96,7 @@ public class ChatBiMetricRecallService {
         List<ChatBiSemMetric> out = new ArrayList<>();
         for (String code : codes) {
             ChatBiSemMetric m = idx.metricsByCode.get(code);
-            if (m != null && permissions.isAllowed(code)) {
+            if (m != null && allowed.contains(code) && permissions.isAllowed(code)) {
                 out.add(m);
             }
             if (out.size() >= top) {
@@ -98,6 +108,16 @@ public class ChatBiMetricRecallService {
 
     public synchronized void refresh() {
         this.index = build();
+    }
+
+    private Set<String> recallableCodes(Index idx, String question) {
+        Set<String> codes = new HashSet<>();
+        for (ChatBiSemMetric metric : capabilities.filter(idx.metrics, question)) {
+            if (metric != null && metric.getMetricCode() != null) {
+                codes.add(metric.getMetricCode());
+            }
+        }
+        return codes;
     }
 
     private Index index() {

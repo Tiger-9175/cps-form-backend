@@ -38,4 +38,24 @@ public class MdmDashboardController {
             return ApiResponse.fail(e.getMessage());
         }
     }
+
+    /**
+     * 主数据驾驶舱完整数据（2026-11-23 新增）。
+     *
+     * <p>GET /api/form/mdm/dashboard/cockpit</p>
+     *
+     * <p>返回 6 个区块：overview（总览指标）/ domainStats（各域健康度）/
+     * sourceDistribution（手工 vs 采集）/ tagDistribution（标签分布）/
+     * trend（近 30 天新增）/ sourceViews（采集任务状态）。</p>
+     */
+    @GetMapping("/cockpit")
+    public ApiResponse<Map<String, Object>> cockpit() {
+        try {
+            return ApiResponse.success(dashboardService.getCockpit());
+        } catch (Exception e) {
+            log.error("查询主数据驾驶舱失败", e);
+            return ApiResponse.fail("查询失败：" + e.getMessage());
+        }
+    }
+
 }

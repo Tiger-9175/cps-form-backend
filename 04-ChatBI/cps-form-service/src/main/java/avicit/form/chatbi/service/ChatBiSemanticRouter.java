@@ -46,15 +46,18 @@ public class ChatBiSemanticRouter {
     private final ChatBiMetricCardService metricCards;
     private final ChatBiMetricRecallService recallService;
     private final ChatBiMetricPermissionService permissions;
+    private final ChatBiMetricCapabilityService capabilities;
 
     public ChatBiSemanticRouter(ChatBiSemanticCacheService cache,
                                 ChatBiMetricCardService metricCards,
                                 ChatBiMetricRecallService recallService,
-                                ChatBiMetricPermissionService permissions) {
+                                ChatBiMetricPermissionService permissions,
+                                ChatBiMetricCapabilityService capabilities) {
         this.cache = cache;
         this.metricCards = metricCards;
         this.recallService = recallService;
         this.permissions = permissions;
+        this.capabilities = capabilities;
     }
 
     public RouteDecision route(String question) {
@@ -89,7 +92,8 @@ public class ChatBiSemanticRouter {
         List<Scored> scored = new ArrayList<>();
         List<ChatBiSemMetric> recalled = recallService.recall(question, RECALL_LIMIT);
         List<ChatBiSemMetric> pool = recalled.isEmpty()
-                ? permissions.filterAllowed(cache.getMetrics()) : recalled;
+                ? capabilities.filter(permissions.filterAllowed(cache.getMetrics()), question)
+                : recalled;
         for (ChatBiSemMetric m : pool) {
             Scored s = score(question, m);
             if (s != null && s.score >= CANDIDATE_MIN_SCORE) {
@@ -144,7 +148,8 @@ public class ChatBiSemanticRouter {
         Scored best = null;
         List<ChatBiSemMetric> recalled = recallService.recall(question, RECALL_LIMIT);
         List<ChatBiSemMetric> pool = recalled.isEmpty()
-                ? permissions.filterAllowed(cache.getMetrics()) : recalled;
+                ? capabilities.filter(permissions.filterAllowed(cache.getMetrics()), question)
+                : recalled;
         for (ChatBiSemMetric m : pool) {
             Scored s = score(question, m);
             if (s != null && (best == null || s.score > best.score)) {

@@ -4,6 +4,7 @@ import avicit.form.chatbi.common.ApiResponse;
 import avicit.form.chatbi.common.ChatBiUser;
 import avicit.form.chatbi.config.ChatBiUserContext;
 import avicit.form.chatbi.entity.ChatBiSourceContract;
+import avicit.form.chatbi.service.ChatBiMetricCapabilityService;
 import avicit.form.chatbi.service.ChatBiSourceContractService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,9 +25,12 @@ import java.util.Map;
 public class ChatBiSourceContractController {
 
     private final ChatBiSourceContractService service;
+    private final ChatBiMetricCapabilityService capabilityService;
 
-    public ChatBiSourceContractController(ChatBiSourceContractService service) {
+    public ChatBiSourceContractController(ChatBiSourceContractService service,
+                                          ChatBiMetricCapabilityService capabilityService) {
         this.service = service;
+        this.capabilityService = capabilityService;
     }
 
     @GetMapping("/list")
@@ -36,6 +40,16 @@ public class ChatBiSourceContractController {
         try {
             ChatBiUserContext.require(http);
             return ApiResponse.success(service.list(sourceType));
+        } catch (Exception e) {
+            return ApiResponse.fail(message(e));
+        }
+    }
+
+    @GetMapping("/capabilities")
+    public ApiResponse<List<Map<String, Object>>> capabilities(HttpServletRequest http) {
+        try {
+            ChatBiUserContext.require(http);
+            return ApiResponse.success(capabilityService.capabilities());
         } catch (Exception e) {
             return ApiResponse.fail(message(e));
         }

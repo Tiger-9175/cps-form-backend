@@ -48,4 +48,16 @@ public interface MdmRecordDao {
     int countGoldenRecordsByDomain(@Param("domainId") Long domainId);
 
     int countAllRecordsByDomain(@Param("domainId") Long domainId);
+
+    /**
+     * 标记记录已被合并（软删除，2026-11-23）。
+     *
+     * <p>合并时不再物理删除源记录，改为写 MERGED_INTO 指向黄金记录，
+     * 使合并可追溯、可拆分。常规列表查询已过滤 MERGED_INTO 非空的行。</p>
+     *
+     * @param recordId 被合并的源记录 ID
+     * @param targetId 黄金记录 ID
+     * @return 受影响行数
+     */
+    int markMerged(@Param("recordId") Long recordId, @Param("targetId") Long targetId);
 }

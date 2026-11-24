@@ -1,0 +1,38 @@
+server:
+  port: ${CHATBI_NEXT_PORT:11005}
+
+spring:
+  application:
+    name: chatbi-next
+  datasource:
+    driver-class-name: oracle.jdbc.driver.OracleDriver
+    url: ${CHATBI_NEXT_DB_URL:jdbc:oracle:thin:@//127.0.0.1:1521/XEPDB1}
+    username: ${CHATBI_NEXT_DB_USER:LCQD}
+    password: ${CHATBI_NEXT_DB_PASSWORD:LCQD}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 2
+      connection-timeout: 30000
+
+chatbi-next:
+  max-rows: 50
+  query-timeout-seconds: 20
+  benchmark:
+    max-cases: 300
+  auth:
+    token-secret: ${CHATBI_NEXT_TOKEN_SECRET:chatbi-next-local-secret}
+    token-ttl-seconds: ${CHATBI_NEXT_TOKEN_TTL_SECONDS:300}
+    # 本地/灰度兼容裸 X-User-Id；生产网关切 Token 后设为 false。
+    allow-legacy-header: ${CHATBI_NEXT_ALLOW_LEGACY_HEADER:true}
+  llm:
+    enabled: ${CHATBI_NEXT_LLM_ENABLED:false}
+    base-url: ${CHATBI_NEXT_LLM_BASE_URL:https://api.openai.com/v1}
+    model: ${CHATBI_NEXT_LLM_MODEL:gpt-4o-mini}
+    api-key: ${CHATBI_NEXT_LLM_API_KEY:}
+    temperature: 0
+    timeout-ms: 30000
+
+logging:
+  level:
+    root: info
+    avicit.form.chatbi.next: info

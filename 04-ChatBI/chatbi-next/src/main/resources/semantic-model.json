@@ -1,0 +1,263 @@
+{
+  "version": "pilot-2026-11",
+  "datasets": [
+    {
+      "code": "dg_object",
+      "name": "数据治理业务对象",
+      "domain": "数据治理",
+      "schema": "LCQD",
+      "table": "DG_BUSINESS_OBJECT",
+      "description": "数据治理平台登记的业务对象/数据资产目录",
+      "keywords": ["业务对象", "数据资产", "资产对象", "数据治理对象"],
+      "defaultColumns": ["BUSINESS_CODE", "BUSINESS_NAME", "STATUS", "QUALITY_SCORE", "TRUST_SCORE"],
+      "columns": [
+        {"name": "ID", "businessName": "对象ID", "type": "NUMBER", "role": "ID", "aliases": ["编号"]},
+        {"name": "BUSINESS_CODE", "businessName": "业务编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["对象编码", "编码"]},
+        {"name": "BUSINESS_NAME", "businessName": "业务名称", "type": "VARCHAR2", "role": "NAME", "aliases": ["对象名称", "名称"]},
+        {"name": "BUSINESS_DEFINITION", "businessName": "业务定义", "type": "VARCHAR2", "role": "DESCRIPTION", "aliases": ["定义"]},
+        {"name": "BUSINESS_DOMAIN_ID", "businessName": "业务域ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": ["所属业务域"]},
+        {"name": "STATUS", "businessName": "状态", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["对象状态"]},
+        {"name": "QUALITY_SCORE", "businessName": "质量分", "type": "NUMBER", "role": "MEASURE", "aliases": ["质量评分"]},
+        {"name": "TRUST_SCORE", "businessName": "信任分", "type": "NUMBER", "role": "MEASURE", "aliases": ["信任评分"]},
+        {"name": "VISIT_COUNT", "businessName": "访问次数", "type": "NUMBER", "role": "MEASURE", "aliases": ["浏览次数"]},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": ["创建日期"]},
+        {"name": "LAST_UPDATED_TIME", "businessName": "最近更新", "type": "DATE", "role": "TIME", "aliases": ["更新时间"]}
+      ]
+    },
+    {
+      "code": "dg_domain",
+      "name": "数据治理业务域",
+      "domain": "数据治理",
+      "schema": "LCQD",
+      "table": "DG_BUSINESS_DOMAIN",
+      "description": "数据治理平台的业务域/组织架构",
+      "keywords": ["业务域", "数据域", "域", "组织架构"],
+      "defaultColumns": ["DOMAIN_CODE", "DOMAIN_NAME", "DESCRIPTION"],
+      "columns": [
+        {"name": "ID", "businessName": "业务域ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "DOMAIN_CODE", "businessName": "业务域编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["域编码"]},
+        {"name": "DOMAIN_NAME", "businessName": "业务域名称", "type": "VARCHAR2", "role": "NAME", "aliases": ["域名称"]},
+        {"name": "DESCRIPTION", "businessName": "描述", "type": "VARCHAR2", "role": "DESCRIPTION", "aliases": []},
+        {"name": "PARENT_ID", "businessName": "上级域", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": ["父级"]},
+        {"name": "OWNER_USER", "businessName": "负责人", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["域负责人"]}
+      ]
+    },
+    {
+      "code": "rs_record",
+      "name": "成果共享成果记录",
+      "domain": "成果共享",
+      "schema": "LCQD",
+      "table": "RS_RECORD",
+      "description": "成果共享平台发布的成果/结果记录",
+      "keywords": ["成果", "共享", "成果记录", "发布成果"],
+      "defaultColumns": ["RESULT_CODE", "RESULT_NAME", "STATUS", "OWNER_USER", "OWNER_ORG", "PUBLISH_TIME"],
+      "columns": [
+        {"name": "ID", "businessName": "成果ID", "type": "NUMBER", "role": "ID", "aliases": ["编号"]},
+        {"name": "CATEGORY_ID", "businessName": "分类ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": ["所属分类"]},
+        {"name": "CATEGORY_CODE", "businessName": "分类编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "RESULT_CODE", "businessName": "成果编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["成果编号"]},
+        {"name": "RESULT_NAME", "businessName": "成果名称", "type": "VARCHAR2", "role": "NAME", "aliases": ["名称"]},
+        {"name": "YEAR_NO", "businessName": "年度", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["年份"]},
+        {"name": "OWNER_USER", "businessName": "负责人", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["成果负责人"]},
+        {"name": "OWNER_ORG", "businessName": "所属组织", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["组织"]},
+        {"name": "TAGS_TEXT", "businessName": "标签", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "STATUS", "businessName": "状态", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["成果状态"]},
+        {"name": "PUBLISH_TIME", "businessName": "发布时间", "type": "DATE", "role": "TIME", "aliases": ["发布日期"]},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": []},
+        {"name": "SYNC_TIME", "businessName": "同步时间", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    },
+    {
+      "code": "rs_category",
+      "name": "成果共享分类",
+      "domain": "成果共享",
+      "schema": "LCQD",
+      "table": "RS_CATEGORY",
+      "description": "成果共享平台的成果分类目录",
+      "keywords": ["成果分类", "分类目录", "分类"],
+      "defaultColumns": ["CATEGORY_CODE", "CATEGORY_NAME", "LEVEL_NO"],
+      "columns": [
+        {"name": "ID", "businessName": "分类ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "CATEGORY_CODE", "businessName": "分类编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "CATEGORY_NAME", "businessName": "分类名称", "type": "VARCHAR2", "role": "NAME", "aliases": ["分类"]},
+        {"name": "PARENT_ID", "businessName": "上级分类", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": ["父级"]},
+        {"name": "LEVEL_NO", "businessName": "层级", "type": "NUMBER", "role": "DIMENSION", "aliases": []}
+      ]
+    },
+    {
+      "code": "rs_sync",
+      "name": "成果共享同步日志",
+      "domain": "成果共享",
+      "schema": "LCQD",
+      "table": "RS_SYNC_LOG",
+      "description": "成果共享平台的数据同步日志",
+      "keywords": ["同步", "同步日志", "同步记录"],
+      "defaultColumns": ["OPERATOR", "ROWS_READ", "INSERTED", "UPDATED", "FAILED", "RESULT_STATUS", "RUN_TIME"],
+      "columns": [
+        {"name": "ID", "businessName": "日志ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "CATEGORY_ID", "businessName": "分类ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "OPERATOR", "businessName": "操作人", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "ROWS_READ", "businessName": "读取行数", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "INSERTED", "businessName": "新增数", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "UPDATED", "businessName": "更新数", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "FAILED", "businessName": "失败数", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "ELAPSED_MS", "businessName": "耗时毫秒", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "RESULT_STATUS", "businessName": "同步状态", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["状态"]},
+        {"name": "RUN_TIME", "businessName": "运行时间", "type": "DATE", "role": "TIME", "aliases": ["同步时间"]}
+      ]
+    },
+    {
+      "code": "dg_model",
+      "name": "数据治理数仓模型",
+      "domain": "数据治理",
+      "schema": "LCQD",
+      "table": "DG_DM_MODEL",
+      "description": "数据治理平台登记的模型/逻辑模型",
+      "keywords": ["数仓模型", "逻辑模型", "模型"],
+      "defaultColumns": ["MODEL_NAME", "LAYER_CODE", "STATUS", "MODEL_TYPE"],
+      "columns": [
+        {"name": "ID", "businessName": "模型ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "MODEL_NAME", "businessName": "模型名称", "type": "VARCHAR2", "role": "NAME", "aliases": ["模型名"]},
+        {"name": "MODEL_DESC", "businessName": "模型描述", "type": "VARCHAR2", "role": "DESCRIPTION", "aliases": []},
+        {"name": "LAYER_CODE", "businessName": "分层", "type": "VARCHAR2", "role": "DIMENSION", "aliases": ["数仓分层"]},
+        {"name": "BUSINESS_DOMAIN_ID", "businessName": "业务域ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "STATUS", "businessName": "状态", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "MODEL_TYPE", "businessName": "模型类型", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    },
+    {
+      "code": "dg_logical_table",
+      "name": "数据治理逻辑表",
+      "domain": "数据治理",
+      "schema": "LCQD",
+      "table": "DG_DM_LOGICAL_TABLE",
+      "description": "逻辑模型中的逻辑表",
+      "keywords": ["逻辑表", "模型表", "逻辑模型表"],
+      "defaultColumns": ["TABLE_NAME", "TABLE_ALIAS", "DESCRIPTION", "SOURCE_ENTITY_NAME"],
+      "columns": [
+        {"name": "ID", "businessName": "逻辑表ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "MODEL_ID", "businessName": "模型ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "TABLE_NAME", "businessName": "逻辑表名", "type": "VARCHAR2", "role": "NAME", "aliases": ["表名"]},
+        {"name": "TABLE_ALIAS", "businessName": "表别名", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "DESCRIPTION", "businessName": "描述", "type": "VARCHAR2", "role": "DESCRIPTION", "aliases": []},
+        {"name": "SOURCE_ENTITY_NAME", "businessName": "源实体", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    },
+    {
+      "code": "dg_logical_field",
+      "name": "数据治理逻辑字段",
+      "domain": "数据治理",
+      "schema": "LCQD",
+      "table": "DG_DM_LOGICAL_FIELD",
+      "description": "逻辑模型中的字段定义",
+      "keywords": ["逻辑字段", "字段定义", "字段"],
+      "defaultColumns": ["FIELD_NAME", "FIELD_ALIAS", "ABSTRACT_TYPE", "DATA_ELEMENT_NAME"],
+      "columns": [
+        {"name": "ID", "businessName": "字段ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "TABLE_ID", "businessName": "逻辑表ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "FIELD_NAME", "businessName": "字段名", "type": "VARCHAR2", "role": "NAME", "aliases": []},
+        {"name": "FIELD_ALIAS", "businessName": "字段别名", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "ABSTRACT_TYPE", "businessName": "抽象类型", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "DATA_ELEMENT_NAME", "businessName": "数据元", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "IS_PRIMARY_KEY", "businessName": "是否主键", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "IS_FOREIGN_KEY", "businessName": "是否外键", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    },
+    {
+      "code": "rs_field_value",
+      "name": "成果共享字段值",
+      "domain": "成果共享",
+      "schema": "LCQD",
+      "table": "RS_FIELD_VALUE",
+      "description": "成果记录的动态字段值",
+      "keywords": ["字段值", "成果字段", "字段数据"],
+      "defaultColumns": ["FIELD_KEY", "FIELD_TYPE", "VALUE_TEXT", "VALUE_NUM"],
+      "columns": [
+        {"name": "ID", "businessName": "字段值ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "RESULT_ID", "businessName": "成果ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "CATEGORY_ID", "businessName": "分类ID", "type": "NUMBER", "role": "FOREIGN_KEY", "aliases": []},
+        {"name": "FIELD_KEY", "businessName": "字段编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "FIELD_TYPE", "businessName": "字段类型", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "VALUE_TEXT", "businessName": "文本值", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "VALUE_NUM", "businessName": "数值", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "VALUE_DATE", "businessName": "日期值", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    },
+    {
+      "code": "rs_stat",
+      "name": "成果共享统计快照",
+      "domain": "成果共享",
+      "schema": "LCQD",
+      "table": "RS_STAT_SNAPSHOT",
+      "description": "成果共享平台的统计快照",
+      "keywords": ["统计快照", "统计指标", "指标快照"],
+      "defaultColumns": ["PERSPECTIVE", "DIM_LABEL", "METRIC_CODE", "METRIC_VALUE_NUM", "METRIC_VALUE_TEXT"],
+      "columns": [
+        {"name": "ID", "businessName": "快照ID", "type": "NUMBER", "role": "ID", "aliases": []},
+        {"name": "SNAPSHOT_NO", "businessName": "快照编号", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "PERSPECTIVE", "businessName": "统计视角", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "BLOCK_CODE", "businessName": "统计块", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "DIM_KEY", "businessName": "维度键", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "DIM_LABEL", "businessName": "维度值", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "METRIC_CODE", "businessName": "指标编码", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "METRIC_VALUE_NUM", "businessName": "指标数值", "type": "NUMBER", "role": "MEASURE", "aliases": []},
+        {"name": "METRIC_VALUE_TEXT", "businessName": "指标文本", "type": "VARCHAR2", "role": "DIMENSION", "aliases": []},
+        {"name": "CREATE_TIME", "businessName": "创建时间", "type": "DATE", "role": "TIME", "aliases": []}
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "leftDataset": "dg_object",
+      "leftColumn": "BUSINESS_DOMAIN_ID",
+      "rightDataset": "dg_domain",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "rs_record",
+      "leftColumn": "CATEGORY_ID",
+      "rightDataset": "rs_category",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "rs_sync",
+      "leftColumn": "CATEGORY_ID",
+      "rightDataset": "rs_category",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "dg_logical_table",
+      "leftColumn": "MODEL_ID",
+      "rightDataset": "dg_model",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "dg_logical_field",
+      "leftColumn": "TABLE_ID",
+      "rightDataset": "dg_logical_table",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "rs_field_value",
+      "leftColumn": "RESULT_ID",
+      "rightDataset": "rs_record",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    },
+    {
+      "leftDataset": "rs_field_value",
+      "leftColumn": "CATEGORY_ID",
+      "rightDataset": "rs_category",
+      "rightColumn": "ID",
+      "joinType": "LEFT JOIN"
+    }
+  ]
+}

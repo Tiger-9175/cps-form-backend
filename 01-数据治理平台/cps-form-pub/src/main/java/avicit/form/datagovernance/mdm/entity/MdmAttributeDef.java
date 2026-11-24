@@ -27,6 +27,28 @@ public class MdmAttributeDef {
     private String createTime;
     private String updateTime;
 
+    // ===== 2026-11-23 补齐：表有列但实体缺失的映射 =====
+    /** 枚举可选值（逗号分隔，DATA_TYPE=ENUM 时使用） */
+    private String enumValues;
+    /** 是否唯一：1 是 / 0 否 */
+    private Integer isUnique;
+    /** 是否必填：1 是 / 0 否 */
+    private Integer isMandatory;
+    /** 是否主键属性：1 是 / 0 否 */
+    private Integer isKeyAttr;
+    /** 默认值 */
+    private String defaultValue;
+    /** 录入提示文案 */
+    private String placeholder;
+    /** 是否在表单中显示：1 显示 / 0 隐藏 */
+    private Integer isVisible;
+    /** 是否允许手工编辑：1 可编辑 / 0 只读 */
+    private Integer isEditable;
+    /** 校验规则（JSON：type/pattern/min/max） */
+    private String validationRule;
+    /** 校验失败提示 */
+    private String validationMsg;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -92,4 +114,34 @@ public class MdmAttributeDef {
                 ", updateTime='" + updateTime + '\'' +
                 '}';
     }
+
+    public String getEnumValues() { return enumValues; }
+    public void setEnumValues(String enumValues) { this.enumValues = enumValues; }
+
+    public Integer getIsUnique() { return isUnique; }
+    public void setIsUnique(Integer isUnique) { this.isUnique = isUnique; }
+
+    public Integer getIsMandatory() { return isMandatory; }
+    public void setIsMandatory(Integer isMandatory) { this.isMandatory = isMandatory; }
+
+    public Integer getIsKeyAttr() { return isKeyAttr; }
+    public void setIsKeyAttr(Integer isKeyAttr) { this.isKeyAttr = isKeyAttr; }
+
+    public String getDefaultValue() { return defaultValue; }
+    public void setDefaultValue(String defaultValue) { this.defaultValue = defaultValue; }
+
+    public String getPlaceholder() { return placeholder; }
+    public void setPlaceholder(String placeholder) { this.placeholder = placeholder; }
+
+    public Integer getIsVisible() { return isVisible; }
+    public void setIsVisible(Integer isVisible) { this.isVisible = isVisible; }
+
+    public Integer getIsEditable() { return isEditable; }
+    public void setIsEditable(Integer isEditable) { this.isEditable = isEditable; }
+
+    public String getValidationRule() { return validationRule; }
+    public void setValidationRule(String validationRule) { this.validationRule = validationRule; }
+
+    public String getValidationMsg() { return validationMsg; }
+    public void setValidationMsg(String validationMsg) { this.validationMsg = validationMsg; }
 }

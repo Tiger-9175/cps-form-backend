@@ -72,6 +72,7 @@ public class ChatBiChatService {
     private final ChatBiDialogueStateService dialogueStateService;
     private final ChatBiDialoguePlanService dialoguePlanService;
     private final ChatBiPlanCompiler planCompiler;
+    private final ChatBiTrustService trustService;
     private final ChatBiProperties props;
 
     /** 会话历史：sessionId → 最近几轮（队首最新）；按访问序 LRU 淘汰。 */
@@ -136,6 +137,7 @@ public class ChatBiChatService {
                              ChatBiDialogueStateService dialogueStateService,
                              ChatBiDialoguePlanService dialoguePlanService,
                              ChatBiPlanCompiler planCompiler,
+                             ChatBiTrustService trustService,
                              ChatBiProperties props) {
         this.cache = cache;
         this.chartAdvisor = chartAdvisor;
@@ -153,6 +155,7 @@ public class ChatBiChatService {
         this.dialogueStateService = dialogueStateService;
         this.dialoguePlanService = dialoguePlanService;
         this.planCompiler = planCompiler;
+        this.trustService = trustService;
         this.props = props;
     }
 
@@ -209,6 +212,9 @@ public class ChatBiChatService {
                 result.setAlertMessages(alertService.evaluate(user.getUserId(), result.getMetricCode(),
                         result.getMetricName(), result.getColumns(), result.getRows(), question));
             }
+        }
+        if (result.isSuccess()) {
+            trustService.enrich(result);
         }
         conversationService.appendAssistant(conversationId, result);
         if (appendUser) {
@@ -373,6 +379,10 @@ public class ChatBiChatService {
         }
         if (out != null && out.isSuccess()) {
             dialogueStateService.recordMetric(sessionId, question, metric);
+            avicit.form.chatbi.entity.ChatBiDialogueState state = dialogueStateService.get(sessionId);
+            if (state != null) {
+                out.setActiveMetricVersion(state.getActiveMetricVersion());
+            }
         }
         return out;
     }

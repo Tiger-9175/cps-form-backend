@@ -1,6 +1,9 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.dao.MdmMatchRuleDao;
 import avicit.form.datagovernance.mdm.dao.MdmRecordDao;
+import avicit.form.datagovernance.mdm.entity.MdmAttributeDef;
+import avicit.form.datagovernance.mdm.entity.MdmMatchRule;
 import avicit.form.datagovernance.mdm.entity.MdmRecord;
 import avicit.form.datagovernance.mdm.entity.MdmRecordVersion;
 import avicit.form.datagovernance.mdm.entity.MdmMergeLog;
@@ -12,8 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.baomidou.dynamic.datasource.annotation.DS;
@@ -38,6 +46,21 @@ public class MdmRecordServiceImpl implements MdmRecordService {
 
     @Autowired
     private MdmRecordDao mdmRecordDao;
+
+    /** 匹配规则：查重时按规则打分（2026-11-23 接入） */
+    @Autowired
+    private MdmMatchRuleDao mdmMatchRuleDao;
+
+    /** 导出时读字段定义（决定导出哪些业务列） */
+    @Autowired
+    private avicit.form.datagovernance.mdm.dao.MdmDomainDao mdmDomainDao;
+
+    /** 导出时按标签过滤 */
+    @Autowired
+    private avicit.form.datagovernance.mdm.dao.MdmTagDao mdmTagDao;
+
+    /** 解析 attributesJson / weightConfig 用 */
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public List<MdmRecord> listRecords(Long domainId, String keyword, String status) {
@@ -180,6 +203,86 @@ public class MdmRecordServiceImpl implements MdmRecordService {
     }
 
     @Override
+    public byte[] exportCsv(Long domainId, String keyword, String status, Long tagId) {
+        log.info("导出 CSV, domainId={}, keyword={}, status={}, tagId={}", domainId, keyword, status, tagId);
+        List<MdmRecord> records = mdmRecordDao.findRecords(domainId, keyword, status);
+        if (records == null) {
+            records = Collections.emptyList();
+        }
+        // 按标签过滤（在内存里做：标签关联表与记录表跨表，一次性取 ID 集合更省）
+        if (tagId != null) {
+            List<Long> tagIds = mdmTagDao.findRecordIdsByTag(tagId);
+            Set<Long> allow = new HashSet<>(tagIds == null ? Collections.emptyList() : tagIds);
+            List<MdmRecord> filtered = new ArrayList<>();
+            for (MdmRecord r : records) {
+                if (r.getId() != null && allow.contains(r.getId())) {
+                    filtered.add(r);
+                }
+            }
+            records = filtered;
+        }
+
+        // 可见业务字段（IS_VISIBLE 为空视为可见，与录入表单口径一致）
+        List<MdmAttributeDef> attrs = mdmDomainDao.findAttributesByDomainId(domainId);
+        List<MdmAttributeDef> visible = new ArrayList<>();
+        if (attrs != null) {
+            for (MdmAttributeDef a : attrs) {
+                Integer vis = a.getIsVisible();
+                if (vis == null || vis == 1) {
+                    visible.add(a);
+                }
+            }
+        }
+        visible.sort((a, b) -> {
+            int sa = a.getSortOrder() == null ? 0 : a.getSortOrder();
+            int sb = b.getSortOrder() == null ? 0 : b.getSortOrder();
+            return Integer.compare(sa, sb);
+        });
+
+        StringBuilder sb = new StringBuilder();
+        // UTF-8 BOM：Excel 直接双击打开时中文不乱码
+        sb.append('\uFEFF');
+        sb.append("编码,名称,状态,黄金记录,来源");
+        for (MdmAttributeDef a : visible) {
+            String head = a.getAttrName() != null && !a.getAttrName().trim().isEmpty()
+                    ? a.getAttrName() : a.getAttrCode();
+            sb.append(',').append(csv(head));
+        }
+        sb.append('\n');
+
+        for (MdmRecord r : records) {
+            sb.append(csv(r.getRecordCode())).append(',')
+              .append(csv(r.getRecordName())).append(',')
+              .append(csv(r.getStatus())).append(',')
+              .append(csv(r.getIsGolden())).append(',')
+              .append(csv(r.getSource()));
+            Map<String, Object> vals = parseAttributes(r.getAttributesJson());
+            for (MdmAttributeDef a : visible) {
+                sb.append(',').append(csv(vals.get(a.getAttrCode())));
+            }
+            sb.append('\n');
+        }
+        byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        log.info("导出完成, 行数={}, 业务列={}, 字节={}", records.size(), visible.size(), bytes.length);
+        return bytes;
+    }
+
+    /** 解析 attributesJson 为 Map；空或非法时返回空 Map */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseAttributes(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return Collections.emptyMap();
+        }
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (Exception e) {
+            log.warn("解析 attributesJson 失败: {}", json);
+            return Collections.emptyMap();
+        }
+    }
+
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void markAsGolden(Long id) {
         log.info("标记黄金记录, id={}", id);
@@ -191,10 +294,26 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         mdmRecordDao.markGolden(id);
     }
 
+    /**
+     * 查重（2026-11-23 接入匹配规则）。
+     *
+     * <p>原实现硬编码阈值 0.85、只比对「编码 + 名称」两个字段，
+     * 且 customMatches 恒为空 —— 匹配规则表配了参数但从未生效。
+     * 现在按 DG_MDM_MATCH_RULE 的配置逐条打分：</p>
+     * <ul>
+     *   <li>matchAttributes：参与比对的字段（逗号分隔，支持 attributesJson 里的业务字段）</li>
+     *   <li>weightConfig：字段权重（JSON），未配时按字段数均分</li>
+     *   <li>ruleType：EXACT 要求全字段相等；FUZZY 用编辑距离相似度</li>
+     *   <li>fuzzyThreshold / threshold：命中阈值，未配时 EXACT=1.0、FUZZY=0.85</li>
+     *   <li>priority：数字小的先匹配，命中即止</li>
+     * </ul>
+     * <p>域内没有启用规则时，退化为内置默认规则（编码精确 + 名称模糊 0.85），
+     * 保证未配置规则时查重仍可用。</p>
+     */
     @Override
     public Map<String, Object> findDuplicates(Long recordId) {
         log.debug("查询重复记录, recordId={}", recordId);
-        Map<String, Object> result = new HashMap<>();
+        Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, Object>> exact = new ArrayList<>();
         List<Map<String, Object>> fuzzy = new ArrayList<>();
         List<Map<String, Object>> custom = new ArrayList<>();
@@ -209,28 +328,213 @@ public class MdmRecordServiceImpl implements MdmRecordService {
             return result;
         }
 
+        List<MdmMatchRule> rules = loadEnabledRules(target.getDomainId());
         List<MdmRecord> all = mdmRecordDao.findRecords(target.getDomainId(), null, null);
+        if (all == null) {
+            all = Collections.emptyList();
+        }
+
         for (MdmRecord r : all) {
-            if (r.getId().equals(target.getId())) {
+            if (r.getId() == null || r.getId().equals(target.getId())) {
                 continue;
             }
-            if (target.getRecordCode() != null && target.getRecordCode().equals(r.getRecordCode())) {
-                exact.add(buildMatch(r, 1.0, "EXACT", "编码精确匹配"));
-            } else if (target.getRecordName() != null
-                    && r.getRecordName() != null
-                    && similarity(target.getRecordName(), r.getRecordName()) >= 0.85) {
-                fuzzy.add(buildMatch(r, similarity(target.getRecordName(), r.getRecordName()), "FUZZY", "名称模糊匹配"));
+            RuleHit hit = bestMatch(target, r, rules);
+            if (hit == null) {
+                continue;
+            }
+            String type = hit.rule.getRuleType() == null ? "FUZZY" : hit.rule.getRuleType().toUpperCase();
+            Map<String, Object> item = buildMatch(r, round2(hit.score), type, hit.rule.getRuleName());
+            if ("EXACT".equals(type)) {
+                exact.add(item);
+            } else if ("CUSTOM".equals(type)) {
+                custom.add(item);
+            } else {
+                fuzzy.add(item);
             }
         }
 
         int total = exact.size() + fuzzy.size() + custom.size();
         result.put("hasDuplicates", total > 0);
         result.put("totalCount", total);
+        result.put("ruleCount", rules.size());
         result.put("exactMatches", exact);
         result.put("fuzzyMatches", fuzzy);
         result.put("customMatches", custom);
+        log.info("查重完成, recordCode={}, 规则数={}, 命中={}", target.getRecordCode(), rules.size(), total);
         return result;
     }
+
+    /** 单条候选命中的规则与得分 */
+    private static class RuleHit {
+        final MdmMatchRule rule;
+        final double score;
+        RuleHit(MdmMatchRule rule, double score) {
+            this.rule = rule;
+            this.score = score;
+        }
+    }
+
+    /** 加载域内启用的匹配规则（按 priority 升序）；无规则时给内置默认 */
+    private List<MdmMatchRule> loadEnabledRules(Long domainId) {
+        List<MdmMatchRule> raw = mdmMatchRuleDao.findRulesByDomainId(domainId);
+        List<MdmMatchRule> enabled = new ArrayList<>();
+        if (raw != null) {
+            for (MdmMatchRule r : raw) {
+                String en = r.getEnabled();
+                if (en == null || "Y".equalsIgnoreCase(en) || "1".equals(en) || "TRUE".equalsIgnoreCase(en)) {
+                    enabled.add(r);
+                }
+            }
+        }
+        enabled.sort((a, b) -> {
+            int pa = a.getPriority() == null ? 100 : a.getPriority();
+            int pb = b.getPriority() == null ? 100 : b.getPriority();
+            return Integer.compare(pa, pb);
+        });
+        if (enabled.isEmpty()) {
+            MdmMatchRule codeRule = new MdmMatchRule();
+            codeRule.setRuleName("内置默认规则（编码精确）");
+            codeRule.setRuleType("EXACT");
+            codeRule.setMatchAttributes("recordCode");
+            codeRule.setPriority(0);
+            enabled.add(codeRule);
+
+            MdmMatchRule nameRule = new MdmMatchRule();
+            nameRule.setRuleName("内置默认规则（名称模糊 0.85）");
+            nameRule.setRuleType("FUZZY");
+            nameRule.setMatchAttributes("recordName");
+            nameRule.setFuzzyThreshold(0.85);
+            nameRule.setPriority(1);
+            enabled.add(nameRule);
+        }
+        return enabled;
+    }
+
+    /** 按规则优先级依次比对，命中第一条即返回 */
+    private RuleHit bestMatch(MdmRecord a, MdmRecord b, List<MdmMatchRule> rules) {
+        for (MdmMatchRule rule : rules) {
+            double score = scoreByRule(a, b, rule);
+            if (score >= thresholdOf(rule) - 1e-9) {
+                return new RuleHit(rule, score);
+            }
+        }
+        return null;
+    }
+
+    /** 按单条规则计算加权相似度 */
+    private double scoreByRule(MdmRecord a, MdmRecord b, MdmMatchRule rule) {
+        List<String> attrs = splitAttrs(rule.getMatchAttributes());
+        if (attrs.isEmpty()) {
+            attrs = Arrays.asList("recordCode", "recordName");
+        }
+        Map<String, Double> weights = parseWeights(rule.getWeightConfig());
+        boolean isExact = "EXACT".equalsIgnoreCase(rule.getRuleType());
+
+        double sum = 0;
+        double totalW = 0;
+        for (String attr : attrs) {
+            String va = fieldValue(a, attr);
+            String vb = fieldValue(b, attr);
+            Double w = weights.get(attr);
+            double weight = w != null ? w : (weights.isEmpty() ? 1.0 : 0.0);
+            if (weight == 0) {
+                continue;
+            }
+            double sim;
+            if (isExact) {
+                sim = (va != null && va.equals(vb)) ? 1.0 : 0.0;
+            } else {
+                sim = similarity(va, vb);
+            }
+            sum += sim * weight;
+            totalW += weight;
+        }
+        return totalW > 0 ? sum / totalW : 0;
+    }
+
+    /** 规则阈值：EXACT 必须全等；FUZZY 优先 fuzzyThreshold，其次 threshold，兜底 0.85 */
+    private double thresholdOf(MdmMatchRule rule) {
+        if ("EXACT".equalsIgnoreCase(rule.getRuleType())) {
+            return 1.0;
+        }
+        if (rule.getFuzzyThreshold() != null) {
+            return rule.getFuzzyThreshold();
+        }
+        if (rule.getThreshold() != null) {
+            return rule.getThreshold();
+        }
+        return 0.85;
+    }
+
+    /** 逗号分隔的字段清单 */
+    private List<String> splitAttrs(String raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+        for (String p : raw.split(",")) {
+            String t = p.trim();
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    /** 解析权重 JSON；解析失败返回空 Map（退化为均分） */
+    @SuppressWarnings("unchecked")
+    private Map<String, Double> parseWeights(String json) {
+        Map<String, Double> out = new HashMap<>();
+        if (json == null || json.trim().isEmpty()) {
+            return out;
+        }
+        try {
+            Map<String, Object> m = objectMapper.readValue(json, Map.class);
+            for (Map.Entry<String, Object> e : m.entrySet()) {
+                try {
+                    out.put(e.getKey(), Double.parseDouble(String.valueOf(e.getValue())));
+                } catch (NumberFormatException ignore) {
+                    // 非数字权重忽略
+                }
+            }
+        } catch (Exception e) {
+            log.warn("解析 weightConfig 失败，按均分处理: {}", json);
+        }
+        return out;
+    }
+
+    /** 取字段值：内置字段直接取，其余从 attributesJson 里取 */
+    private String fieldValue(MdmRecord r, String attr) {
+        if (r == null || attr == null) {
+            return null;
+        }
+        switch (attr) {
+            case "recordCode":
+                return r.getRecordCode();
+            case "recordName":
+                return r.getRecordName();
+            case "source":
+                return r.getSource();
+            default:
+                break;
+        }
+        String json = r.getAttributesJson();
+        if (json == null || json.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            Map<?, ?> m = objectMapper.readValue(json, Map.class);
+            Object v = m.get(attr);
+            return v == null ? null : String.valueOf(v);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
 
     @Override
     public List<MdmRecord> findGoldenRecords(Long domainId) {
@@ -253,7 +557,9 @@ public class MdmRecordServiceImpl implements MdmRecordService {
             throw new IllegalArgumentException("目标记录不存在: " + targetId);
         }
         markAsGolden(targetId);
-        mdmRecordDao.deleteRecord(sourceId);
+        // 2026-11-23：改为软删除（写 MERGED_INTO），不再物理删除源记录。
+        // 原实现 deleteRecord 会让合并不可追溯、不可撤销，且 SOURCE_RECORD_IDS 始终为空。
+        mdmRecordDao.markMerged(sourceId, targetId);
 
         MdmMergeLog mergeLog = new MdmMergeLog();
         mergeLog.setRecordId(targetId);

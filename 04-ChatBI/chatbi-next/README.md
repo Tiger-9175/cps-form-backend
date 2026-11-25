@@ -245,6 +245,24 @@ GET /semantic/schema/columns
 
 只读查询 `ALL_TABLES / ALL_TAB_COLUMNS`，保存数据集时校验表和字段真实存在。
 
+## 启动与排障
+
+优先使用幂等启动脚本：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+脚本会先检查 health，已启动则直接返回；未启动才拉起 jar。
+
+所有模块同时报 500 时，先查：
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 11005
+```
+
+没有监听说明服务未启动，门户代理会返回 500，而不是各模块代码错误。
+
 ## 当前定位
 
 ```text

@@ -1,0 +1,438 @@
+-- ============================================================================
+--  数据标注协作分发平台（数注云台 · CPS 版）· 01 建表脚本
+--  目标库：Oracle 18c XE，PDB=XEPDB1，schema=LCQD（与 DG_AGENT / CHATBI_* 同库）
+--  口径：表前缀 AN_（Annotation），序列 SEQ_AN_*
+--
+--  执行：
+--    docker cp 01-ddl.sql oracletrae:/tmp/an01.sql
+--    docker exec -e NLS_LANG=AMERICAN_AMERICA.AL32UTF8 oracletrae \
+--      sqlplus -S -L LCQD/LCQD@//localhost:1521/XEPDB1 @/tmp/an01.sql
+--
+--  幂等：所有对象经 ddl()/cmt() 包装，已存在（ORA-00955/02260/02275/01408）静默跳过。
+--  约定：布尔 CHAR(1)('1'/'0')；时间 DATE；金额 NUMBER(12,2)；主键 NUMBER(19) 由序列生成。
+-- ============================================================================
+
+SET DEFINE OFF
+SET SERVEROUTPUT ON SIZE UNLIMITED
+SET PAGESIZE 200
+SET LINESIZE 300
+
+ALTER SESSION SET CURRENT_SCHEMA = LCQD;
+
+DECLARE
+  PROCEDURE ddl(p_sql VARCHAR2) IS
+  BEGIN
+    EXECUTE IMMEDIATE p_sql;
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLCODE IN (-955, -2260, -2261, -2264, -1408) THEN
+        DBMS_OUTPUT.PUT_LINE('CPS-INIT[an-ddl]: 已存在，跳过 -> ' || SUBSTR(p_sql, 1, 60));
+      ELSE
+        RAISE;
+      END IF;
+  END;
+
+  PROCEDURE cmt(p_tab VARCHAR2, p_col VARCHAR2, p_text VARCHAR2) IS
+  BEGIN
+    IF p_col IS NULL THEN
+      EXECUTE IMMEDIATE 'COMMENT ON TABLE ' || p_tab || ' IS ''' || REPLACE(p_text, '''', '''''') || '''';
+    ELSE
+      EXECUTE IMMEDIATE 'COMMENT ON COLUMN ' || p_tab || '.' || p_col || ' IS ''' || REPLACE(p_text, '''', '''''') || '''';
+    END IF;
+  END;
+BEGIN
+  --------------------------------------------------------------------------
+  -- 0. 序列
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE SEQUENCE SEQ_AN_TEMPLATE        START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_DATASET         START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_DATASET_ITEM    START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_TASK            START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_TASK_ITEM       START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_ANNOTATION      START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_QC_RECORD       START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_MEMBER          START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_POINT_ACCOUNT   START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_POINT_LOG       START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_SETTLEMENT      START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_SETTLEMENT_ITEM START WITH 1 INCREMENT BY 1 NOCACHE]');
+  ddl(q'[CREATE SEQUENCE SEQ_AN_OPERATION_LOG   START WITH 1 INCREMENT BY 1 NOCACHE]');
+
+  --------------------------------------------------------------------------
+  -- 1. 标注模板：题目 Schema 的一等公民
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_TEMPLATE (
+    ID             NUMBER(19)     NOT NULL,
+    TEMPLATE_CODE  VARCHAR2(64)   NOT NULL,
+    TEMPLATE_NAME  VARCHAR2(200)  NOT NULL,
+    DATA_TYPE      VARCHAR2(20)   NOT NULL,
+    TASK_TYPE      VARCHAR2(30)   NOT NULL,
+    DESCRIPTION    VARCHAR2(1000),
+    SCHEMA_JSON    CLOB,
+    LABEL_COUNT    NUMBER(10)     DEFAULT 0 NOT NULL,
+    VERSION        VARCHAR2(20)   DEFAULT 'v1.0',
+    STATUS         VARCHAR2(20)   DEFAULT 'DRAFT' NOT NULL,
+    USE_COUNT      NUMBER(19)     DEFAULT 0 NOT NULL,
+    CREATE_BY      VARCHAR2(64),
+    CREATE_TIME    DATE           DEFAULT SYSDATE,
+    UPDATE_BY      VARCHAR2(64),
+    UPDATE_TIME    DATE,
+    REMARK         VARCHAR2(500),
+    CONSTRAINT PK_AN_TEMPLATE      PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_TEMPLATE_CODE UNIQUE (TEMPLATE_CODE),
+    CONSTRAINT CK_AN_TEMPLATE_DT   CHECK (DATA_TYPE IN ('IMAGE','TEXT','AUDIO','VIDEO')),
+    CONSTRAINT CK_AN_TEMPLATE_TT   CHECK (TASK_TYPE IN ('BBOX','CLS','NER','TRANSCRIPT','FRAME_TAG')),
+    CONSTRAINT CK_AN_TEMPLATE_ST   CHECK (STATUS IN ('DRAFT','PUBLISHED','OFFLINE'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 2. 数据集 + 3. 样本
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_DATASET (
+    ID            NUMBER(19)     NOT NULL,
+    DATASET_CODE  VARCHAR2(64)   NOT NULL,
+    DATASET_NAME  VARCHAR2(200)  NOT NULL,
+    DATA_TYPE     VARCHAR2(20)   NOT NULL,
+    DESCRIPTION   VARCHAR2(1000),
+    ITEM_TOTAL    NUMBER(19)     DEFAULT 0 NOT NULL,
+    STORAGE_TYPE  VARCHAR2(20)   DEFAULT 'FILE' NOT NULL,
+    STATUS        VARCHAR2(20)   DEFAULT 'ENABLED' NOT NULL,
+    OWNER_ID      VARCHAR2(64),
+    OWNER_NAME    VARCHAR2(100),
+    CREATE_BY     VARCHAR2(64),
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    UPDATE_TIME   DATE,
+    REMARK        VARCHAR2(500),
+    CONSTRAINT PK_AN_DATASET      PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_DATASET_CODE UNIQUE (DATASET_CODE),
+    CONSTRAINT CK_AN_DATASET_DT   CHECK (DATA_TYPE IN ('IMAGE','TEXT','AUDIO','VIDEO')),
+    CONSTRAINT CK_AN_DATASET_ST   CHECK (STATUS IN ('ENABLED','DISABLED'))
+  )]');
+
+  ddl(q'[CREATE TABLE AN_DATASET_ITEM (
+    ID            NUMBER(19)     NOT NULL,
+    DATASET_ID    NUMBER(19)     NOT NULL,
+    ITEM_NO       NUMBER(10)     NOT NULL,
+    ITEM_KEY      VARCHAR2(64),
+    CONTENT       CLOB,
+    FILE_NAME     VARCHAR2(300),
+    FILE_PATH     VARCHAR2(1000),
+    FILE_URL      VARCHAR2(1000),
+    MIME_TYPE     VARCHAR2(100),
+    FILE_SIZE     NUMBER(19),
+    WIDTH         NUMBER(10),
+    HEIGHT        NUMBER(10),
+    DURATION_MS   NUMBER(19),
+    META_JSON     VARCHAR2(2000),
+    STATUS        VARCHAR2(20)   DEFAULT 'READY' NOT NULL,
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_DATASET_ITEM  PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_DS_ITEM_NO    UNIQUE (DATASET_ID, ITEM_NO),
+    CONSTRAINT FK_AN_DS_ITEM_DS    FOREIGN KEY (DATASET_ID) REFERENCES AN_DATASET (ID),
+    CONSTRAINT CK_AN_DS_ITEM_ST    CHECK (STATUS IN ('READY','DISABLED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 4. 标注任务 + 5. 任务包
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_TASK (
+    ID              NUMBER(19)     NOT NULL,
+    TASK_CODE       VARCHAR2(64)   NOT NULL,
+    TASK_NAME       VARCHAR2(200)  NOT NULL,
+    TEMPLATE_ID     NUMBER(19)     NOT NULL,
+    DATASET_ID      NUMBER(19)     NOT NULL,
+    PUBLISHER_ID    VARCHAR2(64),
+    PUBLISHER_NAME  VARCHAR2(100),
+    DATA_TYPE       VARCHAR2(20)   NOT NULL,
+    TASK_TYPE       VARCHAR2(30)   NOT NULL,
+    DIFFICULTY      VARCHAR2(20)   DEFAULT 'NORMAL' NOT NULL,
+    DESCRIPTION     VARCHAR2(2000),
+    REQUIREMENT     VARCHAR2(2000),
+    TOTAL_ITEMS     NUMBER(19)     DEFAULT 0 NOT NULL,
+    CLAIMED_ITEMS   NUMBER(19)     DEFAULT 0 NOT NULL,
+    DONE_ITEMS      NUMBER(19)     DEFAULT 0 NOT NULL,
+    PASSED_ITEMS    NUMBER(19)     DEFAULT 0 NOT NULL,
+    PRICE_PER_ITEM  NUMBER(12,2)   DEFAULT 0 NOT NULL,
+    POINT_PER_ITEM  NUMBER(12,2)   DEFAULT 1 NOT NULL,
+    TOTAL_BUDGET    NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    QUOTA_PER_USER  NUMBER(10)     DEFAULT 0 NOT NULL,
+    CLAIM_MODE      VARCHAR2(20)   DEFAULT 'CLAIM' NOT NULL,
+    START_TIME      DATE,
+    DEADLINE        DATE,
+    STATUS          VARCHAR2(20)   DEFAULT 'DRAFT' NOT NULL,
+    PUBLISH_TIME    DATE,
+    CREATE_BY       VARCHAR2(64),
+    CREATE_TIME     DATE           DEFAULT SYSDATE,
+    UPDATE_BY       VARCHAR2(64),
+    UPDATE_TIME     DATE,
+    REMARK          VARCHAR2(500),
+    CONSTRAINT PK_AN_TASK          PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_TASK_CODE     UNIQUE (TASK_CODE),
+    CONSTRAINT FK_AN_TASK_TPL      FOREIGN KEY (TEMPLATE_ID) REFERENCES AN_TEMPLATE (ID),
+    CONSTRAINT FK_AN_TASK_DS       FOREIGN KEY (DATASET_ID)  REFERENCES AN_DATASET (ID),
+    CONSTRAINT CK_AN_TASK_DT       CHECK (DATA_TYPE IN ('IMAGE','TEXT','AUDIO','VIDEO')),
+    CONSTRAINT CK_AN_TASK_DIFF     CHECK (DIFFICULTY IN ('EASY','NORMAL','HARD')),
+    CONSTRAINT CK_AN_TASK_MODE     CHECK (CLAIM_MODE IN ('CLAIM','ASSIGN')),
+    CONSTRAINT CK_AN_TASK_ST       CHECK (STATUS IN ('DRAFT','PUBLISHED','IN_PROGRESS','QC','COMPLETED','CLOSED'))
+  )]');
+
+  ddl(q'[CREATE TABLE AN_TASK_ITEM (
+    ID             NUMBER(19)     NOT NULL,
+    TASK_ID        NUMBER(19)     NOT NULL,
+    DATASET_ITEM_ID NUMBER(19)    NOT NULL,
+    ITEM_NO        NUMBER(10)     NOT NULL,
+    ASSIGNEE_ID    VARCHAR2(64),
+    ASSIGNEE_NAME  VARCHAR2(100),
+    STATUS         VARCHAR2(20)   DEFAULT 'PENDING' NOT NULL,
+    DRAFT_JSON     CLOB,
+    RESULT_JSON    CLOB,
+    SUBMIT_COUNT   NUMBER(10)     DEFAULT 0 NOT NULL,
+    CLAIM_TIME     DATE,
+    SUBMIT_TIME    DATE,
+    ACCEPT_TIME    DATE,
+    QC_USER_ID     VARCHAR2(64),
+    QC_USER_NAME   VARCHAR2(100),
+    QC_TIME        DATE,
+    QC_REMARK      VARCHAR2(1000),
+    QC_SCORE       NUMBER(5,2),
+    PRICE_AMOUNT   NUMBER(12,2)   DEFAULT 0 NOT NULL,
+    POINT_AMOUNT   NUMBER(12,2)   DEFAULT 0 NOT NULL,
+    SETTLEMENT_ID  NUMBER(19),
+    VERSION_NO     NUMBER(10)     DEFAULT 0 NOT NULL,
+    CREATE_TIME    DATE           DEFAULT SYSDATE,
+    UPDATE_TIME    DATE,
+    CONSTRAINT PK_AN_TASK_ITEM   PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_TASK_ITEM   UNIQUE (TASK_ID, DATASET_ITEM_ID),
+    CONSTRAINT FK_AN_TI_TASK     FOREIGN KEY (TASK_ID) REFERENCES AN_TASK (ID),
+    CONSTRAINT FK_AN_TI_DSITEM   FOREIGN KEY (DATASET_ITEM_ID) REFERENCES AN_DATASET_ITEM (ID),
+    CONSTRAINT CK_AN_TI_ST       CHECK (STATUS IN ('PENDING','CLAIMED','ANNOTATING','SUBMITTED','QC_PASSED','QC_REJECTED','ACCEPTED'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 6. 标注结果版本 + 7. 质检记录
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_ANNOTATION (
+    ID           NUMBER(19)     NOT NULL,
+    TASK_ITEM_ID NUMBER(19)     NOT NULL,
+    VERSION_NO   NUMBER(10)     NOT NULL,
+    RESULT_JSON  CLOB,
+    SUBMIT_BY    VARCHAR2(64),
+    SUBMIT_TIME  DATE           DEFAULT SYSDATE,
+    STATUS       VARCHAR2(20)   DEFAULT 'SUBMITTED' NOT NULL,
+    QC_REMARK    VARCHAR2(1000),
+    CREATE_TIME  DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_ANNOTATION   PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_ANNO_VER     UNIQUE (TASK_ITEM_ID, VERSION_NO),
+    CONSTRAINT FK_AN_ANNO_ITEM    FOREIGN KEY (TASK_ITEM_ID) REFERENCES AN_TASK_ITEM (ID),
+    CONSTRAINT CK_AN_ANNO_ST      CHECK (STATUS IN ('SUBMITTED','APPROVED','REJECTED'))
+  )]');
+
+  ddl(q'[CREATE TABLE AN_QC_RECORD (
+    ID            NUMBER(19)     NOT NULL,
+    TASK_ID       NUMBER(19)     NOT NULL,
+    TASK_ITEM_ID  NUMBER(19)     NOT NULL,
+    QC_USER_ID    VARCHAR2(64),
+    QC_USER_NAME  VARCHAR2(100),
+    QC_RESULT     VARCHAR2(20)   NOT NULL,
+    SCORE         NUMBER(5,2),
+    ISSUE_TYPE    VARCHAR2(50),
+    REMARK        VARCHAR2(1000),
+    TIME_COST_MS  NUMBER(19),
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_QC_RECORD PRIMARY KEY (ID),
+    CONSTRAINT FK_AN_QC_ITEM   FOREIGN KEY (TASK_ITEM_ID) REFERENCES AN_TASK_ITEM (ID),
+    CONSTRAINT CK_AN_QC_RESULT CHECK (QC_RESULT IN ('PASS','REJECT'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 8. 标注员档案 + 9/10. 积分账户与流水
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_MEMBER (
+    ID               NUMBER(19)     NOT NULL,
+    USER_ID          VARCHAR2(64)   NOT NULL,
+    USER_NAME        VARCHAR2(100),
+    AVATAR_URL       VARCHAR2(500),
+    LEVEL_NO         VARCHAR2(20)   DEFAULT 'BRONZE' NOT NULL,
+    SKILLS           VARCHAR2(500),
+    STATUS           VARCHAR2(20)   DEFAULT 'ACTIVE' NOT NULL,
+    TOTAL_CLAIMED    NUMBER(19)     DEFAULT 0 NOT NULL,
+    TOTAL_DONE       NUMBER(19)     DEFAULT 0 NOT NULL,
+    TOTAL_PASSED     NUMBER(19)     DEFAULT 0 NOT NULL,
+    PASS_RATE        NUMBER(5,2)    DEFAULT 0 NOT NULL,
+    TOTAL_POINTS     NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    JOIN_TIME        DATE           DEFAULT SYSDATE,
+    LAST_ACTIVE_TIME DATE,
+    CONSTRAINT PK_AN_MEMBER      PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_MEMBER_UID  UNIQUE (USER_ID),
+    CONSTRAINT CK_AN_MEMBER_LV   CHECK (LEVEL_NO IN ('BRONZE','SILVER','GOLD')),
+    CONSTRAINT CK_AN_MEMBER_ST   CHECK (STATUS IN ('ACTIVE','DISABLED'))
+  )]');
+
+  ddl(q'[CREATE TABLE AN_POINT_ACCOUNT (
+    ID           NUMBER(19)     NOT NULL,
+    USER_ID      VARCHAR2(64)   NOT NULL,
+    USER_NAME    VARCHAR2(100),
+    BALANCE      NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    TOTAL_EARNED NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    TOTAL_PAID   NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    FROZEN       NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    CREATE_TIME  DATE           DEFAULT SYSDATE,
+    UPDATE_TIME  DATE,
+    CONSTRAINT PK_AN_POINT_ACCOUNT PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_PA_UID        UNIQUE (USER_ID),
+    CONSTRAINT CK_AN_PA_BAL        CHECK (BALANCE >= 0)
+  )]');
+
+  ddl(q'[CREATE TABLE AN_POINT_LOG (
+    ID            NUMBER(19)     NOT NULL,
+    USER_ID       VARCHAR2(64)   NOT NULL,
+    USER_NAME     VARCHAR2(100),
+    CHANGE_TYPE   VARCHAR2(20)   NOT NULL,
+    AMOUNT        NUMBER(12,2)   NOT NULL,
+    BALANCE_AFTER NUMBER(14,2),
+    BIZ_TYPE      VARCHAR2(20),
+    BIZ_ID        NUMBER(19),
+    REMARK        VARCHAR2(500),
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_POINT_LOG PRIMARY KEY (ID),
+    CONSTRAINT CK_AN_PL_TYPE   CHECK (CHANGE_TYPE IN ('EARN','DEDUCT','SETTLE','ADJUST'))
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 11. 结算单 + 12. 结算明细 + 13. 操作日志
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE TABLE AN_SETTLEMENT (
+    ID            NUMBER(19)     NOT NULL,
+    SETTLE_CODE   VARCHAR2(64)   NOT NULL,
+    USER_ID       VARCHAR2(64)   NOT NULL,
+    USER_NAME     VARCHAR2(100),
+    PERIOD_START  DATE,
+    PERIOD_END    DATE,
+    ITEM_COUNT    NUMBER(10)     DEFAULT 0 NOT NULL,
+    AMOUNT        NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    POINT_AMOUNT  NUMBER(14,2)   DEFAULT 0 NOT NULL,
+    STATUS        VARCHAR2(20)   DEFAULT 'PENDING' NOT NULL,
+    PAY_TIME      DATE,
+    REMARK        VARCHAR2(500),
+    CREATE_BY     VARCHAR2(64),
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    UPDATE_TIME   DATE,
+    CONSTRAINT PK_AN_SETTLEMENT   PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_SETTLE_CODE  UNIQUE (SETTLE_CODE),
+    CONSTRAINT CK_AN_SETTLE_ST    CHECK (STATUS IN ('PENDING','PAID','REJECTED'))
+  )]');
+
+  ddl(q'[CREATE TABLE AN_SETTLEMENT_ITEM (
+    ID            NUMBER(19)     NOT NULL,
+    SETTLEMENT_ID NUMBER(19)     NOT NULL,
+    TASK_ID       NUMBER(19),
+    TASK_ITEM_ID  NUMBER(19),
+    TASK_NAME     VARCHAR2(200),
+    AMOUNT        NUMBER(12,2)   DEFAULT 0 NOT NULL,
+    POINT_AMOUNT  NUMBER(12,2)   DEFAULT 0 NOT NULL,
+    CREATE_TIME   DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_SETTLEMENT_ITEM PRIMARY KEY (ID),
+    CONSTRAINT UK_AN_SETTLE_TI       UNIQUE (TASK_ITEM_ID),
+    CONSTRAINT FK_AN_SI_SETTLE       FOREIGN KEY (SETTLEMENT_ID) REFERENCES AN_SETTLEMENT (ID),
+    CONSTRAINT FK_AN_SI_TASKITEM     FOREIGN KEY (TASK_ITEM_ID) REFERENCES AN_TASK_ITEM (ID)
+  )]');
+
+  ddl(q'[CREATE TABLE AN_OPERATION_LOG (
+    ID          NUMBER(19)     NOT NULL,
+    USER_ID     VARCHAR2(64),
+    USER_NAME   VARCHAR2(100),
+    MODULE      VARCHAR2(50),
+    ACTION      VARCHAR2(50),
+    BIZ_TYPE    VARCHAR2(30),
+    BIZ_ID      NUMBER(19),
+    DETAIL      VARCHAR2(2000),
+    IP          VARCHAR2(64),
+    CREATE_TIME DATE           DEFAULT SYSDATE,
+    CONSTRAINT PK_AN_OPERATION_LOG PRIMARY KEY (ID)
+  )]');
+
+  --------------------------------------------------------------------------
+  -- 索引
+  --------------------------------------------------------------------------
+  ddl(q'[CREATE INDEX IDX_AN_TASK_ST     ON AN_TASK (STATUS, PUBLISH_TIME)]');
+  ddl(q'[CREATE INDEX IDX_AN_TASK_PUB    ON AN_TASK (PUBLISHER_ID)]');
+  ddl(q'[CREATE INDEX IDX_AN_TI_TASK_ST  ON AN_TASK_ITEM (TASK_ID, STATUS)]');
+  ddl(q'[CREATE INDEX IDX_AN_TI_USER_ST  ON AN_TASK_ITEM (ASSIGNEE_ID, STATUS)]');
+  ddl(q'[CREATE INDEX IDX_AN_TI_QC       ON AN_TASK_ITEM (STATUS, SUBMIT_TIME)]');
+  ddl(q'[CREATE INDEX IDX_AN_TI_SETTLE   ON AN_TASK_ITEM (SETTLEMENT_ID)]');
+  ddl(q'[CREATE INDEX IDX_AN_DS_ITEM     ON AN_DATASET_ITEM (DATASET_ID, ITEM_NO)]');
+  ddl(q'[CREATE INDEX IDX_AN_PL_USER     ON AN_POINT_LOG (USER_ID, CREATE_TIME)]');
+  ddl(q'[CREATE INDEX IDX_AN_QC_ITEM     ON AN_QC_RECORD (TASK_ITEM_ID)]');
+  ddl(q'[CREATE INDEX IDX_AN_QC_USER     ON AN_QC_RECORD (QC_USER_ID, CREATE_TIME)]');
+  ddl(q'[CREATE INDEX IDX_AN_SETTLE_USER ON AN_SETTLEMENT (USER_ID, STATUS)]');
+
+  --------------------------------------------------------------------------
+  -- 注释（表）
+  --------------------------------------------------------------------------
+  cmt('AN_TEMPLATE', NULL, '标注模板：定义数据类型/任务类型/标签集/题目 Schema');
+  cmt('AN_DATASET', NULL, '数据集：一组同模态样本的集合');
+  cmt('AN_DATASET_ITEM', NULL, '数据集样本：文件或文本，是标注的最小对象');
+  cmt('AN_TASK', NULL, '标注任务：一次标注需求的发布单元');
+  cmt('AN_TASK_ITEM', NULL, '任务包：任务×样本的工作单元，承载领取人/状态/结果/计价');
+  cmt('AN_ANNOTATION', NULL, '标注结果版本：每次提交一版，驳回返修不覆盖历史');
+  cmt('AN_QC_RECORD', NULL, '质检记录：通过/驳回、评分、问题类型');
+  cmt('AN_MEMBER', NULL, '标注员档案：技能、等级、产能与合格率');
+  cmt('AN_POINT_ACCOUNT', NULL, '积分账户：可用余额/累计获得/累计发放');
+  cmt('AN_POINT_LOG', NULL, '积分流水：获得/扣减/结算/调整');
+  cmt('AN_SETTLEMENT', NULL, '结算单：按周期汇总已验收任务包');
+  cmt('AN_SETTLEMENT_ITEM', NULL, '结算明细：任务包级金额与积分，唯一约束防重复结算');
+  cmt('AN_OPERATION_LOG', NULL, '操作日志：管理端关键动作审计');
+
+  --------------------------------------------------------------------------
+  -- 注释（列，只注释非自解释字段）
+  --------------------------------------------------------------------------
+  cmt('AN_TEMPLATE', 'TEMPLATE_CODE', '模板编码（全局唯一）');
+  cmt('AN_TEMPLATE', 'DATA_TYPE', '数据类型 IMAGE/TEXT/AUDIO/VIDEO');
+  cmt('AN_TEMPLATE', 'TASK_TYPE', '任务类型 BBOX/CLS/NER/TRANSCRIPT/FRAME_TAG');
+  cmt('AN_TEMPLATE', 'SCHEMA_JSON', '题目 Schema：{labels:[{key,name,color}],fields:[...],rules:{}}');
+  cmt('AN_TEMPLATE', 'LABEL_COUNT', '标签数量（保存时由 Schema 解析）');
+  cmt('AN_TEMPLATE', 'USE_COUNT', '被任务引用次数');
+
+  cmt('AN_DATASET', 'STORAGE_TYPE', '存储形态 FILE/TEXT');
+  cmt('AN_DATASET', 'ITEM_TOTAL', '样本数（增删样本时维护）');
+
+  cmt('AN_DATASET_ITEM', 'ITEM_NO', '数据集内序号（1..N）');
+  cmt('AN_DATASET_ITEM', 'CONTENT', '文本型样本内容');
+  cmt('AN_DATASET_ITEM', 'FILE_URL', '可访问 URL（/an-files/... 或外部地址）');
+  cmt('AN_DATASET_ITEM', 'META_JSON', '扩展元数据（分辨率、时长、来源等）');
+
+  cmt('AN_TASK', 'TOTAL_ITEMS', '任务包总数');
+  cmt('AN_TASK', 'CLAIMED_ITEMS', '已被领取数');
+  cmt('AN_TASK', 'DONE_ITEMS', '已提交数');
+  cmt('AN_TASK', 'PASSED_ITEMS', '质检通过数');
+  cmt('AN_TASK', 'QUOTA_PER_USER', '每人领取上限，0=不限');
+  cmt('AN_TASK', 'POINT_PER_ITEM', '每包积分');
+  cmt('AN_TASK', 'PRICE_PER_ITEM', '每包金额（台账用）');
+
+  cmt('AN_TASK_ITEM', 'STATUS', 'PENDING/CLAIMED/ANNOTATING/SUBMITTED/QC_PASSED/QC_REJECTED/ACCEPTED');
+  cmt('AN_TASK_ITEM', 'DRAFT_JSON', '草稿 JSON（仅本人可见）');
+  cmt('AN_TASK_ITEM', 'RESULT_JSON', '最新提交结果 JSON');
+  cmt('AN_TASK_ITEM', 'SUBMIT_COUNT', '提交次数（含返修）');
+  cmt('AN_TASK_ITEM', 'SETTLEMENT_ID', '已结算时指向结算单');
+
+  cmt('AN_POINT_LOG', 'CHANGE_TYPE', 'EARN 获得 / DEDUCT 扣减 / SETTLE 结算发放 / ADJUST 人工调整');
+  cmt('AN_POINT_LOG', 'BIZ_TYPE', 'TASK 任务 / QC 质检 / SETTLEMENT 结算 / MANUAL 手工');
+
+  cmt('AN_MEMBER', 'PASS_RATE', '合格率百分比（0-100）');
+  cmt('AN_SETTLEMENT_ITEM', 'TASK_ITEM_ID', '一个任务包只能被结算一次');
+
+  COMMIT;
+  DBMS_OUTPUT.PUT_LINE('CPS-INIT[an-ddl]: 数据标注协作分发平台 13 表 / 13 序列 就绪');
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    DBMS_OUTPUT.PUT_LINE('CPS-INIT[an-ddl]: 失败 -> ' || SQLERRM);
+    RAISE;
+END;
+/
+
+PROMPT ============================================================
+PROMPT  自检：表与序列清单（期望 13 / 13）
+PROMPT ============================================================
+SELECT COUNT(*) AS TAB_CNT FROM USER_TABLES WHERE TABLE_NAME LIKE 'AN\_%' ESCAPE '\';
+SELECT COUNT(*) AS SEQ_CNT FROM USER_SEQUENCES WHERE SEQUENCE_NAME LIKE 'SEQ\_AN\_%' ESCAPE '\';

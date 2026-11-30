@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** 积分账户与流水 DAO（XML: dao/WalletDao.xml）。 */
+/** 积分账户与流水 DAO（XML: dao/WalletMapper.xml）。 */
 public interface WalletDao {
 
     AnPointAccount selectAccount(@Param("userId") String userId);

@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
-/** 数据集与样本 DAO（XML: dao/DatasetDao.xml）。 */
+/** 数据集与样本 DAO（XML: dao/DatasetMapper.xml）。 */
 public interface DatasetDao {
 
     List<AnDataset> selectPage(@Param("keyword") String keyword,

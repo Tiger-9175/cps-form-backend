@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 操作日志 AN_OPERATION_LOG -->
+<mapper namespace="avicit.form.annotation.dao.LogDao">
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnOperationLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_OPERATION_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_OPERATION_LOG (
+            ID, USER_ID, USER_NAME, MODULE, ACTION, BIZ_TYPE, BIZ_ID, DETAIL, IP, CREATE_TIME
+        ) VALUES (
+            #{id}, #{userId}, #{userName}, #{module}, #{action}, #{bizType}, #{bizId},
+            #{detail,jdbcType=VARCHAR}, #{ip}, SYSDATE
+        )
+    </insert>
+</mapper>

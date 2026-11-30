@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 质检 AN_QC_RECORD -->
+<mapper namespace="avicit.form.annotation.dao.QcDao">
+
+    <sql id="Qc_Where">
+        WHERE ti.STATUS = 'SUBMITTED'
+        <if test="taskId != null">
+            AND ti.TASK_ID = #{taskId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
+                 OR di.FILE_NAME LIKE '%' || #{keyword} || '%'
+                 OR ti.ASSIGNEE_NAME LIKE '%' || #{keyword} || '%')
+        </if>
+    </sql>
+
+    <select id="selectPendingPage" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ti.ID, ti.TASK_ID, ti.DATASET_ITEM_ID, ti.ITEM_NO, ti.ASSIGNEE_ID, ti.ASSIGNEE_NAME,
+               ti.STATUS, ti.SUBMIT_COUNT, ti.CLAIM_TIME, ti.SUBMIT_TIME, ti.VERSION_NO,
+               ti.PRICE_AMOUNT, ti.POINT_AMOUNT, ti.RESULT_JSON, ti.CREATE_TIME, ti.UPDATE_TIME,
+               t.TASK_NAME, t.TASK_CODE, t.DATA_TYPE, t.TASK_TYPE, t.DEADLINE,
+               tp.TEMPLATE_NAME, tp.SCHEMA_JSON,
+               di.FILE_NAME, di.FILE_URL, di.MIME_TYPE, di.CONTENT, di.WIDTH, di.HEIGHT, di.DURATION_MS
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t      ON t.ID = ti.TASK_ID
+          JOIN AN_TEMPLATE tp ON tp.ID = t.TEMPLATE_ID
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+        <include refid="Qc_Where"/>
+         ORDER BY ti.SUBMIT_TIME ASC NULLS LAST, ti.ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectPendingCount" resultType="long">
+        SELECT COUNT(1)
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+        <include refid="Qc_Where"/>
+    </select>
+
+    <insert id="insertRecord" parameterType="avicit.form.annotation.entity.AnQcRecord">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_QC_RECORD.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_QC_RECORD (
+            ID, TASK_ID, TASK_ITEM_ID, QC_USER_ID, QC_USER_NAME, QC_RESULT,
+            SCORE, ISSUE_TYPE, REMARK, TIME_COST_MS, CREATE_TIME
+        ) VALUES (
+            #{id}, #{taskId}, #{taskItemId}, #{qcUserId}, #{qcUserName}, #{qcResult},
+            #{score}, #{issueType}, #{remark,jdbcType=VARCHAR}, #{timeCostMs}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectRecords" resultType="avicit.form.annotation.entity.AnQcRecord">
+        SELECT ID, TASK_ID, TASK_ITEM_ID, QC_USER_ID, QC_USER_NAME, QC_RESULT,
+               SCORE, ISSUE_TYPE, REMARK, TIME_COST_MS, CREATE_TIME
+          FROM AN_QC_RECORD
+         WHERE TASK_ITEM_ID = #{taskItemId}
+         ORDER BY CREATE_TIME DESC, ID DESC
+    </select>
+
+    <select id="selectQcStats" resultType="map">
+        SELECT (SELECT COUNT(1) FROM AN_TASK_ITEM WHERE STATUS = 'SUBMITTED') AS "pending",
+               (SELECT COUNT(1) FROM AN_QC_RECORD
+                 WHERE QC_RESULT = 'PASS' AND TRUNC(CREATE_TIME) = TRUNC(SYSDATE)) AS "passToday",
+               (SELECT COUNT(1) FROM AN_QC_RECORD
+                 WHERE QC_RESULT = 'REJECT' AND TRUNC(CREATE_TIME) = TRUNC(SYSDATE)) AS "rejectToday",
+               (SELECT NVL(ROUND(COUNT(CASE WHEN QC_RESULT = 'PASS' THEN 1 END) * 100
+                                 / NULLIF(COUNT(1), 0), 1), 0)
+                  FROM AN_QC_RECORD) AS "passRate"
+          FROM DUAL
+    </select>
+</mapper>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 运营看板聚合查询 -->
+<mapper namespace="avicit.form.annotation.dao.StatsDao">
+
+    <select id="selectOverview" resultType="map">
+        SELECT (SELECT COUNT(1) FROM AN_TASK) AS "taskTotal",
+               (SELECT COUNT(1) FROM AN_TASK WHERE STATUS IN ('PUBLISHED', 'IN_PROGRESS', 'QC')) AS "taskRunning",
+               (SELECT COUNT(1) FROM AN_DATASET) AS "datasetTotal",
+               (SELECT COUNT(1) FROM AN_DATASET_ITEM) AS "itemTotal",
+               (SELECT COUNT(1) FROM AN_TASK_ITEM WHERE STATUS = 'SUBMITTED') AS "pendingQc",
+               (SELECT COUNT(1) FROM AN_MEMBER WHERE STATUS = 'ACTIVE') AS "memberTotal",
+               (SELECT NVL(SUM(AMOUNT), 0) FROM AN_POINT_LOG WHERE CHANGE_TYPE = 'EARN') AS "pointIssued",
+               (SELECT COUNT(1) FROM AN_TASK_ITEM WHERE TRUNC(SUBMIT_TIME) = TRUNC(SYSDATE)) AS "submitToday",
+               (SELECT COUNT(1) FROM AN_TASK_ITEM WHERE STATUS IN ('QC_PASSED', 'ACCEPTED')) AS "passedTotal",
+               (SELECT NVL(SUM(POINT_AMOUNT), 0) FROM AN_TASK_ITEM WHERE STATUS = 'ACCEPTED') AS "pointAccepted"
+          FROM DUAL
+    </select>
+
+    <select id="selectTrend" resultType="map">
+        SELECT TO_CHAR(d.DT, 'MM-DD') AS "date",
+               NVL(s.SUBMIT_CNT, 0)    AS "submit",
+               NVL(p.PASS_CNT, 0)      AS "pass"
+          FROM (SELECT TRUNC(SYSDATE) - LEVEL + 1 AS DT FROM DUAL CONNECT BY LEVEL &lt;= #{days}) d
+          LEFT JOIN (SELECT TRUNC(SUBMIT_TIME) AS DT, COUNT(1) AS SUBMIT_CNT
+                       FROM AN_TASK_ITEM
+                      WHERE SUBMIT_TIME IS NOT NULL
+                      GROUP BY TRUNC(SUBMIT_TIME)) s ON s.DT = d.DT
+          LEFT JOIN (SELECT TRUNC(QC_TIME) AS DT, COUNT(1) AS PASS_CNT
+                       FROM AN_TASK_ITEM
+                      WHERE QC_TIME IS NOT NULL AND STATUS IN ('QC_PASSED', 'ACCEPTED')
+                      GROUP BY TRUNC(QC_TIME)) p ON p.DT = d.DT
+         ORDER BY d.DT
+    </select>
+
+    <select id="selectTypeDistribution" resultType="map">
+        SELECT t.DATA_TYPE          AS "dataType",
+               COUNT(1)             AS "taskCount",
+               NVL(SUM(t.TOTAL_ITEMS), 0) AS "itemCount"
+          FROM AN_TASK t
+         GROUP BY t.DATA_TYPE
+         ORDER BY 2 DESC
+    </select>
+
+    <select id="selectTopAnnotators" resultType="map">
+        SELECT * FROM (
+            SELECT m.USER_ID     AS "userId",
+                   m.USER_NAME   AS "userName",
+                   m.LEVEL_NO    AS "levelNo",
+                   m.TOTAL_PASSED AS "passedItems",
+                   m.TOTAL_POINTS AS "points",
+                   m.PASS_RATE    AS "passRate"
+              FROM AN_MEMBER m
+             WHERE m.STATUS = 'ACTIVE'
+             ORDER BY m.TOTAL_PASSED DESC, m.TOTAL_POINTS DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="selectTaskStatus" resultType="map">
+        SELECT STATUS AS "status", COUNT(1) AS "count"
+          FROM AN_TASK
+         GROUP BY STATUS
+         ORDER BY 2 DESC
+    </select>
+</mapper>

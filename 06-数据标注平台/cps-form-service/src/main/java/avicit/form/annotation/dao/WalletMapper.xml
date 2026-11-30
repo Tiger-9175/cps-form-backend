@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 积分账户 AN_POINT_ACCOUNT / 流水 AN_POINT_LOG / 标注员 AN_MEMBER -->
+<mapper namespace="avicit.form.annotation.dao.WalletDao">
+
+    <select id="selectAccount" resultType="avicit.form.annotation.entity.AnPointAccount">
+        SELECT ID, USER_ID, USER_NAME, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, CREATE_TIME, UPDATE_TIME
+          FROM AN_POINT_ACCOUNT
+         WHERE USER_ID = #{userId}
+    </select>
+
+    <select id="selectAccountForUpdate" resultType="avicit.form.annotation.entity.AnPointAccount">
+        SELECT ID, USER_ID, USER_NAME, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, CREATE_TIME, UPDATE_TIME
+          FROM AN_POINT_ACCOUNT
+         WHERE USER_ID = #{userId}
+           FOR UPDATE
+    </select>
+
+    <insert id="insertAccount" parameterType="avicit.form.annotation.entity.AnPointAccount">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_POINT_ACCOUNT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_POINT_ACCOUNT (
+            ID, USER_ID, USER_NAME, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, CREATE_TIME, UPDATE_TIME
+        ) VALUES (
+            #{id}, #{userId}, #{userName}, 0, 0, 0, 0, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <update id="addBalance">
+        UPDATE AN_POINT_ACCOUNT
+           SET BALANCE      = BALANCE + #{amount},
+               TOTAL_EARNED = TOTAL_EARNED + #{earned},
+               USER_NAME    = NVL(USER_NAME, #{userId}),
+               UPDATE_TIME  = SYSDATE
+         WHERE USER_ID = #{userId}
+    </update>
+
+    <update id="subtractBalance">
+        UPDATE AN_POINT_ACCOUNT
+           SET BALANCE     = BALANCE - #{amount},
+               TOTAL_PAID  = TOTAL_PAID + #{amount},
+               UPDATE_TIME = SYSDATE
+         WHERE USER_ID = #{userId}
+           AND BALANCE &gt;= #{amount}
+    </update>
+
+    <insert id="insertLog" parameterType="avicit.form.annotation.entity.AnPointLog">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_POINT_LOG.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_POINT_LOG (
+            ID, USER_ID, USER_NAME, CHANGE_TYPE, AMOUNT, BALANCE_AFTER,
+            BIZ_TYPE, BIZ_ID, REMARK, CREATE_TIME
+        ) VALUES (
+            #{id}, #{userId}, #{userName}, #{changeType}, #{amount}, #{balanceAfter},
+            #{bizType}, #{bizId}, #{remark,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectLogsPage" resultType="avicit.form.annotation.entity.AnPointLog">
+        SELECT ID, USER_ID, USER_NAME, CHANGE_TYPE, AMOUNT, BALANCE_AFTER, BIZ_TYPE, BIZ_ID, REMARK, CREATE_TIME
+          FROM AN_POINT_LOG
+        <where>
+            USER_ID = #{userId}
+            <if test="changeType != null and changeType != ''">
+                AND CHANGE_TYPE = #{changeType}
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countLogs" resultType="long">
+        SELECT COUNT(1) FROM AN_POINT_LOG
+        <where>
+            USER_ID = #{userId}
+            <if test="changeType != null and changeType != ''">
+                AND CHANGE_TYPE = #{changeType}
+            </if>
+        </where>
+    </select>
+
+    <select id="sumEarnedSince" resultType="java.math.BigDecimal">
+        SELECT NVL(SUM(AMOUNT), 0)
+          FROM AN_POINT_LOG
+         WHERE USER_ID = #{userId}
+           AND CHANGE_TYPE = 'EARN'
+           AND CREATE_TIME &gt;= SYSDATE - #{days}
+    </select>
+
+    <select id="selectMember" resultType="avicit.form.annotation.entity.AnMember">
+        SELECT ID, USER_ID, USER_NAME, AVATAR_URL, LEVEL_NO, SKILLS, STATUS,
+               TOTAL_CLAIMED, TOTAL_DONE, TOTAL_PASSED, PASS_RATE, TOTAL_POINTS,
+               JOIN_TIME, LAST_ACTIVE_TIME
+          FROM AN_MEMBER
+         WHERE USER_ID = #{userId}
+    </select>
+
+    <insert id="insertMember" parameterType="avicit.form.annotation.entity.AnMember">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_MEMBER.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_MEMBER (
+            ID, USER_ID, USER_NAME, LEVEL_NO, STATUS, TOTAL_CLAIMED, TOTAL_DONE, TOTAL_PASSED,
+            PASS_RATE, TOTAL_POINTS, JOIN_TIME, LAST_ACTIVE_TIME
+        ) VALUES (
+            #{id}, #{userId}, #{userName}, #{levelNo}, #{status}, 0, 0, 0, 0, 0, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <update id="updateMemberStats">
+        UPDATE AN_MEMBER
+           SET TOTAL_CLAIMED = (SELECT COUNT(1) FROM AN_TASK_ITEM ti WHERE ti.ASSIGNEE_ID = AN_MEMBER.USER_ID),
+               TOTAL_DONE    = (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                 WHERE ti.ASSIGNEE_ID = AN_MEMBER.USER_ID AND ti.SUBMIT_TIME IS NOT NULL),
+               TOTAL_PASSED  = (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                 WHERE ti.ASSIGNEE_ID = AN_MEMBER.USER_ID
+                                   AND ti.STATUS IN ('QC_PASSED', 'ACCEPTED')),
+               TOTAL_POINTS  = (SELECT NVL(SUM(pl.AMOUNT), 0) FROM AN_POINT_LOG pl
+                                 WHERE pl.USER_ID = AN_MEMBER.USER_ID AND pl.CHANGE_TYPE = 'EARN'),
+               PASS_RATE     = NVL(ROUND(
+                                 (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                   WHERE ti.ASSIGNEE_ID = AN_MEMBER.USER_ID AND ti.STATUS IN ('QC_PASSED', 'ACCEPTED'))
+                                 * 100
+                                 / NULLIF((SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                            WHERE ti.ASSIGNEE_ID = AN_MEMBER.USER_ID AND ti.SUBMIT_TIME IS NOT NULL), 0)
+                               , 2), 0),
+               LAST_ACTIVE_TIME = SYSDATE
+         WHERE USER_ID = #{userId}
+    </update>
+</mapper>

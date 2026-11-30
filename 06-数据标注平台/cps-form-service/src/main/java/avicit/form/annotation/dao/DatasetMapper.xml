@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 数据集 AN_DATASET / 样本 AN_DATASET_ITEM -->
+<mapper namespace="avicit.form.annotation.dao.DatasetDao">
+
+    <sql id="Base_Column_List">
+        ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, DESCRIPTION, ITEM_TOTAL, STORAGE_TYPE,
+        STATUS, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME, UPDATE_TIME, REMARK
+    </sql>
+
+    <sql id="Page_Where">
+        <where>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (DATASET_NAME LIKE '%' || #{keyword} || '%'
+                     OR DATASET_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnDataset">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_DATASET
+        <include refid="Page_Where"/>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(1) FROM AN_DATASET
+        <include refid="Page_Where"/>
+    </select>
+
+    <select id="selectList" resultType="avicit.form.annotation.entity.AnDataset">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_DATASET
+        <where>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            AND STATUS = 'ENABLED'
+        </where>
+         ORDER BY DATA_TYPE, ID
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnDataset">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_DATASET
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnDataset">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_DATASET.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_DATASET (
+            ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, DESCRIPTION, ITEM_TOTAL, STORAGE_TYPE,
+            STATUS, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{datasetCode}, #{datasetName}, #{dataType}, #{description,jdbcType=VARCHAR}, 0, #{storageType},
+            #{status}, #{ownerId}, #{ownerName}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.annotation.entity.AnDataset">
+        UPDATE AN_DATASET
+           SET DATASET_NAME = #{datasetName},
+               DATA_TYPE    = #{dataType},
+               DESCRIPTION  = #{description,jdbcType=VARCHAR},
+               STORAGE_TYPE = #{storageType},
+               STATUS       = #{status},
+               REMARK       = #{remark,jdbcType=VARCHAR},
+               UPDATE_TIME  = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM AN_DATASET WHERE ID = #{id}
+    </delete>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM AN_DATASET
+         WHERE DATASET_CODE = #{code}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <select id="countTaskRefs" resultType="int">
+        SELECT COUNT(1) FROM AN_TASK WHERE DATASET_ID = #{datasetId}
+    </select>
+
+    <update id="refreshItemTotal">
+        UPDATE AN_DATASET
+           SET ITEM_TOTAL = (SELECT COUNT(1) FROM AN_DATASET_ITEM WHERE DATASET_ID = #{datasetId}),
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{datasetId}
+    </update>
+
+    <!-- ======================= 样本 ======================= -->
+    <select id="selectItemsPage" resultType="avicit.form.annotation.entity.AnDatasetItem">
+        SELECT ID, DATASET_ID, ITEM_NO, ITEM_KEY, CONTENT, FILE_NAME, FILE_PATH, FILE_URL,
+               MIME_TYPE, FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, STATUS, CREATE_TIME
+          FROM AN_DATASET_ITEM
+        <where>
+            DATASET_ID = #{datasetId}
+            <if test="keyword != null and keyword != ''">
+                AND (ITEM_KEY LIKE '%' || #{keyword} || '%'
+                     OR FILE_NAME LIKE '%' || #{keyword} || '%'
+                     OR DBMS_LOB.INSTR(CONTENT, #{keyword}) > 0)
+            </if>
+        </where>
+         ORDER BY ITEM_NO
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectItemsCount" resultType="long">
+        SELECT COUNT(1) FROM AN_DATASET_ITEM
+        <where>
+            DATASET_ID = #{datasetId}
+            <if test="keyword != null and keyword != ''">
+                AND (ITEM_KEY LIKE '%' || #{keyword} || '%'
+                     OR FILE_NAME LIKE '%' || #{keyword} || '%'
+                     OR DBMS_LOB.INSTR(CONTENT, #{keyword}) > 0)
+            </if>
+        </where>
+    </select>
+
+    <select id="selectItemsByDataset" resultType="avicit.form.annotation.entity.AnDatasetItem">
+        SELECT ID, DATASET_ID, ITEM_NO, ITEM_KEY, CONTENT, FILE_NAME, FILE_PATH, FILE_URL,
+               MIME_TYPE, FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, STATUS, CREATE_TIME
+          FROM AN_DATASET_ITEM
+         WHERE DATASET_ID = #{datasetId}
+         ORDER BY ITEM_NO
+    </select>
+
+    <select id="selectItemsByIds" resultType="avicit.form.annotation.entity.AnDatasetItem">
+        SELECT ID, DATASET_ID, ITEM_NO, ITEM_KEY, CONTENT, FILE_NAME, FILE_PATH, FILE_URL,
+               MIME_TYPE, FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, STATUS, CREATE_TIME
+          FROM AN_DATASET_ITEM
+         WHERE ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+         ORDER BY ITEM_NO
+    </select>
+
+    <select id="selectItemById" resultType="avicit.form.annotation.entity.AnDatasetItem">
+        SELECT ID, DATASET_ID, ITEM_NO, ITEM_KEY, CONTENT, FILE_NAME, FILE_PATH, FILE_URL,
+               MIME_TYPE, FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, STATUS, CREATE_TIME
+          FROM AN_DATASET_ITEM
+         WHERE ID = #{itemId}
+    </select>
+
+    <select id="selectMaxItemNo" resultType="java.lang.Integer">
+        SELECT NVL(MAX(ITEM_NO), 0) FROM AN_DATASET_ITEM WHERE DATASET_ID = #{datasetId}
+    </select>
+
+    <insert id="insertItem" parameterType="avicit.form.annotation.entity.AnDatasetItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_DATASET_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_DATASET_ITEM (
+            ID, DATASET_ID, ITEM_NO, ITEM_KEY, CONTENT, FILE_NAME, FILE_PATH, FILE_URL,
+            MIME_TYPE, FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, STATUS, CREATE_TIME
+        ) VALUES (
+            #{id}, #{datasetId}, #{itemNo}, #{itemKey}, #{content,jdbcType=CLOB}, #{fileName}, #{filePath}, #{fileUrl},
+            #{mimeType}, #{fileSize}, #{width}, #{height}, #{durationMs}, #{metaJson}, #{status}, SYSDATE
+        )
+    </insert>
+
+    <delete id="deleteItem">
+        DELETE FROM AN_DATASET_ITEM WHERE ID = #{itemId}
+    </delete>
+
+    <select id="countItemRefs" resultType="int">
+        SELECT COUNT(1) FROM AN_TASK_ITEM WHERE DATASET_ITEM_ID = #{itemId}
+    </select>
+</mapper>

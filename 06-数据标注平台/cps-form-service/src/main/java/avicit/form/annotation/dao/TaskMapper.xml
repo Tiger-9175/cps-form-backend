@@ -1,0 +1,433 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 任务 AN_TASK / 任务包 AN_TASK_ITEM / 结果版本 AN_ANNOTATION -->
+<mapper namespace="avicit.form.annotation.dao.TaskDao">
+
+    <sql id="Task_Columns">
+        t.ID, t.TASK_CODE, t.TASK_NAME, t.TEMPLATE_ID, t.DATASET_ID, t.PUBLISHER_ID, t.PUBLISHER_NAME,
+        t.DATA_TYPE, t.TASK_TYPE, t.DIFFICULTY, t.DESCRIPTION, t.REQUIREMENT,
+        t.TOTAL_ITEMS, t.CLAIMED_ITEMS, t.DONE_ITEMS, t.PASSED_ITEMS,
+        t.PRICE_PER_ITEM, t.POINT_PER_ITEM, t.TOTAL_BUDGET, t.QUOTA_PER_USER, t.CLAIM_MODE,
+        t.START_TIME, t.DEADLINE, t.STATUS, t.PUBLISH_TIME, t.CREATE_BY, t.CREATE_TIME,
+        t.UPDATE_BY, t.UPDATE_TIME, t.REMARK,
+        tp.TEMPLATE_NAME, ds.DATASET_NAME,
+        (t.TOTAL_ITEMS - (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                           WHERE ti.TASK_ID = t.ID AND ti.STATUS &lt;&gt; 'PENDING')) AS REMAIN_ITEMS
+    </sql>
+
+    <sql id="Task_Join">
+        FROM AN_TASK t
+        LEFT JOIN AN_TEMPLATE tp ON tp.ID = t.TEMPLATE_ID
+        LEFT JOIN AN_DATASET  ds ON ds.ID = t.DATASET_ID
+    </sql>
+
+    <sql id="Market_Where">
+        WHERE t.STATUS IN ('PUBLISHED', 'IN_PROGRESS')
+          AND (t.DEADLINE IS NULL OR t.DEADLINE &gt;= SYSDATE)
+        <if test="dataType != null and dataType != ''">
+            AND t.DATA_TYPE = #{dataType}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
+                 OR t.TASK_CODE LIKE '%' || #{keyword} || '%')
+        </if>
+    </sql>
+
+    <select id="selectMarket" resultType="avicit.form.annotation.entity.AnTask">
+        SELECT <include refid="Task_Columns"/>
+        <include refid="Task_Join"/>
+        <include refid="Market_Where"/>
+         ORDER BY t.PUBLISH_TIME DESC NULLS LAST, t.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countMarket" resultType="long">
+        SELECT COUNT(1) FROM AN_TASK t
+        <include refid="Market_Where"/>
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnTask">
+        SELECT <include refid="Task_Columns"/>
+        <include refid="Task_Join"/>
+        <where>
+            <if test="status != null and status != ''">
+                AND t.STATUS = #{status}
+            </if>
+            <if test="publisherId != null and publisherId != ''">
+                AND t.PUBLISHER_ID = #{publisherId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
+                     OR t.TASK_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY t.CREATE_TIME DESC, t.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_TASK t
+        <where>
+            <if test="status != null and status != ''">
+                AND t.STATUS = #{status}
+            </if>
+            <if test="publisherId != null and publisherId != ''">
+                AND t.PUBLISHER_ID = #{publisherId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
+                     OR t.TASK_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnTask">
+        SELECT <include refid="Task_Columns"/>
+        <include refid="Task_Join"/>
+         WHERE t.ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnTask">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_TASK.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_TASK (
+            ID, TASK_CODE, TASK_NAME, TEMPLATE_ID, DATASET_ID, PUBLISHER_ID, PUBLISHER_NAME,
+            DATA_TYPE, TASK_TYPE, DIFFICULTY, DESCRIPTION, REQUIREMENT,
+            TOTAL_ITEMS, CLAIMED_ITEMS, DONE_ITEMS, PASSED_ITEMS,
+            PRICE_PER_ITEM, POINT_PER_ITEM, TOTAL_BUDGET, QUOTA_PER_USER, CLAIM_MODE,
+            START_TIME, DEADLINE, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{taskCode}, #{taskName}, #{templateId}, #{datasetId}, #{publisherId}, #{publisherName},
+            #{dataType}, #{taskType}, #{difficulty}, #{description,jdbcType=VARCHAR}, #{requirement,jdbcType=VARCHAR},
+            0, 0, 0, 0,
+            #{pricePerItem}, #{pointPerItem}, #{totalBudget}, #{quotaPerUser}, #{claimMode},
+            #{startTime}, #{deadline}, #{status}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.annotation.entity.AnTask">
+        UPDATE AN_TASK
+           SET TASK_NAME      = #{taskName},
+               DIFFICULTY     = #{difficulty},
+               DESCRIPTION    = #{description,jdbcType=VARCHAR},
+               REQUIREMENT    = #{requirement,jdbcType=VARCHAR},
+               PRICE_PER_ITEM = #{pricePerItem},
+               POINT_PER_ITEM = #{pointPerItem},
+               TOTAL_BUDGET   = #{totalBudget},
+               QUOTA_PER_USER = #{quotaPerUser},
+               CLAIM_MODE     = #{claimMode},
+               START_TIME     = #{startTime},
+               DEADLINE       = #{deadline},
+               REMARK         = #{remark,jdbcType=VARCHAR},
+               UPDATE_BY      = #{updateBy},
+               UPDATE_TIME    = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE AN_TASK
+           SET STATUS = #{status}, UPDATE_BY = #{operator}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="publish">
+        UPDATE AN_TASK
+           SET STATUS = 'PUBLISHED', PUBLISH_TIME = SYSDATE, UPDATE_BY = #{operator}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="refreshCounters">
+        UPDATE AN_TASK
+           SET TOTAL_ITEMS   = (SELECT COUNT(1) FROM AN_TASK_ITEM ti WHERE ti.TASK_ID = AN_TASK.ID),
+               CLAIMED_ITEMS = (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                 WHERE ti.TASK_ID = AN_TASK.ID AND ti.STATUS &lt;&gt; 'PENDING'),
+               DONE_ITEMS    = (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                 WHERE ti.TASK_ID = AN_TASK.ID AND ti.SUBMIT_TIME IS NOT NULL),
+               PASSED_ITEMS  = (SELECT COUNT(1) FROM AN_TASK_ITEM ti
+                                 WHERE ti.TASK_ID = AN_TASK.ID AND ti.STATUS IN ('QC_PASSED', 'ACCEPTED'))
+         WHERE ID = #{taskId}
+    </update>
+
+    <!-- ============================ 任务包 ============================ -->
+    <sql id="Item_Columns">
+        ti.ID, ti.TASK_ID, ti.DATASET_ITEM_ID, ti.ITEM_NO, ti.ASSIGNEE_ID, ti.ASSIGNEE_NAME, ti.STATUS,
+        ti.SUBMIT_COUNT, ti.CLAIM_TIME, ti.SUBMIT_TIME, ti.ACCEPT_TIME,
+        ti.QC_USER_ID, ti.QC_USER_NAME, ti.QC_TIME, ti.QC_REMARK, ti.QC_SCORE,
+        ti.PRICE_AMOUNT, ti.POINT_AMOUNT, ti.SETTLEMENT_ID, ti.VERSION_NO, ti.CREATE_TIME, ti.UPDATE_TIME,
+        di.FILE_NAME, di.FILE_URL, di.MIME_TYPE, di.WIDTH, di.HEIGHT, di.DURATION_MS, di.CONTENT
+    </sql>
+
+    <insert id="insertItem" parameterType="avicit.form.annotation.entity.AnTaskItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_TASK_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_TASK_ITEM (
+            ID, TASK_ID, DATASET_ITEM_ID, ITEM_NO, STATUS, PRICE_AMOUNT, POINT_AMOUNT, VERSION_NO, CREATE_TIME
+        ) VALUES (
+            #{id}, #{taskId}, #{datasetItemId}, #{itemNo}, #{status}, #{priceAmount}, #{pointAmount}, 0, SYSDATE
+        )
+    </insert>
+
+    <update id="updateItemAmounts">
+        UPDATE AN_TASK_ITEM
+           SET PRICE_AMOUNT = #{price}, POINT_AMOUNT = #{point}
+         WHERE TASK_ID = #{taskId} AND STATUS = 'PENDING'
+    </update>
+
+    <select id="selectItemsPage" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT <include refid="Item_Columns"/>
+          FROM AN_TASK_ITEM ti
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+        <where>
+            ti.TASK_ID = #{taskId}
+            <if test="status != null and status != ''">
+                AND ti.STATUS = #{status}
+            </if>
+            <if test="assigneeId != null and assigneeId != ''">
+                AND ti.ASSIGNEE_ID = #{assigneeId}
+            </if>
+        </where>
+         ORDER BY ti.ITEM_NO
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countItems" resultType="long">
+        SELECT COUNT(1) FROM AN_TASK_ITEM ti
+        <where>
+            ti.TASK_ID = #{taskId}
+            <if test="status != null and status != ''">
+                AND ti.STATUS = #{status}
+            </if>
+            <if test="assigneeId != null and assigneeId != ''">
+                AND ti.ASSIGNEE_ID = #{assigneeId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectItemById" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ti.*, di.FILE_NAME, di.FILE_URL, di.MIME_TYPE, di.CONTENT, di.META_JSON,
+               di.WIDTH, di.HEIGHT, di.DURATION_MS
+          FROM AN_TASK_ITEM ti
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+         WHERE ti.ID = #{itemId}
+    </select>
+
+    <select id="selectWorkItem" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ti.ID, ti.TASK_ID, ti.DATASET_ITEM_ID, ti.ITEM_NO, ti.ASSIGNEE_ID, ti.ASSIGNEE_NAME, ti.STATUS,
+               ti.DRAFT_JSON, ti.RESULT_JSON, ti.SUBMIT_COUNT, ti.CLAIM_TIME, ti.SUBMIT_TIME, ti.ACCEPT_TIME,
+               ti.QC_USER_ID, ti.QC_USER_NAME, ti.QC_TIME, ti.QC_REMARK, ti.QC_SCORE,
+               ti.PRICE_AMOUNT, ti.POINT_AMOUNT, ti.SETTLEMENT_ID, ti.VERSION_NO, ti.CREATE_TIME, ti.UPDATE_TIME,
+               t.TASK_CODE, t.TASK_NAME, t.DATA_TYPE, t.TASK_TYPE, t.DIFFICULTY, t.REQUIREMENT,
+               t.TEMPLATE_ID, t.DEADLINE,
+               tp.TEMPLATE_NAME, tp.SCHEMA_JSON,
+               ds.DATASET_NAME,
+               di.FILE_NAME, di.FILE_URL, di.MIME_TYPE, di.CONTENT, di.META_JSON,
+               di.WIDTH, di.HEIGHT, di.DURATION_MS
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t          ON t.ID = ti.TASK_ID
+          JOIN AN_TEMPLATE tp     ON tp.ID = t.TEMPLATE_ID
+          JOIN AN_DATASET ds      ON ds.ID = t.DATASET_ID
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+         WHERE ti.ID = #{itemId}
+    </select>
+
+    <select id="selectPendingItemIds" resultType="java.lang.Long">
+        SELECT ID FROM (
+            SELECT ID
+              FROM AN_TASK_ITEM
+             WHERE TASK_ID = #{taskId} AND STATUS = 'PENDING'
+             ORDER BY ITEM_NO
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <update id="claimItem">
+        UPDATE AN_TASK_ITEM
+           SET ASSIGNEE_ID = #{assigneeId}, ASSIGNEE_NAME = #{assigneeName},
+               STATUS = 'CLAIMED', CLAIM_TIME = SYSDATE, UPDATE_TIME = SYSDATE
+         WHERE ID = #{itemId} AND STATUS = 'PENDING'
+    </update>
+
+    <select id="countUserItems" resultType="int">
+        SELECT COUNT(1) FROM AN_TASK_ITEM
+         WHERE TASK_ID = #{taskId} AND ASSIGNEE_ID = #{userId}
+    </select>
+
+    <update id="saveDraft">
+        UPDATE AN_TASK_ITEM
+           SET DRAFT_JSON = #{draftJson,jdbcType=CLOB},
+               STATUS = CASE WHEN STATUS = 'CLAIMED' THEN 'ANNOTATING' ELSE STATUS END,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{itemId}
+           AND ASSIGNEE_ID = #{assigneeId}
+           AND STATUS IN ('CLAIMED', 'ANNOTATING', 'QC_REJECTED')
+    </update>
+
+    <update id="submitItem">
+        UPDATE AN_TASK_ITEM
+           SET RESULT_JSON  = #{resultJson,jdbcType=CLOB},
+               STATUS       = 'SUBMITTED',
+               SUBMIT_TIME  = SYSDATE,
+               SUBMIT_COUNT = SUBMIT_COUNT + 1,
+               VERSION_NO   = #{versionNo},
+               UPDATE_TIME  = SYSDATE
+         WHERE ID = #{itemId}
+           AND STATUS IN ('CLAIMED', 'ANNOTATING', 'QC_REJECTED')
+    </update>
+
+    <update id="reviewItem">
+        UPDATE AN_TASK_ITEM
+           SET STATUS       = #{status},
+               QC_USER_ID   = #{qcUserId},
+               QC_USER_NAME = #{qcUserName},
+               QC_TIME      = SYSDATE,
+               QC_REMARK    = #{remark,jdbcType=VARCHAR},
+               QC_SCORE     = #{score},
+               UPDATE_TIME  = SYSDATE
+         WHERE ID = #{itemId} AND STATUS = 'SUBMITTED'
+    </update>
+
+    <update id="acceptItems">
+        UPDATE AN_TASK_ITEM
+           SET STATUS = 'ACCEPTED', ACCEPT_TIME = SYSDATE, UPDATE_TIME = SYSDATE
+         WHERE TASK_ID = #{taskId} AND STATUS = 'QC_PASSED'
+    </update>
+
+    <select id="selectItemsForAccept" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ti.ID, ti.TASK_ID, ti.ITEM_NO, ti.ASSIGNEE_ID, ti.ASSIGNEE_NAME, ti.STATUS,
+               ti.PRICE_AMOUNT, ti.POINT_AMOUNT, t.TASK_NAME
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+         WHERE ti.TASK_ID = #{taskId} AND ti.STATUS = 'QC_PASSED'
+         ORDER BY ti.ITEM_NO
+    </select>
+
+    <select id="selectSettleable" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ti.ID, ti.TASK_ID, ti.DATASET_ITEM_ID, ti.ITEM_NO, ti.ASSIGNEE_ID, ti.ASSIGNEE_NAME,
+               ti.STATUS, ti.ACCEPT_TIME, ti.PRICE_AMOUNT, ti.POINT_AMOUNT, ti.SETTLEMENT_ID,
+               t.TASK_NAME
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+         WHERE ti.STATUS = 'ACCEPTED'
+           AND ti.SETTLEMENT_ID IS NULL
+           AND ti.ACCEPT_TIME IS NOT NULL
+        <if test="userId != null and userId != ''">
+            AND ti.ASSIGNEE_ID = #{userId}
+        </if>
+        <if test="periodStart != null">
+            AND ti.ACCEPT_TIME &gt;= #{periodStart}
+        </if>
+        <if test="periodEnd != null">
+            AND ti.ACCEPT_TIME &lt; #{periodEnd} + 1
+        </if>
+         ORDER BY ti.ASSIGNEE_ID, ti.ID
+    </select>
+
+    <update id="markSettled">
+        UPDATE AN_TASK_ITEM SET SETTLEMENT_ID = #{settlementId}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{taskItemId} AND SETTLEMENT_ID IS NULL
+    </update>
+
+    <select id="selectMyItems" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT <include refid="Item_Columns"/>,
+               t.TASK_NAME, t.TASK_CODE, t.DATA_TYPE, t.TASK_TYPE, t.DEADLINE
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+          LEFT JOIN AN_DATASET_ITEM di ON di.ID = ti.DATASET_ITEM_ID
+         WHERE ti.ASSIGNEE_ID = #{userId}
+        <if test="status != null and status != ''">
+            AND ti.STATUS = #{status}
+        </if>
+        <if test="statusGroup == 'TODO'">
+            AND ti.STATUS IN ('CLAIMED', 'ANNOTATING')
+        </if>
+        <if test="statusGroup == 'SUBMITTED'">
+            AND ti.STATUS = 'SUBMITTED'
+        </if>
+        <if test="statusGroup == 'REJECTED'">
+            AND ti.STATUS = 'QC_REJECTED'
+        </if>
+        <if test="statusGroup == 'DONE'">
+            AND ti.STATUS IN ('QC_PASSED', 'ACCEPTED')
+        </if>
+         ORDER BY ti.UPDATE_TIME DESC NULLS LAST, ti.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countMyItems" resultType="long">
+        SELECT COUNT(1) FROM AN_TASK_ITEM ti
+         WHERE ti.ASSIGNEE_ID = #{userId}
+        <if test="status != null and status != ''">
+            AND ti.STATUS = #{status}
+        </if>
+        <if test="statusGroup == 'TODO'">
+            AND ti.STATUS IN ('CLAIMED', 'ANNOTATING')
+        </if>
+        <if test="statusGroup == 'SUBMITTED'">
+            AND ti.STATUS = 'SUBMITTED'
+        </if>
+        <if test="statusGroup == 'REJECTED'">
+            AND ti.STATUS = 'QC_REJECTED'
+        </if>
+        <if test="statusGroup == 'DONE'">
+            AND ti.STATUS IN ('QC_PASSED', 'ACCEPTED')
+        </if>
+    </select>
+
+    <select id="selectNextWorkItem" resultType="avicit.form.annotation.entity.AnTaskItem">
+        SELECT ID, TASK_ID, STATUS, ITEM_NO FROM (
+            SELECT ti.ID, ti.TASK_ID, ti.STATUS, ti.ITEM_NO
+              FROM AN_TASK_ITEM ti
+             WHERE ti.ASSIGNEE_ID = #{userId}
+               AND ti.STATUS IN ('CLAIMED', 'ANNOTATING', 'QC_REJECTED')
+             ORDER BY ti.UPDATE_TIME DESC NULLS LAST, ti.ID
+        ) WHERE ROWNUM = 1
+    </select>
+
+    <select id="selectMyTasks" resultType="map">
+        SELECT t.ID               AS "taskId",
+               t.TASK_NAME        AS "taskName",
+               t.TASK_CODE        AS "taskCode",
+               t.DATA_TYPE        AS "dataType",
+               t.TASK_TYPE        AS "taskType",
+               t.STATUS            AS "status",
+               t.DEADLINE          AS "deadline",
+               COUNT(1)            AS "myTotal",
+               SUM(CASE WHEN ti.STATUS IN ('CLAIMED', 'ANNOTATING') THEN 1 ELSE 0 END) AS "myPending",
+               SUM(CASE WHEN ti.STATUS = 'SUBMITTED' THEN 1 ELSE 0 END)                AS "mySubmitted",
+               SUM(CASE WHEN ti.STATUS = 'QC_REJECTED' THEN 1 ELSE 0 END)              AS "myRejected",
+               SUM(CASE WHEN ti.STATUS = 'QC_PASSED' THEN 1 ELSE 0 END)                AS "myPassed",
+               SUM(CASE WHEN ti.STATUS = 'ACCEPTED' THEN 1 ELSE 0 END)                 AS "myAccepted",
+               MAX(ti.UPDATE_TIME) AS "lastActiveTime"
+          FROM AN_TASK t
+          JOIN AN_TASK_ITEM ti ON ti.TASK_ID = t.ID
+         WHERE ti.ASSIGNEE_ID = #{userId}
+         GROUP BY t.ID, t.TASK_NAME, t.TASK_CODE, t.DATA_TYPE, t.TASK_TYPE, t.STATUS, t.DEADLINE
+         ORDER BY MAX(ti.UPDATE_TIME) DESC NULLS LAST
+    </select>
+
+    <!-- ============================ 结果版本 ============================ -->
+    <insert id="insertAnnotation" parameterType="avicit.form.annotation.entity.AnAnnotation">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_ANNOTATION.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_ANNOTATION (
+            ID, TASK_ITEM_ID, VERSION_NO, RESULT_JSON, SUBMIT_BY, SUBMIT_TIME, STATUS, CREATE_TIME
+        ) VALUES (
+            #{id}, #{taskItemId}, #{versionNo}, #{resultJson,jdbcType=CLOB}, #{submitBy}, SYSDATE, #{status}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateAnnotationStatus">
+        UPDATE AN_ANNOTATION
+           SET STATUS = #{status}, QC_REMARK = #{qcRemark,jdbcType=VARCHAR}
+         WHERE TASK_ITEM_ID = #{taskItemId} AND VERSION_NO = #{versionNo}
+    </update>
+
+    <select id="selectAnnotations" resultType="avicit.form.annotation.entity.AnAnnotation">
+        SELECT ID, TASK_ITEM_ID, VERSION_NO, RESULT_JSON, SUBMIT_BY, SUBMIT_TIME, STATUS, QC_REMARK, CREATE_TIME
+          FROM AN_ANNOTATION
+         WHERE TASK_ITEM_ID = #{taskItemId}
+         ORDER BY VERSION_NO DESC
+    </select>
+</mapper>

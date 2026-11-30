@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 结算 AN_SETTLEMENT / 明细 AN_SETTLEMENT_ITEM -->
+<mapper namespace="avicit.form.annotation.dao.SettlementDao">
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnSettlement">
+        SELECT ID, SETTLE_CODE, USER_ID, USER_NAME, PERIOD_START, PERIOD_END, ITEM_COUNT,
+               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, REMARK, CREATE_BY, CREATE_TIME, UPDATE_TIME
+          FROM AN_SETTLEMENT
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="userId != null and userId != ''">
+                AND USER_ID = #{userId}
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_SETTLEMENT
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="userId != null and userId != ''">
+                AND USER_ID = #{userId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnSettlement">
+        SELECT ID, SETTLE_CODE, USER_ID, USER_NAME, PERIOD_START, PERIOD_END, ITEM_COUNT,
+               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, REMARK, CREATE_BY, CREATE_TIME, UPDATE_TIME
+          FROM AN_SETTLEMENT
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnSettlement">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_SETTLEMENT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_SETTLEMENT (
+            ID, SETTLE_CODE, USER_ID, USER_NAME, PERIOD_START, PERIOD_END, ITEM_COUNT,
+            AMOUNT, POINT_AMOUNT, STATUS, REMARK, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{settleCode}, #{userId}, #{userName}, #{periodStart}, #{periodEnd}, #{itemCount},
+            #{amount}, #{pointAmount}, #{status}, #{remark,jdbcType=VARCHAR}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <insert id="insertItem" parameterType="avicit.form.annotation.entity.AnSettlementItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_SETTLEMENT_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_SETTLEMENT_ITEM (
+            ID, SETTLEMENT_ID, TASK_ID, TASK_ITEM_ID, TASK_NAME, AMOUNT, POINT_AMOUNT, CREATE_TIME
+        ) VALUES (
+            #{id}, #{settlementId}, #{taskId}, #{taskItemId}, #{taskName}, #{amount}, #{pointAmount}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectItems" resultType="avicit.form.annotation.entity.AnSettlementItem">
+        SELECT ID, SETTLEMENT_ID, TASK_ID, TASK_ITEM_ID, TASK_NAME, AMOUNT, POINT_AMOUNT, CREATE_TIME
+          FROM AN_SETTLEMENT_ITEM
+         WHERE SETTLEMENT_ID = #{settlementId}
+         ORDER BY ID
+    </select>
+
+    <update id="updateStatus">
+        UPDATE AN_SETTLEMENT
+           SET STATUS = #{status},
+               PAY_TIME = #{payTime},
+               REMARK = NVL(REMARK, #{operator}),
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+</mapper>

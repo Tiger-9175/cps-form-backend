@@ -5,7 +5,7 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
-/** 标注模板 DAO（XML: dao/TemplateDao.xml）。 */
+/** 标注模板 DAO（XML: dao/TemplateMapper.xml）。 */
 public interface TemplateDao {
 
     List<AnTemplate> selectPage(@Param("keyword") String keyword,

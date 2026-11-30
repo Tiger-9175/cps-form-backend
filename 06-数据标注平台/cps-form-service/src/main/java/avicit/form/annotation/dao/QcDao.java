@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 import java.util.Map;
 
-/** 质检 DAO（XML: dao/QcDao.xml）。 */
+/** 质检 DAO（XML: dao/QcMapper.xml）。 */
 public interface QcDao {
 
     List<AnTaskItem> selectPendingPage(@Param("taskId") Long taskId,

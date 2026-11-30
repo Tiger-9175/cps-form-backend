@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 标注模板 AN_TEMPLATE -->
+<mapper namespace="avicit.form.annotation.dao.TemplateDao">
+
+    <sql id="Base_Column_List">
+        ID, TEMPLATE_CODE, TEMPLATE_NAME, DATA_TYPE, TASK_TYPE, DESCRIPTION, SCHEMA_JSON,
+        LABEL_COUNT, VERSION, STATUS, USE_COUNT, CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+    </sql>
+
+    <sql id="Page_Where">
+        <where>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TEMPLATE_NAME LIKE '%' || #{keyword} || '%'
+                     OR TEMPLATE_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnTemplate">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_TEMPLATE
+        <include refid="Page_Where"/>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(1) FROM AN_TEMPLATE
+        <include refid="Page_Where"/>
+    </select>
+
+    <select id="selectList" resultType="avicit.form.annotation.entity.AnTemplate">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_TEMPLATE
+        <where>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            <if test="onlyPublished">
+                AND STATUS = 'PUBLISHED'
+            </if>
+        </where>
+         ORDER BY DATA_TYPE, ID
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnTemplate">
+        SELECT <include refid="Base_Column_List"/>
+          FROM AN_TEMPLATE
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnTemplate">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_TEMPLATE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_TEMPLATE (
+            ID, TEMPLATE_CODE, TEMPLATE_NAME, DATA_TYPE, TASK_TYPE, DESCRIPTION, SCHEMA_JSON,
+            LABEL_COUNT, VERSION, STATUS, USE_COUNT, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{templateCode}, #{templateName}, #{dataType}, #{taskType}, #{description,jdbcType=VARCHAR},
+            #{schemaJson,jdbcType=CLOB}, #{labelCount}, #{version}, #{status}, 0, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.annotation.entity.AnTemplate">
+        UPDATE AN_TEMPLATE
+           SET TEMPLATE_NAME = #{templateName},
+               DATA_TYPE     = #{dataType},
+               TASK_TYPE     = #{taskType},
+               DESCRIPTION   = #{description,jdbcType=VARCHAR},
+               SCHEMA_JSON   = #{schemaJson,jdbcType=CLOB},
+               LABEL_COUNT   = #{labelCount},
+               VERSION       = #{version},
+               REMARK        = #{remark,jdbcType=VARCHAR},
+               UPDATE_BY     = #{updateBy},
+               UPDATE_TIME   = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE AN_TEMPLATE
+           SET STATUS = #{status}, UPDATE_BY = #{updateBy}, UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateUseCount">
+        UPDATE AN_TEMPLATE SET USE_COUNT = USE_COUNT + #{delta} WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM AN_TEMPLATE WHERE ID = #{id}
+    </delete>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM AN_TEMPLATE
+         WHERE TEMPLATE_CODE = #{code}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <select id="countTaskRefs" resultType="int">
+        SELECT COUNT(1) FROM AN_TASK WHERE TEMPLATE_ID = #{templateId}
+    </select>
+</mapper>

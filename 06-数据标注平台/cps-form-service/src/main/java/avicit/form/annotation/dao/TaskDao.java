@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-/** 任务、任务包、标注结果 DAO（XML: dao/TaskDao.xml）。 */
+/** 任务、任务包、标注结果 DAO（XML: dao/TaskMapper.xml）。 */
 public interface TaskDao {
 
     // ---------- 任务 ----------

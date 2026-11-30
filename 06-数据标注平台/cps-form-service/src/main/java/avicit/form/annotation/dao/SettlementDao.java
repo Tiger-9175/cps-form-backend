@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.Date;
 import java.util.List;
 
-/** 结算 DAO（XML: dao/SettlementDao.xml）。 */
+/** 结算 DAO（XML: dao/SettlementMapper.xml）。 */
 public interface SettlementDao {
 
     List<AnSettlement> selectPage(@Param("status") String status,

@@ -21,6 +21,8 @@
         SHOW_IN_DETAIL AS "showInDetail",
         IS_FILTERABLE AS "isFilterable",
         IS_SEARCHABLE AS "isSearchable",
+        IS_DEFAULT_SORT AS "isDefaultSort",
+        DEFAULT_SORT_DIR AS "defaultSortDir",
         LIST_WIDTH AS "listWidth",
         SORT_NO AS "sortNo",
         PLACEHOLDER AS "placeholder",
@@ -66,7 +68,7 @@
             SELECT SEQ_RS_FIELD_DEF.NEXTVAL FROM DUAL
         </selectKey>
         INSERT INTO RS_FIELD_DEF (
-            ID, CATEGORY_ID, FIELD_KEY, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, VALIDATE_RULE, VALIDATE_MESSAGE, SHOW_IN_LIST, SHOW_IN_FORM, SHOW_IN_DETAIL, IS_FILTERABLE, IS_SEARCHABLE, LIST_WIDTH, SORT_NO, PLACEHOLDER, DEFAULT_VALUE, OPTIONS_SOURCE, DICT_CODE, IS_SENSITIVE, STATUS, IS_SYSTEM, SOURCE_TYPE, SYNC_CONFIG_ID, CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
+            ID, CATEGORY_ID, FIELD_KEY, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, VALIDATE_RULE, VALIDATE_MESSAGE, SHOW_IN_LIST, SHOW_IN_FORM, SHOW_IN_DETAIL, IS_FILTERABLE, IS_SEARCHABLE, IS_DEFAULT_SORT, DEFAULT_SORT_DIR, LIST_WIDTH, SORT_NO, PLACEHOLDER, DEFAULT_VALUE, OPTIONS_SOURCE, DICT_CODE, IS_SENSITIVE, STATUS, IS_SYSTEM, SOURCE_TYPE, SYNC_CONFIG_ID, CREATE_TIME, UPDATE_TIME, CREATE_BY, UPDATE_BY
         ) VALUES (
             #{id,jdbcType=NUMERIC},
             #{categoryId,jdbcType=NUMERIC},
@@ -81,6 +83,8 @@
             #{showInDetail,jdbcType=CHAR},
             #{isFilterable,jdbcType=CHAR},
             #{isSearchable,jdbcType=CHAR},
+            NVL(#{isDefaultSort,jdbcType=CHAR},'0'),
+            NVL(#{defaultSortDir,jdbcType=VARCHAR},'ASC'),
             #{listWidth,jdbcType=NUMERIC},
             #{sortNo,jdbcType=NUMERIC},
             #{placeholder,jdbcType=VARCHAR},
@@ -114,6 +118,8 @@
             SHOW_IN_DETAIL = #{showInDetail,jdbcType=CHAR},
             IS_FILTERABLE = #{isFilterable,jdbcType=CHAR},
             IS_SEARCHABLE = #{isSearchable,jdbcType=CHAR},
+            IS_DEFAULT_SORT = NVL(#{isDefaultSort,jdbcType=CHAR},'0'),
+            DEFAULT_SORT_DIR = NVL(#{defaultSortDir,jdbcType=VARCHAR},'ASC'),
             LIST_WIDTH = #{listWidth,jdbcType=NUMERIC},
             SORT_NO = #{sortNo,jdbcType=NUMERIC},
             PLACEHOLDER = #{placeholder,jdbcType=VARCHAR},

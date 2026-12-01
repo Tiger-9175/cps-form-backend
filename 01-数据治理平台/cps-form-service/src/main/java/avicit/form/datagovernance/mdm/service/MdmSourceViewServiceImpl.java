@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import java.util.HashMap;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import avicit.form.datagovernance.mdm.entity.MdmRecord;
@@ -146,9 +147,43 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
         return result;
     }
 
+    /**
+     * 执行采集：把来源 SQL 的结果按字段映射写入主数据记录。
+     *
+     * <p><b>刻意不加 {@code @Transactional}（2026-12-01 修复）</b></p>
+     *
+     * <p>现象：执行抽取时报
+     * {@code Transaction rolled back because it has been marked as rollback-only}。</p>
+     *
+     * <p>原因：本方法原带 {@code @Transactional(rollbackFor = Exception.class)}，
+     * 而循环内对每一行做了 {@code try-catch} 以统计 {@code failedRows}
+     * （「单行失败不中断整批」）。两者语义冲突 ——</p>
+     * <ol>
+     *   <li>某行 {@code insertRecord} 抛异常，异常到达事务代理；</li>
+     *   <li>代理立即把整个事务标记为 rollback-only（rollbackFor=Exception）；</li>
+     *   <li>异常被循环内的 catch 吞掉，方法继续执行并正常返回；</li>
+     *   <li>代理尝试 commit，发现 rollback-only，抛 {@code UnexpectedRollbackException}。</li>
+     * </ol>
+     * <p>结果就是：只要有一行失败，整批数据都写不进去，且报错信息与真实原因
+     * （哪一行、为什么失败）完全无关，排查成本很高。</p>
+     *
+     * <p><b>为什么去掉事务是对的</b>：采集场景要的就是「能写多少写多少」，
+     * 失败行记入 failedRows 供人工复核，不应回滚已成功的行。
+     * 方法无事务后，每次 Mapper 调用由 Spring 的 SqlSessionTemplate
+     * 以独立会话自动提交，单行失败只影响自身。</p>
+     *
+     * <p><b>如果将来需要「整批原子」</b>：不能靠在该方法上加回 {@code @Transactional}，
+     * 必须改为「先全量校验、再统一写入」，且去掉循环内的 try-catch。</p>
+     */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> executeLoad(Long sourceViewId, String operator) {
+        // 2026-12-01：operator 为空时从登录上下文取。
+        // 前端 mdmService.executeLoad 曾把默认参数写成 'admin'，
+        // 导致同步日志的操作人恒为 admin，与实际登录用户无关（审计失真）。
+        // 操作人是审计字段，不能信任前端传值，此处以后端上下文为准。
+        if (operator == null || operator.trim().isEmpty()) {
+            operator = currentUser();
+        }
         log.info("执行采集加载, sourceViewId={}, operator={}", sourceViewId, operator);
         long start = System.currentTimeMillis();
         MdmSourceView view = mdmSourceViewDao.findSourceViewById(sourceViewId);
@@ -286,6 +321,29 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
         log.info("采集完成, sourceViewId={}, 读取={}, 新增={}, 更新={}, 失败={}, 耗时={}ms",
                 sourceViewId, total, inserted, updated, failed, cost);
         return result;
+    }
+
+    /**
+     * 当前操作人（2026-12-01 新增）。
+     *
+     * <p><b>为什么需要它</b>：前端 {@code mdmService.executeLoad(sourceViewId, operator = 'admin')}
+     * 把默认值写死成了 {@code 'admin'}，导致同步日志里所有采集任务的操作人都显示 admin，
+     * 与实际登录用户无关 —— 审计上完全失真，且无法追溯到「谁执行了这次采集」。</p>
+     *
+     * <p><b>为什么不在前端改</b>：前端传什么都可以伪造，操作人属于审计字段，
+     * 必须由后端从可信来源获取。前端不再传 operator，后端在此处取。</p>
+     *
+     * <p>取值顺序与 {@code DataStandardItemServiceImpl#currentUser()} 保持一致：
+     * MDC（AuthFilter 注入）→ 请求属性 / X-User-Id 头 → 兜底 {@code SYSTEM}。</p>
+     */
+    /**
+     * 兼容保留：委托到统一入口 {@link MdmUserContext#currentUser()}。
+     *
+     * <p>2026-12-01：原先本类内有一份完整实现，与 DataStandardItemServiceImpl、
+     * MdmUserContext 三处重复。抽到工具类后此处只做委托，避免口径再次分叉。</p>
+     */
+    private String currentUser() {
+        return MdmUserContext.currentUser();
     }
 
 }

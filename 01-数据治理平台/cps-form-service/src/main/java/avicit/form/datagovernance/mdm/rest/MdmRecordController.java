@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.rest;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.common.ApiResponse;
 import avicit.form.datagovernance.mdm.entity.MdmMergeLog;
 import avicit.form.datagovernance.mdm.entity.MdmRecord;
@@ -124,7 +125,9 @@ public class MdmRecordController {
     public ApiResponse<?> batchImport(@RequestBody Map<String, Object> params) {
         try {
             Long domainId = toLong(params.get("domainId"));
-            String operator = params.get("operator") == null ? "admin" : params.get("operator").toString();
+            // 2026-12-01：操作人不再兜底 admin（审计失真），改由后端从登录上下文取
+            String operator = MdmUserContext.currentUserOrDefault(
+                    params.get("operator") == null ? null : params.get("operator").toString());
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> rows = (List<Map<String, Object>>) params.get("rows");
             Map<String, Object> result = recordService.batchImport(domainId, rows, operator);

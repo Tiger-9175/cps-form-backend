@@ -96,9 +96,11 @@ public class ResultQueryServiceImpl
         }
 
         // 3) 构造查询条件：字段类型决定值列（NUMBER→VALUE_NUM / DATE→VALUE_DATE / 其余→VALUE_TEXT）
-        Map<String, String> fieldTypes = resolveFieldTypes(req.getCategoryId());
+        List<ResultFieldDef> enabledDefs = loadEnabledFieldDefs(req.getCategoryId());
+        Map<String, String> fieldTypes = toFieldTypes(enabledDefs);
+        List<ResultQuerySqlBuilder.SortSpec> defaultSorts = toDefaultSorts(req.getCategoryId(), enabledDefs);
         List<Long> categoryIds = (subtree == null) ? null : new ArrayList<Long>(subtree);
-        ResultQuerySqlBuilder.Query q = ResultQuerySqlBuilder.build(req, categoryIds, fieldTypes);
+        ResultQuerySqlBuilder.Query q = ResultQuerySqlBuilder.build(req, categoryIds, fieldTypes, defaultSorts);
 
         JdbcTemplate jdbc = jdbc();
 
@@ -134,14 +136,18 @@ public class ResultQueryServiceImpl
         return new PageResult<Map<String, Object>>(items, total, req.getPageNum(), req.getPageSize());
     }
 
-    /** 字段键 → 字段类型（决定 EAV 值列与是否多值） */
-    private Map<String, String> resolveFieldTypes(Long categoryId) {
-        Map<String, String> map = new HashMap<String, String>();
+    /**
+     * 取参与本次查询的启用字段。
+     *
+     * <p>分类为空（"全部成果"聚合视图）时取全部启用字段；分类存在时按 sortNo 升序。</p>
+     */
+    private List<ResultFieldDef> loadEnabledFieldDefs(Long categoryId) {
         List<ResultFieldDef> defs = (categoryId != null)
                 ? fieldDefService.listEnabledByCategory(categoryId)
                 : fieldDefDao.selectList();
+        List<ResultFieldDef> out = new ArrayList<ResultFieldDef>();
         if (defs == null) {
-            return map;
+            return out;
         }
         for (ResultFieldDef d : defs) {
             if (d == null || d.getFieldKey() == null) {
@@ -150,9 +156,60 @@ public class ResultQueryServiceImpl
             if (!"ENABLED".equalsIgnoreCase(d.getStatus())) {
                 continue;
             }
+            out.add(d);
+        }
+        return out;
+    }
+
+    /** 字段键 → 字段类型（决定 EAV 值列与是否多值） */
+    private static Map<String, String> toFieldTypes(List<ResultFieldDef> defs) {
+        Map<String, String> map = new HashMap<String, String>();
+        for (ResultFieldDef d : defs) {
             map.put(d.getFieldKey(), d.getFieldType());
         }
         return map;
+    }
+
+    /**
+     * 字段配置声明的默认排序（仅在未显式传 orderBy 时由 SQL 构造器使用）。
+     *
+     * <p>优先级：日期/日期时间 &gt; 下拉单选；同类型多个字段按字段排序号（SORT_NO）先后。
+     * 仅在选中具体成果种类时生效——"全部成果"聚合视图不套用单个分类的排序配置。</p>
+     */
+    private static List<ResultQuerySqlBuilder.SortSpec> toDefaultSorts(Long categoryId,
+                                                                       List<ResultFieldDef> defs) {
+        List<ResultQuerySqlBuilder.SortSpec> out = new ArrayList<ResultQuerySqlBuilder.SortSpec>();
+        if (categoryId == null || defs == null || defs.isEmpty()) {
+            return out;
+        }
+        // 第一优先级：日期 / 日期时间
+        for (ResultFieldDef d : defs) {
+            if (isDefaultSortType(d, "DATE") || isDefaultSortType(d, "DATETIME")) {
+                out.add(toSortSpec(d));
+            }
+        }
+        // 第二优先级：下拉单选
+        for (ResultFieldDef d : defs) {
+            if (isDefaultSortType(d, "SELECT")) {
+                out.add(toSortSpec(d));
+            }
+        }
+        return out;
+    }
+
+    private static boolean isDefaultSortType(ResultFieldDef d, String type) {
+        return d != null && "1".equals(d.getIsDefaultSort()) && type.equalsIgnoreCase(d.getFieldType());
+    }
+
+    private static ResultQuerySqlBuilder.SortSpec toSortSpec(ResultFieldDef d) {
+        ResultQuerySqlBuilder.SortSpec s = new ResultQuerySqlBuilder.SortSpec();
+        s.setFieldKey(d.getFieldKey());
+        s.setFieldType(d.getFieldType());
+        s.setDir("DESC".equalsIgnoreCase(d.getDefaultSortDir()) ? "DESC" : "ASC");
+        s.setFieldId(d.getId());
+        s.setOptionsSource(d.getOptionsSource());
+        s.setDictCode(d.getDictCode());
+        return s;
     }
 
     /** 主表行映射（日期列在 SQL 里已 TO_CHAR 成字符串） */

@@ -124,6 +124,13 @@ public class ResultFieldDefServiceImpl
         if (e.getOptionsSource() == null) {
             e.setOptionsSource(type.isOptionBased() ? "STATIC" : "NONE");
         }
+        if (isBlank(e.getIsDefaultSort())) {
+            e.setIsDefaultSort("0");
+        }
+        if (isBlank(e.getDefaultSortDir())) {
+            e.setDefaultSortDir("ASC");
+        }
+        normalizeDefaultSort(e);
         baseMapper.insert(e);
         return e.getId();
     }
@@ -232,6 +239,13 @@ public class ResultFieldDefServiceImpl
         if (request.getStatus() != null) {
             exist.setStatus(request.getStatus());
         }
+        if (request.getIsDefaultSort() != null) {
+            exist.setIsDefaultSort(request.getIsDefaultSort());
+        }
+        if (request.getDefaultSortDir() != null) {
+            exist.setDefaultSortDir(request.getDefaultSortDir());
+        }
+        normalizeDefaultSort(exist);
         return baseMapper.updateById(exist) > 0;
     }
 
@@ -394,6 +408,8 @@ public class ResultFieldDefServiceImpl
             copy.setShowInDetail(src.getShowInDetail());
             copy.setIsFilterable(src.getIsFilterable());
             copy.setIsSearchable(src.getIsSearchable());
+            copy.setIsDefaultSort(src.getIsDefaultSort());
+            copy.setDefaultSortDir(src.getDefaultSortDir());
             copy.setListWidth(src.getListWidth());
             copy.setSortNo(src.getSortNo());
             copy.setPlaceholder(src.getPlaceholder());
@@ -404,6 +420,7 @@ public class ResultFieldDefServiceImpl
             copy.setIsSystem("0");
             copy.setSourceType("0");
             copy.setSyncConfigId(null);
+            normalizeDefaultSort(copy);
             baseMapper.insert(copy);
             copied++;
         }
@@ -437,6 +454,8 @@ public class ResultFieldDefServiceImpl
             return result;
         }
         exist.setFieldType(target.effectiveStorageCode());
+        // 新类型不再支持默认排序时，一并清除配置，避免留下失效的排序项
+        normalizeDefaultSort(exist);
         baseMapper.updateById(exist);
         result.put("applied", true);
         return result;
@@ -487,6 +506,32 @@ public class ResultFieldDefServiceImpl
         String cur = current == null ? "" : current.trim();
         if (!cur.equals(submitted.trim())) {
             throw new ResultShareException("该字段由数据同步维护，不可修改" + label);
+        }
+    }
+
+    /**
+     * 归一化「默认排序」配置：
+     * <ul>
+     *   <li>只有 DATE / DATETIME / SELECT 三种类型允许开启，其余类型强制 '0'；</li>
+     *   <li>方向只认 DESC，其余一律 ASC。</li>
+     * </ul>
+     *
+     * <p>放在 create / update / inherit / changeType 四处统一调用，避免字段类型
+     * 变更后留下失效的排序配置。</p>
+     */
+    private static void normalizeDefaultSort(ResultFieldDef def) {
+        if (def == null) {
+            return;
+        }
+        String type = def.getFieldType();
+        boolean sortable = "DATE".equalsIgnoreCase(type)
+                || "DATETIME".equalsIgnoreCase(type)
+                || "SELECT".equalsIgnoreCase(type);
+        if (!sortable || !"1".equals(def.getIsDefaultSort())) {
+            def.setIsDefaultSort("0");
+            def.setDefaultSortDir("ASC");
+        } else if (!"DESC".equalsIgnoreCase(def.getDefaultSortDir())) {
+            def.setDefaultSortDir("ASC");
         }
     }
 

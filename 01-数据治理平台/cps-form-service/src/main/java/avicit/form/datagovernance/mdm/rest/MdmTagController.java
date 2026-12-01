@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.rest;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.mdm.entity.MdmDomainTag;
 import avicit.form.datagovernance.mdm.entity.MdmRecordTag;
 import avicit.form.datagovernance.mdm.service.MdmTagService;
@@ -65,7 +66,9 @@ public class MdmTagController {
                                           @RequestBody(required = false) Map<String, Object> body) {
         try {
             List<Long> tagIds = extractTagIds(body);
-            String taggedBy = body == null ? null : String.valueOf(body.getOrDefault("taggedBy", ""));
+            // 2026-12-01：打标人由后端从登录上下文取，前端传值仅作显式覆盖
+            String taggedBy = MdmUserContext.currentUserOrDefault(
+                    body == null ? null : String.valueOf(body.getOrDefault("taggedBy", "")));
             int n = mdmTagService.tagDomain(domainId, tagIds, taggedBy);
             return ApiResponse.success(n, "打标成功");
         } catch (Exception e) {
@@ -106,7 +109,9 @@ public class MdmTagController {
                                           @RequestBody(required = false) Map<String, Object> body) {
         try {
             List<Long> tagIds = extractTagIds(body);
-            String taggedBy = body == null ? null : String.valueOf(body.getOrDefault("taggedBy", ""));
+            // 2026-12-01：打标人由后端从登录上下文取，前端传值仅作显式覆盖
+            String taggedBy = MdmUserContext.currentUserOrDefault(
+                    body == null ? null : String.valueOf(body.getOrDefault("taggedBy", "")));
             int n = mdmTagService.tagRecord(recordId, tagIds, taggedBy);
             return ApiResponse.success(n, "打标成功");
         } catch (Exception e) {

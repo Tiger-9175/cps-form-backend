@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.mdm.dao.MdmMatchRuleDao;
 import avicit.form.datagovernance.mdm.dao.MdmRecordDao;
 import avicit.form.datagovernance.mdm.entity.MdmAttributeDef;
@@ -90,7 +91,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
             throw new IllegalArgumentException("记录编码已存在: " + record.getRecordCode());
         }
         mdmRecordDao.insertRecord(record);
-        snapshotVersion(record, "CREATE", "admin", "创建记录");
+        snapshotVersion(record, "CREATE", MdmUserContext.currentUser(), "创建记录");
         return record;
     }
 
@@ -100,7 +101,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         log.info("更新记录, id={}", record.getId());
         MdmRecord old = mdmRecordDao.findRecordById(record.getId());
         if (old != null) {
-            snapshotVersion(old, "UPDATE", "admin", "更新记录");
+            snapshotVersion(old, "UPDATE", MdmUserContext.currentUser(), "更新记录");
         }
         mdmRecordDao.updateRecord(record);
         return record;
@@ -566,7 +567,8 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         mergeLog.setMergeType(str(params.get("mergeType"), "MERGE"));
         mergeLog.setSourceRecordId(sourceId);
         mergeLog.setTargetRecordId(targetId);
-        mergeLog.setMergeUser(str(params.get("operator"), "admin"));
+        // 2026-12-01：合并人不再兜底 admin，改由后端从登录上下文取
+        mergeLog.setMergeUser(MdmUserContext.currentUserOrDefault(str(params.get("operator"))));
         mergeLog.setDescription(str(params.get("resolutionJson"), null));
         mdmRecordDao.insertMergeLog(mergeLog);
     }
@@ -602,7 +604,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
             throw new IllegalArgumentException("版本数据为空");
         }
         snapshot.setId(recordId);
-        snapshotVersion(current, "ROLLBACK", "admin", "回滚到版本 " + targetVersion);
+        snapshotVersion(current, "ROLLBACK", MdmUserContext.currentUser(), "回滚到版本 " + targetVersion);
         mdmRecordDao.updateRecord(snapshot);
     }
 

@@ -33,6 +33,30 @@ public class DifyService {
             System.getProperty("dify.tls.insecure",
                     System.getenv().getOrDefault("DIFY_TLS_INSECURE", "false")));
 
+    /**
+     * Dify 读超时（毫秒）。<b>0 表示不设上限</b>，这也是默认值。
+     *
+     * <p>为什么要不设上限：大模型（尤其内网自建模型）的单次生成耗时不可预估，
+     * 按固定毫秒数掐断会把「答得慢」误报成「网络异常」，而且答案往往已经生成完毕，
+     * 白白丢掉一次有效结果。交互何时结束交给用户（界面上的「停止生成」）。</p>
+     *
+     * <p>仍保留开关：确有需要收紧的环境可用 {@code -Ddify.read-timeout-ms=600000}
+     * 或环境变量 {@code DIFY_READ_TIMEOUT_MS} 覆盖。建连超时不走这个开关。</p>
+     */
+    private static final int READ_TIMEOUT_MS = resolveReadTimeout();
+
+    /** 解析读超时配置，非法值一律回落到 0（不限制） */
+    private static int resolveReadTimeout() {
+        String raw = System.getProperty("dify.read-timeout-ms",
+                System.getenv().getOrDefault("DIFY_READ_TIMEOUT_MS", "0"));
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value < 0 ? 0 : value;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private static volatile javax.net.ssl.SSLSocketFactory INSECURE_FACTORY;
 
     /**
@@ -57,8 +81,11 @@ public class DifyService {
             conn.setRequestProperty("Authorization", "Bearer " + appKey);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setDoOutput(true);
+            // 建连超时保留：网络不通时必须快速失败，否则线程会被长时间占住
             conn.setConnectTimeout(5000);
-            conn.setReadTimeout(30000);
+            // 读超时 0 = 不设上限：大模型（尤其内网自建模型）生成耗时不可预估，
+            // 平台不再按时间掐断，交互结束由前端主动中断（AbortController → 连接断开）触发
+            conn.setReadTimeout(READ_TIMEOUT_MS);
 
             // 构建请求体
             String body = String.format(
@@ -158,9 +185,11 @@ public class DifyService {
             conn.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
             conn.setRequestProperty("Accept", "text/event-stream");
             conn.setDoOutput(true);
+            // 建连超时保留：端口不可达时快速报错，便于定位网络策略问题
             conn.setConnectTimeout(5000);
-            // 大模型首字延迟可能较长，读超时给足（流式期间每收到一段都会重置）
-            conn.setReadTimeout(180000);
+            // 读超时 0 = 不设上限：首字延迟与长回答完全由 Dify/模型决定，
+            // 平台不再按时间掐断；超长等待由用户在界面上「停止生成」中断
+            conn.setReadTimeout(READ_TIMEOUT_MS);
 
             JSONObject payload = new JSONObject(true);
             payload.put("inputs", new JSONObject());
@@ -492,8 +521,11 @@ public class DifyService {
             conn.setRequestProperty("Authorization", "Bearer " + appKey);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setDoOutput(true);
+            // 建连超时保留：端口不可达时快速报错
             conn.setConnectTimeout(5000);
-            conn.setReadTimeout(120000); // 阻塞模式等待完整结果，建议 120 秒
+            // 读超时 0 = 不设上限：阻塞模式要等模型把完整答案生成完，
+            // 耗时由模型侧决定，平台不再设置时间上限
+            conn.setReadTimeout(READ_TIMEOUT_MS);
 
             String requestBody = buildRequestBody(question, difyConversationId, userId);
             try (OutputStream os = conn.getOutputStream()) {

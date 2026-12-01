@@ -44,6 +44,16 @@ public class ResultFieldDef extends BaseEntity {
     /** 是否参与全局关键词检索（1/0） */
     private String isSearchable;
 
+    /**
+     * 是否作为成果列表的默认排序字段（1/0）。
+     *
+     * <p>仅 DATE / DATETIME / SELECT 三种类型可开启；日期类优先级高于下拉单选。</p>
+     */
+    private String isDefaultSort;
+
+    /** 默认排序方向：ASC（正序）/ DESC（倒序）；仅在 IS_DEFAULT_SORT='1' 时生效 */
+    private String defaultSortDir;
+
     private Long listWidth;
 
     private Long sortNo;
@@ -166,6 +176,22 @@ public class ResultFieldDef extends BaseEntity {
 
     public void setIsSearchable(String isSearchable) {
         this.isSearchable = isSearchable;
+    }
+
+    public String getIsDefaultSort() {
+        return isDefaultSort;
+    }
+
+    public void setIsDefaultSort(String isDefaultSort) {
+        this.isDefaultSort = isDefaultSort;
+    }
+
+    public String getDefaultSortDir() {
+        return defaultSortDir;
+    }
+
+    public void setDefaultSortDir(String defaultSortDir) {
+        this.defaultSortDir = defaultSortDir;
     }
 
     public Long getListWidth() {

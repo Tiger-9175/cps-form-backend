@@ -34,6 +34,13 @@ public class ResultFieldDefCreateRequest implements Serializable {
     private String showInDetail;
     private String isFilterable;
     private String isSearchable;
+
+    /** 是否作为成果列表默认排序字段（1/0）；仅 DATE / DATETIME / SELECT 有效 */
+    private String isDefaultSort;
+
+    /** 默认排序方向：ASC / DESC */
+    private String defaultSortDir;
+
     private Long listWidth;
     private Long sortNo;
     private String placeholder;
@@ -137,6 +144,22 @@ public class ResultFieldDefCreateRequest implements Serializable {
 
     public void setIsSearchable(String isSearchable) {
         this.isSearchable = isSearchable;
+    }
+
+    public String getIsDefaultSort() {
+        return isDefaultSort;
+    }
+
+    public void setIsDefaultSort(String isDefaultSort) {
+        this.isDefaultSort = isDefaultSort;
+    }
+
+    public String getDefaultSortDir() {
+        return defaultSortDir;
+    }
+
+    public void setDefaultSortDir(String defaultSortDir) {
+        this.defaultSortDir = defaultSortDir;
     }
 
     public Long getListWidth() {

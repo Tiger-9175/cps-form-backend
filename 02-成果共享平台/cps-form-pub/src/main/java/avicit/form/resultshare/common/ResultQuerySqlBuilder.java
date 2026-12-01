@@ -63,7 +63,7 @@ public final class ResultQuerySqlBuilder {
     }
 
     /**
-     * 构造查询片段集合。
+     * 构造查询片段集合（无默认排序，兼容旧调用方）。
      *
      * @param req         查询请求
      * @param categoryIds 分类子树主键；null 或空表示不限
@@ -71,6 +71,21 @@ public final class ResultQuerySqlBuilder {
      * @return 可直接拼装的 SQL 片段
      */
     public static Query build(ResultQueryRequest req, List<Long> categoryIds, Map<String, String> fieldTypes) {
+        return build(req, categoryIds, fieldTypes, null);
+    }
+
+    /**
+     * 构造查询片段集合。
+     *
+     * @param req          查询请求
+     * @param categoryIds  分类子树主键；null 或空表示不限
+     * @param fieldTypes   fieldKey → 字段类型（用于决定值列与是否多值）
+     * @param defaultSorts 字段配置声明的默认排序（已按优先级排好序）；
+     *                     仅在调用方未显式指定 {@code orderBy} 时生效
+     * @return 可直接拼装的 SQL 片段
+     */
+    public static Query build(ResultQueryRequest req, List<Long> categoryIds,
+                              Map<String, String> fieldTypes, List<SortSpec> defaultSorts) {
         Query q = new Query();
         q.categoryIds = categoryIds;
 
@@ -161,14 +176,94 @@ public final class ResultQuerySqlBuilder {
             q.orderSql = " ORDER BY SV." + column + " " + dir + " " + nulls + ", R.ID DESC";
         } else {
             String col = MAIN_ORDER_COLUMNS.get(normalizeKey(orderBy));
-            if (col == null) {
-                col = "R.PUBLISH_TIME";
-                dir = "DESC";
-                nulls = "NULLS FIRST";
+            if (col != null) {
+                q.orderSql = " ORDER BY " + col + " " + dir + " " + nulls + ", R.ID DESC";
+            } else if (!appendDefaultSort(q, defaultSorts)) {
+                // 兜底：未配置默认排序时保持原有「发布时间倒序」
+                q.orderSql = " ORDER BY R.PUBLISH_TIME DESC NULLS FIRST, R.ID DESC";
             }
-            q.orderSql = " ORDER BY " + col + " " + dir + " " + nulls + ", R.ID DESC";
         }
         return q;
+    }
+
+    /**
+     * 追加「字段配置」声明的默认排序（仅当调用方未显式指定 orderBy 时）。
+     *
+     * <p>优先级由调用方排好序后传入：DATE/DATETIME 在前、SELECT 在后，同组按字段排序号。
+     * 日期类按 {@code VALUE_DATE}；下拉单选优先按选项配置顺序
+     * （STATIC → {@code RS_FIELD_OPTION.SORT_NO}，DICT → {@code RS_DICT_ITEM.SORT_NO}），
+     * 无选项来源时回落到选项值文本。空值统一 NULLS LAST，避免未填写的记录占满首屏。</p>
+     *
+     * @param q     查询片段
+     * @param specs 默认排序配置（可为 null）
+     * @return 是否已生成排序片段
+     */
+    private static boolean appendDefaultSort(Query q, List<SortSpec> specs) {
+        if (specs == null || specs.isEmpty()) {
+            return false;
+        }
+        StringBuilder joins = new StringBuilder();
+        StringBuilder order = new StringBuilder();
+        int idx = 0;
+        for (SortSpec s : specs) {
+            if (s == null || s.getFieldKey() == null) {
+                continue;
+            }
+            String type = s.getFieldType() == null ? "" : s.getFieldType().toUpperCase();
+            if (!"DATE".equals(type) && !"DATETIME".equals(type) && !"SELECT".equals(type)) {
+                continue;
+            }
+            String dir = "ASC".equalsIgnoreCase(s.getDir()) ? "ASC" : "DESC";
+
+            String sv = "SV" + idx;
+            joins.append(" LEFT JOIN RS_FIELD_VALUE ").append(sv)
+                    .append(" ON ").append(sv).append(".RESULT_ID = R.ID AND ")
+                    .append(sv).append(".FIELD_KEY = ?");
+            q.orderJoinParams.add(s.getFieldKey());
+
+            String expr;
+            if ("SELECT".equals(type)) {
+                expr = selectOrderExpr(joins, q.orderJoinParams, s, sv, idx);
+            } else {
+                expr = sv + ".VALUE_DATE";
+            }
+            if (order.length() > 0) {
+                order.append(", ");
+            }
+            order.append(expr).append(' ').append(dir).append(" NULLS LAST");
+            idx++;
+        }
+        if (order.length() == 0) {
+            return false;
+        }
+        order.append(", R.ID DESC");
+        q.orderJoinSql = joins.toString();
+        q.orderSql = " ORDER BY " + order;
+        return true;
+    }
+
+    /**
+     * 下拉单选的排序表达式：按选项配置顺序（SORT_NO），取不到时回落选项值文本。
+     */
+    private static String selectOrderExpr(StringBuilder joins, List<Object> joinParams,
+                                          SortSpec s, String sv, int idx) {
+        if ("STATIC".equalsIgnoreCase(s.getOptionsSource()) && s.getFieldId() != null) {
+            String opt = "OPT" + idx;
+            joins.append(" LEFT JOIN RS_FIELD_OPTION ").append(opt)
+                    .append(" ON ").append(opt).append(".FIELD_ID = ? AND ")
+                    .append(opt).append(".OPTION_VALUE = ").append(sv).append(".VALUE_TEXT");
+            joinParams.add(s.getFieldId());
+            return opt + ".SORT_NO";
+        }
+        if ("DICT".equalsIgnoreCase(s.getOptionsSource()) && s.getDictCode() != null) {
+            String di = "DI" + idx;
+            joins.append(" LEFT JOIN RS_DICT_ITEM ").append(di)
+                    .append(" ON ").append(di).append(".DICT_CODE = ? AND ")
+                    .append(di).append(".ITEM_VALUE = ").append(sv).append(".VALUE_TEXT");
+            joinParams.add(s.getDictCode());
+            return di + ".SORT_NO";
+        }
+        return sv + ".VALUE_TEXT";
     }
 
     /**
@@ -336,6 +431,71 @@ public final class ResultQuerySqlBuilder {
             }
         }
         return out;
+    }
+
+    /**
+     * 默认排序项（由字段配置派生）。
+     *
+     * <p>{@code fieldId / optionsSource / dictCode} 仅在 SELECT 需要按选项顺序排序时使用。</p>
+     */
+    public static class SortSpec {
+
+        private String fieldKey;
+        private String fieldType;
+        /** ASC / DESC */
+        private String dir;
+        private Long fieldId;
+        /** NONE / STATIC / DICT */
+        private String optionsSource;
+        private String dictCode;
+
+        public String getFieldKey() {
+            return fieldKey;
+        }
+
+        public void setFieldKey(String fieldKey) {
+            this.fieldKey = fieldKey;
+        }
+
+        public String getFieldType() {
+            return fieldType;
+        }
+
+        public void setFieldType(String fieldType) {
+            this.fieldType = fieldType;
+        }
+
+        public String getDir() {
+            return dir;
+        }
+
+        public void setDir(String dir) {
+            this.dir = dir;
+        }
+
+        public Long getFieldId() {
+            return fieldId;
+        }
+
+        public void setFieldId(Long fieldId) {
+            this.fieldId = fieldId;
+        }
+
+        public String getOptionsSource() {
+            return optionsSource;
+        }
+
+        public void setOptionsSource(String optionsSource) {
+            this.optionsSource = optionsSource;
+        }
+
+        public String getDictCode() {
+            return dictCode;
+        }
+
+        public void setDictCode(String dictCode) {
+            this.dictCode = dictCode;
+        }
     }
 
     /** 构造结果 */

@@ -153,6 +153,8 @@ BEGIN
     SHOW_IN_DETAIL   CHAR(1)        DEFAULT '1',
     IS_FILTERABLE    CHAR(1)        DEFAULT '0',
     IS_SEARCHABLE    CHAR(1)        DEFAULT '0',
+    IS_DEFAULT_SORT  CHAR(1)        DEFAULT '0',
+    DEFAULT_SORT_DIR VARCHAR2(4)    DEFAULT 'ASC',
     LIST_WIDTH       NUMBER(6),
     SORT_NO          NUMBER(10)     DEFAULT 0,
     PLACEHOLDER      VARCHAR2(200),
@@ -176,7 +178,9 @@ BEGIN
     CONSTRAINT CK_RESULT_FD_FLAGS  CHECK (
         IS_REQUIRED IN ('0','1') AND SHOW_IN_LIST IN ('0','1') AND SHOW_IN_FORM IN ('0','1')
         AND SHOW_IN_DETAIL IN ('0','1') AND IS_FILTERABLE IN ('0','1')
-        AND IS_SEARCHABLE IN ('0','1') AND IS_SENSITIVE IN ('0','1') AND IS_SYSTEM IN ('0','1'))
+        AND IS_SEARCHABLE IN ('0','1') AND IS_SENSITIVE IN ('0','1') AND IS_SYSTEM IN ('0','1')),
+    CONSTRAINT CK_RESULT_FD_SORT   CHECK (
+        IS_DEFAULT_SORT IN ('0','1') AND DEFAULT_SORT_DIR IN ('ASC','DESC'))
   )]');
 
   --------------------------------------------------------------------------

@@ -34,7 +34,9 @@
             ASSET_CATALOG_ID       AS "assetCatalogId",
             ASSET_CATALOG_NAME     AS "assetCatalogName",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_DOMAIN
         <where>
             <if test="keyword != null and keyword != ''">
@@ -65,7 +67,9 @@
             ASSET_CATALOG_ID       AS "assetCatalogId",
             ASSET_CATALOG_NAME     AS "assetCatalogName",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_DOMAIN
         WHERE ID = #{id}
     </select>
@@ -90,7 +94,9 @@
             ASSET_CATALOG_ID       AS "assetCatalogId",
             ASSET_CATALOG_NAME     AS "assetCatalogName",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_DOMAIN
         WHERE DOMAIN_CODE = #{domainCode}
     </select>
@@ -107,7 +113,8 @@
             SECURITY_GRADE_CODE, SECURITY_GRADE_NAME,
             META_TABLE_ID, STANDARD_ITEM_ID,
             ASSET_CATALOG_ID, ASSET_CATALOG_NAME,
-            CREATE_TIME
+            CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             #{id}, #{domainCode}, #{domainName}, #{description, jdbcType=VARCHAR}, #{icon, jdbcType=VARCHAR}, #{sortOrder, jdbcType=NUMERIC},
             #{ownerUser, jdbcType=VARCHAR}, COALESCE(#{status, jdbcType=VARCHAR}, 'ACTIVE'),
@@ -115,7 +122,9 @@
             #{securityGradeCode, jdbcType=VARCHAR}, #{securityGradeName, jdbcType=VARCHAR},
             #{metaTableId, jdbcType=NUMERIC}, #{standardItemId, jdbcType=NUMERIC},
             #{assetCatalogId, jdbcType=NUMERIC}, #{assetCatalogName, jdbcType=VARCHAR},
-            SYSDATE
+            SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -139,6 +148,8 @@
             ASSET_CATALOG_ID       = #{assetCatalogId, jdbcType=NUMERIC},
             ASSET_CATALOG_NAME     = #{assetCatalogName, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE
+        <!-- 2026-12-01 补：更新人（为空时保留原值） -->
+        <if test="updateBy != null">,UPDATE_BY = #{updateBy, jdbcType=VARCHAR}</if>
         WHERE ID = #{id}
     </update>
 
@@ -210,7 +221,9 @@
             VALIDATION_RULE  AS "validationRule",
             VALIDATION_MSG   AS "validationMsg",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_ATTRIBUTE_DEF
         WHERE ID = #{id}
     </select>
@@ -229,7 +242,8 @@
             ENUM_VALUES, IS_UNIQUE, IS_MANDATORY, IS_KEY_ATTR,
             DEFAULT_VALUE, PLACEHOLDER, IS_VISIBLE, IS_EDITABLE,
             VALIDATION_RULE, VALIDATION_MSG,
-            CREATE_TIME
+            CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             #{id}, #{domainId}, #{attrCode}, #{attrName}, #{attrType, jdbcType=VARCHAR},
             #{dataType, jdbcType=VARCHAR}, #{length, jdbcType=NUMERIC}, #{precision, jdbcType=NUMERIC},
@@ -245,7 +259,9 @@
             NVL(#{isEditable, jdbcType=NUMERIC}, 1),
             #{validationRule, jdbcType=VARCHAR},
             #{validationMsg, jdbcType=VARCHAR},
-            SYSDATE
+            SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -274,6 +290,8 @@
             VALIDATION_RULE = #{validationRule, jdbcType=VARCHAR},
             VALIDATION_MSG  = #{validationMsg, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE
+        <!-- 2026-12-01 补：更新人（为空时保留原值） -->
+        <if test="updateBy != null">,UPDATE_BY = #{updateBy, jdbcType=VARCHAR}</if>
         WHERE ID = #{id}
     </update>
 
@@ -328,12 +346,15 @@
             ID, DOMAIN_ID, RULE_NAME, RULE_PATTERN, RULE_TYPE,
             PREFIX, INCLUDE_DOMAIN, SEQ_LENGTH, CURRENT_SEQ,
             INCLUDE_DATE, DATE_FORMAT, RANDOM_LENGTH, ENABLED,
-            SEPARATOR, DESCRIPTION, CREATE_TIME
+            SEPARATOR, DESCRIPTION, CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             #{id}, #{domainId}, #{ruleName, jdbcType=VARCHAR}, #{rulePattern, jdbcType=VARCHAR}, #{ruleType, jdbcType=VARCHAR},
             #{prefix, jdbcType=VARCHAR}, NVL(#{includeDomain, jdbcType=NUMERIC}, 0), #{seqLength, jdbcType=NUMERIC}, NVL(#{currentSeq, jdbcType=NUMERIC}, 0),
             NVL(#{includeDate, jdbcType=NUMERIC}, 0), #{dateFormat, jdbcType=VARCHAR}, NVL(#{randomLength, jdbcType=NUMERIC}, 0), NVL(#{enabled, jdbcType=NUMERIC}, 1),
-            #{separator, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR}, SYSDATE
+            #{separator, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR}, SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -355,6 +376,8 @@
             SEPARATOR       = #{separator, jdbcType=VARCHAR},
             DESCRIPTION     = #{description, jdbcType=VARCHAR},
             UPDATE_TIME     = SYSDATE
+        <!-- 2026-12-01 补：更新人（为空时保留原值） -->
+        <if test="updateBy != null">,UPDATE_BY = #{updateBy, jdbcType=VARCHAR}</if>
         WHERE ID = #{id}
     </update>
 
@@ -369,6 +392,13 @@
     <!-- ======================== 统计 ======================== -->
 
     <!-- 统计域下记录数 -->
+    <!--
+        2026-12-02 修复：此前补审计列时，脚本对「含 FROM DG_MDM_RECORD 的 select」
+        无差别加列，把本统计语句也加成了 SELECT COUNT(1), CREATE_BY, UPDATE_BY —— 
+        聚合与非聚合混用触发 ORA-00937（not a single-group group function），
+        表现为「删除主数据域」时报错（删前会先 countRecordsByDomainId 检查）。
+        统计语句只需要计数，不应带任何业务列。
+    -->
     <select id="countRecordsByDomainId" parameterType="long" resultType="int">
         SELECT COUNT(1) FROM DG_MDM_RECORD WHERE DOMAIN_ID = #{domainId}
     </select>

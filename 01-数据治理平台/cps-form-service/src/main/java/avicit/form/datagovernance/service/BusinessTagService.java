@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.BusinessTagMapper;
 import avicit.form.datagovernance.entity.BusinessTag;
@@ -18,6 +19,7 @@ import java.util.List;
  * @since 2026-08-12
  */
 @Service
+@DS("lcqd")
 public class BusinessTagService
         extends BaseServiceImpl<BusinessTagMapper, BusinessTag>
         implements IBusinessTagService {

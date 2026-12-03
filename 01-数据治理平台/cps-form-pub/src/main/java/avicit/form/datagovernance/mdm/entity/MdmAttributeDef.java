@@ -49,6 +49,13 @@ public class MdmAttributeDef {
     /** 校验失败提示 */
     private String validationMsg;
 
+    // ===== 2026-12-01 补：审计字段（CREATE_BY/UPDATE_BY/CREATE_TIME/UPDATE_TIME 表里一直存在）=====
+    /** 创建人 */
+    private String createBy;
+    /** 更新人 */
+    private String updateBy;
+
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -144,4 +151,10 @@ public class MdmAttributeDef {
 
     public String getValidationMsg() { return validationMsg; }
     public void setValidationMsg(String validationMsg) { this.validationMsg = validationMsg; }
+
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+
+    public String getUpdateBy() { return updateBy; }
+    public void setUpdateBy(String updateBy) { this.updateBy = updateBy; }
 }

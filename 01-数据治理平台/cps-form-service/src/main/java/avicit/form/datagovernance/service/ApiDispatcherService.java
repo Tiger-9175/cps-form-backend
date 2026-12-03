@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,7 @@ import java.util.Map;
  * @author datagovernance Team
  */
 @Service
+@DS("lcqd")
 public class ApiDispatcherService {
 
     private static final Logger log = LoggerFactory.getLogger(ApiDispatcherService.class);

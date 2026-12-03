@@ -90,4 +90,27 @@ public interface MdmSourceViewService {
      * @return {totalRows, insertedRows, failedRows, status}
      */
     Map<String, Object> executeLoad(Long sourceViewId, String operator);
+
+    /**
+     * 查某采集视图的字段映射版本列表（2026-12-03）。
+     *
+     * <p>每次字段映射内容发生实际变更都会升版并留档，本方法返回历史版本供对比追溯。
+     * 返回值不含 mappingsJson（CLOB），避免列表接口返回大字段；
+     * 需要完整映射请用 {@link #getMappingVersion(Long, Integer)}。</p>
+     *
+     * @param sourceViewId 来源视图 ID
+     * @return 版本列表，按版次倒序
+     */
+    java.util.List<avicit.form.datagovernance.mdm.entity.MdmMappingVersion>
+            listMappingVersions(Long sourceViewId);
+
+    /**
+     * 查指定版次的完整映射配置（含 mappingsJson）。
+     *
+     * @param sourceViewId 来源视图 ID
+     * @param versionNo    版次号
+     * @return 版本快照，不存在返回 null
+     */
+    avicit.form.datagovernance.mdm.entity.MdmMappingVersion
+            getMappingVersion(Long sourceViewId, Integer versionNo);
 }

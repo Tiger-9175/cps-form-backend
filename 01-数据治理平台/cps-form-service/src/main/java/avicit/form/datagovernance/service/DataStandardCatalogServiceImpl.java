@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.DataGovernanceException;
 import avicit.form.datagovernance.common.PageResult;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
@@ -26,6 +27,7 @@ import java.util.Map;
  * @since 2026-07-28
  */
 @Service
+@DS("lcqd")
 public class DataStandardCatalogServiceImpl
         extends BaseServiceImpl<DataStandardCatalogDao, DataStandardCatalog>
         implements IDataStandardCatalogService {

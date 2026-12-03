@@ -32,6 +32,13 @@ public class MdmMatchRule {
     /** 规则优先级，数字越小越先执行 */
     private Integer priority;
 
+    // ===== 2026-12-01 补：审计字段（CREATE_BY/UPDATE_BY/CREATE_TIME/UPDATE_TIME 表里一直存在）=====
+    /** 创建人 */
+    private String createBy;
+    /** 更新人 */
+    private String updateBy;
+
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -88,4 +95,10 @@ public class MdmMatchRule {
 
     public Integer getPriority() { return priority; }
     public void setPriority(Integer priority) { this.priority = priority; }
+
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+
+    public String getUpdateBy() { return updateBy; }
+    public void setUpdateBy(String updateBy) { this.updateBy = updateBy; }
 }

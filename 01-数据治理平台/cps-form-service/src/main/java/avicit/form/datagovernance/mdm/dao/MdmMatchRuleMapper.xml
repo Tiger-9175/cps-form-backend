@@ -27,7 +27,9 @@
             MATCH_ATTRIBUTES AS "matchAttributes",
             FUZZY_THRESHOLD AS "fuzzyThreshold",
             WEIGHT_CONFIG AS "weightConfig",
-            PRIORITY AS "priority"
+            PRIORITY AS "priority",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_MATCH_RULE
         WHERE DOMAIN_ID = #{domainId}
         ORDER BY ID ASC
@@ -44,14 +46,17 @@
             ID, DOMAIN_ID, RULE_NAME, MATCH_TYPE,
             MATCH_ATTR_IDS, THRESHOLD, ENABLED,
             RULE_TYPE, MATCH_ATTRIBUTES, FUZZY_THRESHOLD, WEIGHT_CONFIG, PRIORITY,
-            CREATE_TIME
+            CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             #{id}, #{domainId}, #{ruleName}, #{matchType, jdbcType=VARCHAR},
             #{matchAttrIds, jdbcType=VARCHAR}, #{threshold, jdbcType=NUMERIC}, #{enabled, jdbcType=VARCHAR},
             #{ruleType, jdbcType=VARCHAR}, #{matchAttributes, jdbcType=VARCHAR},
             #{fuzzyThreshold, jdbcType=NUMERIC}, #{weightConfig, jdbcType=VARCHAR},
             NVL(#{priority, jdbcType=NUMERIC}, 100),
-            SYSDATE
+            SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -70,6 +75,8 @@
             WEIGHT_CONFIG   = #{weightConfig, jdbcType=VARCHAR},
             PRIORITY        = NVL(#{priority, jdbcType=NUMERIC}, 100),
             UPDATE_TIME     = SYSDATE
+        <!-- 2026-12-01 补：更新人（为空时保留原值） -->
+        <if test="updateBy != null">,UPDATE_BY = #{updateBy, jdbcType=VARCHAR}</if>
         WHERE ID = #{id}
     </update>
 

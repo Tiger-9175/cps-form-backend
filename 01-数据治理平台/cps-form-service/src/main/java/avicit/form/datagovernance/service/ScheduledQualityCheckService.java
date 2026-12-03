@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ import java.util.concurrent.Executor;
  * @since 2026-11-09
  */
 @Service
+@DS("lcqd")
 public class ScheduledQualityCheckService {
 
     private static final Logger log = LoggerFactory.getLogger(ScheduledQualityCheckService.class);

@@ -47,6 +47,13 @@ public class MdmDistributionConfig {
     /** 定时表达式（自动同步时使用） */
     private String cronExpression;
 
+    // ===== 2026-12-01 补：审计字段（CREATE_BY/UPDATE_BY/CREATE_TIME/UPDATE_TIME 表里一直存在）=====
+    /** 创建人 */
+    private String createBy;
+    /** 更新人 */
+    private String updateBy;
+
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -128,4 +135,10 @@ public class MdmDistributionConfig {
 
     public String getCronExpression() { return cronExpression; }
     public void setCronExpression(String cronExpression) { this.cronExpression = cronExpression; }
+
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+
+    public String getUpdateBy() { return updateBy; }
+    public void setUpdateBy(String updateBy) { this.updateBy = updateBy; }
 }

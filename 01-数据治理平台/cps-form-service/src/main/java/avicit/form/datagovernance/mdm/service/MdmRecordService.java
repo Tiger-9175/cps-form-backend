@@ -22,7 +22,7 @@ public interface MdmRecordService {
     /**
      * 分页查询主数据记录列表。
      */
-    List<MdmRecord> listRecords(Long domainId, String keyword, String status);
+    List<MdmRecord> listRecords(Long domainId, String keyword, String status, Integer mappingVersion);
 
     /**
      * 根据ID获取主数据记录。

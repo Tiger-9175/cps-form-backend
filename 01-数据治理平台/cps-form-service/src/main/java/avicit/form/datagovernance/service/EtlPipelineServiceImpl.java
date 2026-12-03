@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.EtlPipelineMapper;
 import avicit.form.datagovernance.entity.EtlExecutionLog;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+
+@DS("lcqd")
 public class EtlPipelineServiceImpl extends BaseServiceImpl<EtlPipelineMapper, EtlPipeline> implements IEtlPipelineService {
 
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

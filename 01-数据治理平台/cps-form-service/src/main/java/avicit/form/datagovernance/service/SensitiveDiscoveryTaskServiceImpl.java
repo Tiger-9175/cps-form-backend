@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.SensitiveDiscoveryTaskMapper;
 import avicit.form.datagovernance.entity.SensitiveDiscoveryTask;
@@ -9,6 +10,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 @Service
+
+@DS("lcqd")
 public class SensitiveDiscoveryTaskServiceImpl extends BaseServiceImpl<SensitiveDiscoveryTaskMapper, SensitiveDiscoveryTask> implements ISensitiveDiscoveryTaskService {
 
     /**

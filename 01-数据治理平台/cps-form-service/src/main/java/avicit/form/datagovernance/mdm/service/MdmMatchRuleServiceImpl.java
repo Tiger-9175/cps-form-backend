@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.mdm.dao.MdmMatchRuleDao;
 import avicit.form.datagovernance.mdm.entity.MdmMatchRule;
 import org.slf4j.Logger;
@@ -38,6 +39,12 @@ public class MdmMatchRuleServiceImpl implements MdmMatchRuleService {
 
     @Override
     public MdmMatchRule createRule(MdmMatchRule rule) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        if (rule.getCreateBy() == null || rule.getCreateBy().trim().isEmpty()) {
+            rule.setCreateBy(_op);
+        }
+        rule.setUpdateBy(_op);
         log.info("创建匹配规则, domainId={}, ruleName={}", rule.getDomainId(), rule.getRuleName());
         mdmMatchRuleDao.insertRule(rule);
         return rule;
@@ -45,6 +52,9 @@ public class MdmMatchRuleServiceImpl implements MdmMatchRuleService {
 
     @Override
     public MdmMatchRule updateRule(MdmMatchRule rule) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        rule.setUpdateBy(_op);
         log.info("更新匹配规则, id={}", rule.getId());
         mdmMatchRuleDao.updateRule(rule);
         return rule;

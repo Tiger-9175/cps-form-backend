@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.mdm.dao.MdmDistributionDao;
 import avicit.form.datagovernance.mdm.entity.MdmDistributionConfig;
 import avicit.form.datagovernance.mdm.entity.MdmDistributionLog;
@@ -41,6 +42,12 @@ public class MdmDistributionServiceImpl implements MdmDistributionService {
 
     @Override
     public MdmDistributionConfig createConfig(MdmDistributionConfig config) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        if (config.getCreateBy() == null || config.getCreateBy().trim().isEmpty()) {
+            config.setCreateBy(_op);
+        }
+        config.setUpdateBy(_op);
         log.info("创建分发配置, domainId={}, configName={}", config.getDomainId(), config.getConfigName());
         mdmDistributionDao.insertConfig(config);
         return config;
@@ -48,6 +55,9 @@ public class MdmDistributionServiceImpl implements MdmDistributionService {
 
     @Override
     public MdmDistributionConfig updateConfig(MdmDistributionConfig config) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        config.setUpdateBy(_op);
         log.info("更新分发配置, id={}", config.getId());
         mdmDistributionDao.updateConfig(config);
         return config;

@@ -47,9 +47,10 @@ public class MdmRecordController {
     @GetMapping
     public ApiResponse<?> listRecords(@RequestParam(required = false) Long domainId,
                                        @RequestParam(required = false) String keyword,
-                                       @RequestParam(required = false) String status) {
+                                       @RequestParam(required = false) String status,
+                           @RequestParam(required = false) Integer mappingVersion) {
         try {
-            List<MdmRecord> list = recordService.listRecords(domainId, keyword, status);
+            List<MdmRecord> list = recordService.listRecords(domainId, keyword, status, mappingVersion);
             // 2026-11-23：改用 page 包装，补上 total —— 原先只返回数组，
             // 前端分页组件拿不到总数（total 恒为 undefined）。
             int size = list == null ? 0 : list.size();

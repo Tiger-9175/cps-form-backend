@@ -64,10 +64,24 @@ public class MdmRecordServiceImpl implements MdmRecordService {
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
-    public List<MdmRecord> listRecords(Long domainId, String keyword, String status) {
-        log.debug("查询记录列表, domainId={}, keyword={}, status={}", domainId, keyword, status);
-        List<MdmRecord> list = mdmRecordDao.findRecords(domainId, keyword, status);
-        return list != null ? list : Collections.emptyList();
+    public List<MdmRecord> listRecords(Long domainId, String keyword, String status,
+                                        Integer mappingVersion) {
+        log.debug("查询记录列表, domainId={}, keyword={}, status={}, mappingVersion={}",
+                  domainId, keyword, status, mappingVersion);
+        List<MdmRecord> list = mdmRecordDao.findRecords(domainId, keyword, status, mappingVersion);
+        if (list != null && !list.isEmpty()) {
+            return list;
+        }
+        // 2026-12-03：主表没有命中且指定了版次 → 回查快照。
+        // 主表只保留当前版次的数据，被更高版次重新采集后，旧版内容在版本快照里。
+        if (mappingVersion != null) {
+            List<MdmRecord> fromSnap = mdmRecordDao.findRecordsFromSnapshot(domainId, mappingVersion);
+            if (fromSnap != null && !fromSnap.isEmpty()) {
+                log.debug("版次 {} 的数据来自快照, 条数={}", mappingVersion, fromSnap.size());
+                return fromSnap;
+            }
+        }
+        return Collections.emptyList();
     }
 
     @Override
@@ -90,6 +104,15 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         if (existing != null) {
             throw new IllegalArgumentException("记录编码已存在: " + record.getRecordCode());
         }
+        // 2026-12-01：写入创建人/更新人。此前表里一直有 CREATE_BY/UPDATE_BY 列，
+        // 但实体与 Mapper 都没映射，导致所有记录的创建人恒为 NULL（审计断链）。
+        String operator = MdmUserContext.currentUser();
+        if (record.getCreateBy() == null || record.getCreateBy().trim().isEmpty()) {
+            record.setCreateBy(operator);
+        }
+        if (record.getUpdateBy() == null || record.getUpdateBy().trim().isEmpty()) {
+            record.setUpdateBy(operator);
+        }
         mdmRecordDao.insertRecord(record);
         snapshotVersion(record, "CREATE", MdmUserContext.currentUser(), "创建记录");
         return record;
@@ -103,6 +126,8 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         if (old != null) {
             snapshotVersion(old, "UPDATE", MdmUserContext.currentUser(), "更新记录");
         }
+        // 2026-12-01：更新人取当前登录用户（Mapper 里 updateBy 为空则不覆盖原值）
+        record.setUpdateBy(MdmUserContext.currentUser());
         mdmRecordDao.updateRecord(record);
         return record;
     }
@@ -153,6 +178,13 @@ public class MdmRecordServiceImpl implements MdmRecordService {
                 record.setStatus(str(row.get("status"), "ACTIVE"));
                 record.setIsGolden(str(row.get("isGolden"), "N"));
                 record.setSource(str(row.get("source"), ""));
+                // 2026-12-01：写入导入操作人。
+                // 此前 operator 参数从 Controller 一路传进来，但方法内从未使用 ——
+                // 导致批量导入的记录完全不知道是谁导的（CREATE_BY 恒为 NULL）。
+                record.setCreateBy(operator);
+                record.setUpdateBy(operator);
+                // 标记数据来源为批量导入，便于驾驶舱区分 手工/采集/导入
+                record.setDataSource("IMPORT");
                 try {
                     mdmRecordDao.insertRecord(record);
                     success++;
@@ -173,7 +205,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
     @Override
     public Map<String, Object> exportRecords(Long domainId, String keyword, String status, String format) {
         log.info("导出记录, domainId={}, keyword={}, status={}, format={}", domainId, keyword, status, format);
-        List<MdmRecord> records = mdmRecordDao.findRecords(domainId, keyword, status);
+        List<MdmRecord> records = mdmRecordDao.findRecords(domainId, keyword, status, null);
         String fmt = (format == null || format.trim().isEmpty()) ? "json" : format.trim().toLowerCase();
         Map<String, Object> result = new HashMap<>();
         if ("csv".equals(fmt)) {
@@ -206,7 +238,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
     @Override
     public byte[] exportCsv(Long domainId, String keyword, String status, Long tagId) {
         log.info("导出 CSV, domainId={}, keyword={}, status={}, tagId={}", domainId, keyword, status, tagId);
-        List<MdmRecord> records = mdmRecordDao.findRecords(domainId, keyword, status);
+        List<MdmRecord> records = mdmRecordDao.findRecords(domainId, keyword, status, null);
         if (records == null) {
             records = Collections.emptyList();
         }
@@ -330,7 +362,7 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         }
 
         List<MdmMatchRule> rules = loadEnabledRules(target.getDomainId());
-        List<MdmRecord> all = mdmRecordDao.findRecords(target.getDomainId(), null, null);
+        List<MdmRecord> all = mdmRecordDao.findRecords(target.getDomainId(), null, null, null);
         if (all == null) {
             all = Collections.emptyList();
         }
@@ -569,6 +601,9 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         mergeLog.setTargetRecordId(targetId);
         // 2026-12-01：合并人不再兜底 admin，改由后端从登录上下文取
         mergeLog.setMergeUser(MdmUserContext.currentUserOrDefault(str(params.get("operator"))));
+        // 2026-12-01：合并日志同样写审计字段
+        mergeLog.setCreateBy(mergeLog.getMergeUser());
+        mergeLog.setUpdateBy(mergeLog.getMergeUser());
         mergeLog.setDescription(str(params.get("resolutionJson"), null));
         mdmRecordDao.insertMergeLog(mergeLog);
     }
@@ -642,6 +677,9 @@ public class MdmRecordServiceImpl implements MdmRecordService {
         version.setChangeType(changeType);
         version.setChangeUser(changeUser);
         version.setDescription(description);
+        // 2026-12-01：版本表也有 CREATE_BY/UPDATE_BY，与 CHANGE_USER 同步写入
+        version.setCreateBy(changeUser);
+        version.setUpdateBy(changeUser);
         mdmRecordDao.insertVersion(version);
     }
 

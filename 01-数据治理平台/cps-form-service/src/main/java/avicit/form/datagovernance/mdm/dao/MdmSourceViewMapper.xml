@@ -29,7 +29,8 @@
             CREATE_TIME         AS "createTime",
             UPDATE_TIME         AS "updateTime",
             CREATE_BY           AS "createBy",
-            UPDATE_BY           AS "updateBy"
+            UPDATE_BY           AS "updateBy",
+            MAPPING_VERSION AS "mappingVersion"
         FROM DG_MDM_SOURCE_VIEW
         WHERE ID = #{id}
     </select>
@@ -50,7 +51,8 @@
             CREATE_TIME         AS "createTime",
             UPDATE_TIME         AS "updateTime",
             CREATE_BY           AS "createBy",
-            UPDATE_BY           AS "updateBy"
+            UPDATE_BY           AS "updateBy",
+            MAPPING_VERSION AS "mappingVersion"
         FROM DG_MDM_SOURCE_VIEW
         WHERE DOMAIN_ID = #{domainId}
     </select>
@@ -71,7 +73,8 @@
             CREATE_TIME         AS "createTime",
             UPDATE_TIME         AS "updateTime",
             CREATE_BY           AS "createBy",
-            UPDATE_BY           AS "updateBy"
+            UPDATE_BY           AS "updateBy",
+            MAPPING_VERSION AS "mappingVersion"
         FROM DG_MDM_SOURCE_VIEW
         ORDER BY DOMAIN_ID ASC
     </select>
@@ -79,11 +82,14 @@
     <insert id="insertSourceView" parameterType="avicit.form.datagovernance.mdm.entity.MdmSourceView">
         INSERT INTO DG_MDM_SOURCE_VIEW (
             ID, DOMAIN_ID, VIEW_NAME, SOURCE_SQL, DESCRIPTION, KEY_FIELD,
-            ENABLED, CREATE_TIME, CREATE_BY
+            ENABLED, CREATE_TIME, CREATE_BY,
+            MAPPING_VERSION
         ) VALUES (
             SEQ_DG_MDM_SOURCE_VIEW.NEXTVAL, #{domainId}, #{viewName}, #{sourceSql, jdbcType=CLOB},
             #{description, jdbcType=VARCHAR}, #{keyField, jdbcType=VARCHAR},
-            NVL(#{enabled, jdbcType=NUMERIC}, 1), SYSDATE, #{createBy, jdbcType=VARCHAR}
+            NVL(#{enabled, jdbcType=NUMERIC}, 1), SYSDATE, #{createBy, jdbcType=VARCHAR},
+            NVL(#{mappingVersion, jdbcType=NUMERIC}, 1)
+        
         )
     </insert>
 
@@ -94,9 +100,21 @@
             DESCRIPTION = #{description, jdbcType=VARCHAR},
             KEY_FIELD   = #{keyField, jdbcType=VARCHAR},
             ENABLED     = #{enabled, jdbcType=NUMERIC},
-            UPDATE_TIME = SYSDATE,
-            UPDATE_BY   = #{updateBy, jdbcType=VARCHAR}
+            UPDATE_BY   = #{updateBy, jdbcType=VARCHAR},
+            <!-- 2026-12-03：映射版本随视图一起更新。
+                 注意此处不能把 <if> 放在 WHERE 前且带尾逗号，否则 WHERE 前会多一个逗号
+                 （ORA-00936 missing expression）。统一放在 SET 末项之前。 -->
+            <if test="mappingVersion != null">MAPPING_VERSION = #{mappingVersion, jdbcType=NUMERIC},</if>
+            UPDATE_TIME = SYSDATE
         WHERE ID = #{id}
+    </update>
+
+    <!-- 只更新映射版本号（避免为了改一个字段而走 updateSourceView 的全量赋值） -->
+    <update id="updateMappingVersion">
+        UPDATE DG_MDM_SOURCE_VIEW
+           SET MAPPING_VERSION = #{mappingVersion, jdbcType=NUMERIC},
+               UPDATE_TIME     = SYSDATE
+         WHERE ID = #{id}
     </update>
 
     <delete id="deleteSourceView" parameterType="long">
@@ -126,7 +144,9 @@
             TRANSFORM_EXPR  AS "transformExpr",
             SORT_ORDER      AS "sortOrder",
             CREATE_TIME     AS "createTime",
-            UPDATE_TIME     AS "updateTime"
+            UPDATE_TIME     AS "updateTime",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy"
         FROM DG_MDM_FIELD_MAPPING
         WHERE SOURCE_VIEW_ID = #{sourceViewId}
         ORDER BY SORT_ORDER ASC, ID ASC
@@ -139,10 +159,13 @@
     <insert id="insertMapping" parameterType="avicit.form.datagovernance.mdm.entity.MdmFieldMapping">
         INSERT INTO DG_MDM_FIELD_MAPPING (
             ID, SOURCE_VIEW_ID, SOURCE_FIELD, ATTR_ID, ATTR_CODE,
-            IS_KEY_FIELD, TRANSFORM_EXPR, SORT_ORDER, CREATE_TIME
+            IS_KEY_FIELD, TRANSFORM_EXPR, SORT_ORDER, CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             SEQ_DG_MDM_FIELD_MAPPING.NEXTVAL, #{sourceViewId}, #{sourceField}, #{attrId, jdbcType=NUMERIC}, #{attrCode, jdbcType=VARCHAR},
-            NVL(#{isKeyField, jdbcType=NUMERIC}, 0), #{transformExpr, jdbcType=VARCHAR}, NVL(#{sortOrder, jdbcType=NUMERIC}, 0), SYSDATE
+            NVL(#{isKeyField, jdbcType=NUMERIC}, 0), #{transformExpr, jdbcType=VARCHAR}, NVL(#{sortOrder, jdbcType=NUMERIC}, 0), SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -160,14 +183,17 @@
         INSERT INTO DG_MDM_SYNC_LOG (
             ID, SOURCE_VIEW_ID, DOMAIN_ID, SYNC_TYPE,
             TOTAL_ROWS, INSERTED_ROWS, UPDATED_ROWS, SKIPPED_ROWS, FAILED_ROWS,
-            STATUS, ERROR_MSG, START_TIME, END_TIME, OPERATOR, CREATE_TIME
+            STATUS, ERROR_MSG, START_TIME, END_TIME, OPERATOR, CREATE_TIME,
+            CREATE_BY, UPDATE_BY
         ) VALUES (
             SEQ_DG_MDM_SYNC_LOG.NEXTVAL, #{sourceViewId, jdbcType=NUMERIC}, #{domainId, jdbcType=NUMERIC}, #{syncType, jdbcType=VARCHAR},
             #{totalRows, jdbcType=NUMERIC}, #{insertedRows, jdbcType=NUMERIC}, #{updatedRows, jdbcType=NUMERIC}, #{skippedRows, jdbcType=NUMERIC}, #{failedRows, jdbcType=NUMERIC},
             #{status, jdbcType=VARCHAR}, #{errorMsg, jdbcType=VARCHAR},
             TO_DATE(#{startTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
             TO_DATE(#{endTime, jdbcType=VARCHAR}, 'YYYY-MM-DD HH24:MI:SS'),
-            #{operator, jdbcType=VARCHAR}, SYSDATE
+            #{operator, jdbcType=VARCHAR}, SYSDATE,
+            #{createBy, jdbcType=VARCHAR}, #{updateBy, jdbcType=VARCHAR}
+        
         )
     </insert>
 
@@ -186,7 +212,11 @@
             ERROR_MSG       AS "errorMsg",
             START_TIME      AS "startTime",
             END_TIME        AS "endTime",
-            OPERATOR        AS "operator"
+            OPERATOR        AS "operator",
+            CREATE_BY AS "createBy",
+            UPDATE_BY AS "updateBy",
+            CREATE_TIME AS "createTime",
+            UPDATE_TIME AS "updateTime"
         FROM DG_MDM_SYNC_LOG
         WHERE SOURCE_VIEW_ID = #{sourceViewId}
         ORDER BY START_TIME DESC
@@ -205,6 +235,63 @@
     <!-- 全量抽取 -->
     <select id="executeQuery" resultType="java.util.LinkedHashMap">
         ${sql}
+    </select>
+
+    <!-- ==================== 字段映射版本（2026-12-03）====================
+         每次字段映射内容发生实际变更时，写入一条版本记录，形成可回溯的版本链。
+         用途：① 回答「上一版映射是什么」；② 配合记录的 MAPPING_VERSION 按版次查数据。
+         MAPPINGS_JSON 是 CLOB，jdbcType 用 VARCHAR（此前 CLOB 绑定踩过坑）。
+    -->
+    <insert id="insertMappingVersion" parameterType="avicit.form.datagovernance.mdm.entity.MdmMappingVersion">
+        INSERT INTO DG_MDM_MAPPING_VERSION (
+            ID, SOURCE_VIEW_ID, DOMAIN_ID, VERSION_NO,
+            MAPPINGS_JSON, MAPPING_COUNT, CHANGE_DESC, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            SEQ_DG_MDM_MAPPING_VERSION.NEXTVAL,
+            #{sourceViewId, jdbcType=NUMERIC},
+            #{domainId, jdbcType=NUMERIC},
+            #{versionNo, jdbcType=NUMERIC},
+            #{mappingsJson, jdbcType=VARCHAR},
+            #{mappingCount, jdbcType=NUMERIC},
+            #{changeDesc, jdbcType=VARCHAR},
+            #{createBy, jdbcType=VARCHAR},
+            SYSDATE
+        )
+    </insert>
+
+    <!-- 列表查询：不返回 MAPPINGS_JSON（CLOB），避免列表接口返回大字段 -->
+    <select id="findMappingVersionsByViewId" resultType="avicit.form.datagovernance.mdm.entity.MdmMappingVersion">
+        SELECT ID              AS "id",
+               SOURCE_VIEW_ID  AS "sourceViewId",
+               DOMAIN_ID       AS "domainId",
+               VERSION_NO      AS "versionNo",
+               MAPPING_COUNT   AS "mappingCount",
+               CHANGE_DESC     AS "changeDesc",
+               CREATE_BY       AS "createBy",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_MDM_MAPPING_VERSION
+        WHERE SOURCE_VIEW_ID = #{sourceViewId}
+        ORDER BY VERSION_NO DESC
+    </select>
+
+    <!-- 详情查询：含完整映射 JSON -->
+    <select id="findMappingVersion" resultType="avicit.form.datagovernance.mdm.entity.MdmMappingVersion">
+        SELECT ID              AS "id",
+               SOURCE_VIEW_ID  AS "sourceViewId",
+               DOMAIN_ID       AS "domainId",
+               VERSION_NO      AS "versionNo",
+               MAPPINGS_JSON   AS "mappingsJson",
+               MAPPING_COUNT   AS "mappingCount",
+               CHANGE_DESC     AS "changeDesc",
+               CREATE_BY       AS "createBy",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+        FROM DG_MDM_MAPPING_VERSION
+        WHERE SOURCE_VIEW_ID = #{sourceViewId}
+          AND VERSION_NO = #{versionNo}
+    </select>
+
+    <select id="findMaxMappingVersionNo" resultType="int">
+        SELECT MAX(VERSION_NO) FROM DG_MDM_MAPPING_VERSION WHERE SOURCE_VIEW_ID = #{sourceViewId}
     </select>
 
 </mapper>

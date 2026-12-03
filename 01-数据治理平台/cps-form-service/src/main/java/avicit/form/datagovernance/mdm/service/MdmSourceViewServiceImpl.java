@@ -6,7 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import avicit.form.datagovernance.mdm.entity.MdmRecord;
 import avicit.form.datagovernance.mdm.dao.MdmSourceViewDao;
 import avicit.form.datagovernance.mdm.entity.MdmSourceView;
+import avicit.form.datagovernance.mdm.entity.MdmDomain;
 import avicit.form.datagovernance.mdm.entity.MdmFieldMapping;
+import avicit.form.datagovernance.mdm.entity.MdmMappingVersion;
+import avicit.form.datagovernance.mdm.entity.MdmRecordVersion;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import avicit.form.datagovernance.mdm.entity.MdmSyncLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,13 +112,114 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
     public void saveMappings(Long sourceViewId, List<MdmFieldMapping> mappings) {
         log.info("保存字段映射, sourceViewId={}, count={}", sourceViewId,
                  mappings != null ? mappings.size() : 0);
+
+        // ① 先取旧映射，判定内容是否真的有变化
+        //    只重新保存、内容完全相同时不升版，避免产生大量空版本
+        List<MdmFieldMapping> old = mdmSourceViewDao.findMappingsByViewId(sourceViewId);
+        String oldSig = mappingsSignature(old);
+        String newSig = mappingsSignature(mappings);
+        boolean changed = !oldSig.equals(newSig);
+        boolean firstConfig = (old == null || old.isEmpty())
+                && (mappings != null && !mappings.isEmpty());
+
+        // ② 落库新映射
         mdmSourceViewDao.deleteMappingsByViewId(sourceViewId);
+        String op = MdmUserContext.currentUser();
         if (mappings != null && !mappings.isEmpty()) {
             for (MdmFieldMapping mapping : mappings) {
                 mapping.setSourceViewId(sourceViewId);
+                mapping.setCreateBy(op);
+                mapping.setUpdateBy(op);
                 mdmSourceViewDao.insertMapping(mapping);
             }
         }
+
+        // ③ 无实际变化 → 不升版
+        if (!changed) {
+            return;
+        }
+
+        MdmSourceView view = mdmSourceViewDao.findSourceViewById(sourceViewId);
+        if (view == null) {
+            log.warn("视图不存在，跳过映射版本记录, sourceViewId={}", sourceViewId);
+            return;
+        }
+        // 2026-12-03 修正版次基准：
+        // 之前以 view.getMappingVersion() 为准，而存量视图在版本化之前就有映射，
+        // 该字段被 V5.9_016 初始化为 1 —— 于是第一次改映射直接变成 V2，V1 永远缺档
+        // （用户实测：映射版本只看到 V2/V3，没有 V1）。
+        // 改为以「历史表已有最大版次」为基准：无记录即 0，首次写入就是 V1。
+        Integer maxNo = mdmSourceViewDao.findMaxMappingVersionNo(sourceViewId);
+        int current = maxNo == null ? 0 : maxNo;
+        int target = current + 1;
+        if (firstConfig && current != 0) {
+            // 存量视图补档场景：历史表为空但视图有旧映射，V1 会作为首次记录写入
+            log.info("视图 {} 无映射历史，本次写入作为 V{}", sourceViewId, target);
+        }
+
+        try {
+            MdmMappingVersion ver = new MdmMappingVersion();
+            ver.setSourceViewId(sourceViewId);
+            ver.setDomainId(view.getDomainId());
+            ver.setVersionNo(target);
+            ver.setMappingsJson(objectMapper.writeValueAsString(
+                    mappings == null ? Collections.emptyList() : mappings));
+            ver.setMappingCount(mappings == null ? 0 : mappings.size());
+            ver.setChangeDesc(buildChangeDesc(old, mappings));
+            ver.setCreateBy(op);
+            mdmSourceViewDao.insertMappingVersion(ver);
+        } catch (Exception e) {
+            log.error("写入字段映射版本失败, sourceViewId={}, version={}", sourceViewId, target, e);
+            throw new IllegalStateException("写入字段映射版本失败：" + e.getMessage(), e);
+        }
+
+        // ④ 回写视图当前版本号（用专用方法，避免 updateSourceView 的全量赋值清空其他字段）
+        if (target != current) {
+            mdmSourceViewDao.updateMappingVersion(sourceViewId, target);
+        }
+        log.info("字段映射升版: sourceViewId={}, {} -> {}, 变更: {}",
+                sourceViewId, current, target, buildChangeDesc(old, mappings));
+    }
+
+    /**
+     * 映射集合的内容指纹，用于判断「是否真的有变化」。
+     *
+     * <p>只取「来源字段 → 目标字段 | 转换表达式」三元组并排序后拼接，
+     * 忽略 ID、创建时间等每次保存都会变的字段，避免误判为变更而虚增版本。</p>
+     */
+    private String mappingsSignature(List<MdmFieldMapping> list) {
+        if (list == null || list.isEmpty()) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        for (MdmFieldMapping m : list) {
+            if (m == null) {
+                continue;
+            }
+            parts.add(nz(m.getSourceField()) + "->" + nz(m.getAttrCode()) + "|" + nz(m.getTransformExpr()));
+        }
+        Collections.sort(parts);
+        return String.join(";", parts);
+    }
+
+    private String nz(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    /** 生成变更说明，如「新增 2 个映射；移除 1 个映射」 */
+    private String buildChangeDesc(List<MdmFieldMapping> old, List<MdmFieldMapping> now) {
+        int oc = old == null ? 0 : old.size();
+        int nc = now == null ? 0 : now.size();
+        if (oc == 0 && nc > 0) {
+            return "初始配置 " + nc + " 个映射";
+        }
+        if (nc > oc) {
+            return "新增 " + (nc - oc) + " 个映射（" + oc + " → " + nc + "）";
+        }
+        if (nc < oc) {
+            return "移除 " + (oc - nc) + " 个映射（" + oc + " → " + nc + "）";
+        }
+        return "映射目标或转换调整（数量不变，共 " + nc + " 个）";
     }
 
     @Override
@@ -195,7 +300,50 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
             throw new IllegalStateException("该采集视图尚未配置字段映射，无法写入主数据");
         }
 
+        // ===== 2026-12-02 前置校验：记录编码的来源 =====
+        // 现象：域未配编码规则时，抽取接口返回 success=true、message「采集完成」，
+        //      但 insertedRows=0、failedRows=总行数 —— 用户以为成功，实际一条没写。
+        // 原因：循环内每行都走 generateCode → 抛「主数据域 xx 未配置编码规则」，
+        //      而该异常被单行 try-catch 吞掉计入 failedRows，方法本身正常返回。
+        // 处理：在进入循环前就判断「有没有可用的编码来源」，没有直接报错并给出操作指引，
+        //      避免把配置缺失伪装成"部分成功"。
+        boolean hasCodeMapping = false;
+        boolean hasNameMapping = false;
+        for (MdmFieldMapping m : mappings) {
+            if (m.getAttrCode() == null) {
+                continue;
+            }
+            String ac = m.getAttrCode().trim();
+            if ("recordCode".equalsIgnoreCase(ac)) {
+                hasCodeMapping = true;
+            } else if ("recordName".equalsIgnoreCase(ac)) {
+                hasNameMapping = true;
+            }
+        }
+        if (!hasCodeMapping && mdmDomainService.getCodeRuleByDomainId(view.getDomainId()) == null) {
+            // 取域名用于提示（MdmSourceView 上没有 domainName，需回查域）
+            String domainLabel = "ID=" + view.getDomainId();
+            try {
+                MdmDomain d = mdmDomainService.getDomainById(view.getDomainId());
+                if (d != null && d.getDomainName() != null) {
+                    domainLabel = d.getDomainName();
+                }
+            } catch (Exception ignore) {
+                // 取域名失败不影响主流程，用 ID 兜底
+            }
+            throw new IllegalStateException(
+                    "无法确定记录编码：该采集视图未映射 recordCode 字段，且主数据域「"
+                    + domainLabel + "」未配置编码规则。请二选一："
+                    + "① 在「字段映射」中把来源列映射到 recordCode；"
+                    + "② 到「主数据管理 → 编码规则」为该域配置规则。");
+        }
+
         List<LinkedHashMap<String, Object>> rows = mdmSourceViewDao.executeQuery(view.getSourceSql());
+
+        // 2026-12-03：本次采集使用的字段映射版本号。
+        // 每条写入/更新的记录都会打上这个版次，供记录列表筛选与开放接口按版次分发。
+        // 视图上为空时按 V1 处理（与建表 DEFAULT 1 一致）。
+        final Integer mappingVer = view.getMappingVersion() == null ? Integer.valueOf(1) : view.getMappingVersion();
         int total = rows != null ? rows.size() : 0;
         int inserted = 0;
         int updated = 0;
@@ -243,6 +391,11 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
 
                 MdmRecord exist = mdmRecordDao.findRecordByCode(code);
                 if (exist != null) {
+                    // 2026-12-03：更新前先快照（存旧值 + 旧版次）。
+                    // 这样一旦映射升版重新采集，仍能按历史版次回查上一版的数据，
+                    // 而不是被静默覆盖（此前采集更新完全不生成快照）。
+                    snapshotForCollect(exist, operator);
+
                     MdmRecord upd = new MdmRecord();
                     upd.setId(exist.getId());
                     upd.setDomainId(view.getDomainId());
@@ -253,6 +406,9 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
                     upd.setIsGolden(exist.getIsGolden() == null ? "N" : exist.getIsGolden());
                     upd.setSource(view.getViewName());
                     upd.setDataSource("COLLECT");
+                    // 打上当前映射版次，便于按版次筛选与开放接口分发
+                    upd.setMappingVersion(mappingVer);
+                    upd.setUpdateBy(operator);
                     mdmRecordDao.updateRecord(upd);
                     updated++;
                 } else {
@@ -266,17 +422,37 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
                     ins.setSource(view.getViewName());
                     ins.setDataSource("COLLECT");
                     ins.setVersion(1);
+                    ins.setMappingVersion(mappingVer);
+                    ins.setCreateBy(operator);
+                    ins.setUpdateBy(operator);
                     mdmRecordDao.insertRecord(ins);
                     inserted++;
                 }
             } catch (Exception e) {
                 failed++;
-                log.warn("采集单行失败, sourceViewId={}, 原因: {}", sourceViewId, e.getMessage());
+                // 同一批里往往多行是同一个原因（如编码规则缺失、字段超长），
+                // 只把首条打成 warn，其余降到 debug，避免日志被同一个错误刷屏
+                if (failed == 1) {
+                    log.warn("采集单行失败(首条, 后续同类只记 debug), sourceViewId={}, 原因: {}",
+                            sourceViewId, e.getMessage());
+                } else {
+                    log.debug("采集单行失败, sourceViewId={}, 原因: {}", sourceViewId, e.getMessage());
+                }
             }
         }
 
         long cost = System.currentTimeMillis() - start;
-        String status = failed > 0 ? "PARTIAL" : "SUCCESS";
+        // 2026-12-02：区分「全失败」与「部分成功」。
+        // 原实现只要 failed>0 就标 PARTIAL，即使 inserted/updated 都是 0 ——
+        // 接口仍返回 success=true，用户看到「抽取完成」以为写入成功。
+        String status;
+        if (failed == 0) {
+            status = "SUCCESS";
+        } else if (inserted + updated == 0) {
+            status = "FAILED";
+        } else {
+            status = "PARTIAL";
+        }
 
         // 回写视图同步状态 + 记一条同步日志
         try {
@@ -296,6 +472,13 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
         result.put("failedRows", failed);
         result.put("status", status);
         result.put("costMs", cost);
+        // 2026-12-02：未映射 recordName 时后端会用编码兜底填名称，
+        // 导致列表和详情里「名称」看起来等于「编码」，容易被当成程序 bug。
+        // 这里显式回一个 warning，让前端能提示用户补映射。
+        if (!hasNameMapping) {
+            result.put("warning", "该采集视图未映射 recordName 字段，"
+                    + "写入的记录名称将使用编码填充。如需真实名称，请在「字段映射」中补充 recordName。");
+        }
 
         // 记录同步日志（前端「同步日志」入口依赖它）
         try {
@@ -309,6 +492,9 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
             syncLog.setFailedRows((long) failed);
             syncLog.setStatus(status);
             syncLog.setOperator(operator);
+            // 2026-12-01：同步日志同时写审计字段（表里有 CREATE_BY/UPDATE_BY）
+            syncLog.setCreateBy(operator);
+            syncLog.setUpdateBy(operator);
             // 实体里这两个字段是 String，统一格式化成 yyyy-MM-dd HH:mm:ss
             java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
             syncLog.setStartTime(fmt.format(new java.util.Date(start)));
@@ -321,6 +507,60 @@ public class MdmSourceViewServiceImpl implements MdmSourceViewService {
         log.info("采集完成, sourceViewId={}, 读取={}, 新增={}, 更新={}, 失败={}, 耗时={}ms",
                 sourceViewId, total, inserted, updated, failed, cost);
         return result;
+    }
+
+    @Override
+    public java.util.List<MdmMappingVersion> listMappingVersions(Long sourceViewId) {
+        java.util.List<MdmMappingVersion> list =
+                mdmSourceViewDao.findMappingVersionsByViewId(sourceViewId);
+        return list != null ? list : java.util.Collections.emptyList();
+    }
+
+    @Override
+    public MdmMappingVersion getMappingVersion(Long sourceViewId, Integer versionNo) {
+        if (sourceViewId == null || versionNo == null) {
+            return null;
+        }
+        return mdmSourceViewDao.findMappingVersion(sourceViewId, versionNo);
+    }
+
+    /**
+     * 采集更新前生成版本快照（2026-12-03 新增）。
+     *
+     * <p><b>为什么需要</b>：采集是「按 recordCode upsert」，同一条记录第二次采集会被直接覆盖。
+     * 原实现不生成快照 —— 一旦映射配错或重跑，上一版采集的数据永久丢失，无法回退。</p>
+     *
+     * <p><b>与映射版次的关系</b>：快照记录的是<b>覆盖前</b>的内容与<b>覆盖前</b>的
+     * {@code mappingVersion}。因此查「mappingVersion = N 的数据」时：
+     * 主表命中当前版；历史版则回查本表拿 N 版时的内容。</p>
+     *
+     * <p>写快照失败不阻断采集（后续行仍可继续），但会记 error 日志 ——
+     * 数据可比快照更重要，不能因为留痕失败而整批放弃。</p>
+     *
+     * @param old      被覆盖前的记录
+     * @param operator 操作人
+     */
+    private void snapshotForCollect(MdmRecord old, String operator) {
+        if (old == null || old.getId() == null) {
+            return;
+        }
+        try {
+            MdmRecordVersion ver = new MdmRecordVersion();
+            ver.setRecordId(old.getId());
+            ver.setVersionNo(old.getVersion() == null ? 1 : old.getVersion());
+            ver.setChangeType("COLLECT_UPDATE");
+            ver.setChangeUser(operator);
+            ver.setDescription("采集更新前快照（映射版本 V"
+                    + (old.getMappingVersion() == null ? 1 : old.getMappingVersion()) + "）");
+            ver.setAttributesJson(old.getAttributesJson());
+            // 关键：存覆盖前所属的映射版次，用于按历史版次回查
+            ver.setMappingVersion(old.getMappingVersion() == null ? Integer.valueOf(1) : old.getMappingVersion());
+            ver.setCreateBy(operator);
+            ver.setUpdateBy(operator);
+            mdmRecordDao.insertVersion(ver);
+        } catch (Exception e) {
+            log.error("采集快照写入失败, recordId={}, 原因: {}", old.getId(), e.getMessage(), e);
+        }
     }
 
     /**

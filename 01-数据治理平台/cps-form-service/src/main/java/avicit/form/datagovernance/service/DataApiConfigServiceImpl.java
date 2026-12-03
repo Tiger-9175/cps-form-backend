@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.DataGovernanceConstants;
 import avicit.form.datagovernance.common.DataGovernanceException;
 import avicit.form.datagovernance.common.MapUtils;
@@ -37,6 +38,7 @@ import java.util.Map;
  * @since 2026-07-28
  */
 @Service
+@DS("lcqd")
 public class DataApiConfigServiceImpl
         extends BaseServiceImpl<DataApiConfigDao, DataApiConfig>
         implements IDataApiConfigService {

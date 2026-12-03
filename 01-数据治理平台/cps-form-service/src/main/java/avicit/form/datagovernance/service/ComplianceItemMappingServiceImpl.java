@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.ComplianceItemMappingMapper;
 import avicit.form.datagovernance.entity.ComplianceItemMapping;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+
+@DS("lcqd")
 public class ComplianceItemMappingServiceImpl extends BaseServiceImpl<ComplianceItemMappingMapper, ComplianceItemMapping> implements IComplianceItemMappingService {
 
     @Override

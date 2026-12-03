@@ -71,7 +71,8 @@ public class MdmOpenApiController {
                                                          @RequestParam(defaultValue = "1") Integer pageNum,
                                                          @RequestParam(defaultValue = "20") Integer pageSize,
                                                          @RequestParam(required = false) String keyword,
-                                                         @RequestParam(required = false) String status) {
+                                                         @RequestParam(required = false) String status,
+                                        @RequestParam(required = false) Integer mappingVersion) {
         try {
             MdmDomain domain = findDomainByCode(domainCode);
             if (domain == null) {
@@ -86,7 +87,7 @@ public class MdmOpenApiController {
             int pn = pageNum == null || pageNum < 1 ? 1 : pageNum;
             int ps = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 500);
 
-            List<MdmRecord> all = mdmRecordService.listRecords(domain.getId(), keyword, status);
+            List<MdmRecord> all = mdmRecordService.listRecords(domain.getId(), keyword, status, mappingVersion);
             if (all == null) {
                 all = Collections.emptyList();
             }
@@ -133,7 +134,7 @@ public class MdmOpenApiController {
             if (!isDomainOpen(domain)) {
                 return ApiResponse.fail("主数据域「" + domain.getDomainName() + "」已停用，开放接口不可用");
             }
-            List<MdmRecord> all = mdmRecordService.listRecords(domain.getId(), recordCode, null);
+            List<MdmRecord> all = mdmRecordService.listRecords(domain.getId(), recordCode, null, null);
             MdmRecord hit = null;
             if (all != null) {
                 for (MdmRecord r : all) {
@@ -219,6 +220,8 @@ public class MdmOpenApiController {
         view.put("isGolden", r.getIsGolden());
         view.put("source", r.getSource());
         view.put("updateTime", r.getUpdateTime());
+        // 2026-12-03：返回该数据由哪版字段映射产生，消费方可据此判断数据口径是否变化
+        view.put("mappingVersion", r.getMappingVersion());
 
         Map<String, Object> attrs = new LinkedHashMap<>();
         String json = r.getAttributesJson();

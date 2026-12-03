@@ -33,8 +33,41 @@ public class ResultQueryFilterGuard {
     /** 允许排序的固定安全列（物理列名，非用户可控；大小写不敏感匹配） */
     public static final Set<String> SAFE_ORDER_COLUMNS = Collections.unmodifiableSet(
             new HashSet<String>(Arrays.asList(
-                    "ID", "RESULT_CODE", "RESULT_NAME", "YEAR_NO", "OWNER_USER", "OWNER_ORG",
-                    "TAGS_TEXT", "STATUS", "PUBLISH_TIME", "CREATE_TIME", "UPDATE_TIME")));
+                    "ID", "RESULT_CODE", "RESULT_NAME", "CATEGORY_CODE", "CATEGORY_NAME",
+                    "YEAR_NO", "OWNER_USER", "OWNER_ORG", "TAGS_TEXT", "STATUS",
+                    "PUBLISH_TIME", "CREATE_TIME", "UPDATE_TIME")));
+
+    /**
+     * 固定安全列的「归一化」形态：去掉下划线等非字母数字并大写。
+     *
+     * <p>前端 vxe-table 传回的是驼峰列键（{@code resultCode / updateTime}），
+     * 与物理列名（{@code RESULT_CODE / UPDATE_TIME}）不同形；这里与
+     * {@code ResultQuerySqlBuilder.normalizeKey} 保持同一口径后再匹配。</p>
+     */
+    private static final Set<String> SAFE_ORDER_NORMALIZED = normalizeAll(SAFE_ORDER_COLUMNS);
+
+    private static Set<String> normalizeAll(Set<String> src) {
+        Set<String> out = new HashSet<String>();
+        for (String c : src) {
+            out.add(normalizeKey(c));
+        }
+        return Collections.unmodifiableSet(out);
+    }
+
+    /** 列键归一化：仅保留字母数字并大写（与 SQL 构造器一致） */
+    private static String normalizeKey(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = Character.toUpperCase(s.charAt(i));
+            if (Character.isLetterOrDigit(c)) {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
 
     /** 允许的过滤操作符 */
     public static final Set<String> ALLOWED_OPS = Collections.unmodifiableSet(
@@ -104,10 +137,14 @@ public class ResultQueryFilterGuard {
     }
 
     /**
-     * 校验排序字段是否合法（固定安全列 ∪ 可筛选字段键）。
+     * 校验排序字段是否合法（固定安全列 ∪ 启用字段键）。
+     *
+     * <p>排序不再限定「可筛选」字段：列表列只要类型可排序就应能点表头，
+     * 是否可排序由前端列定义决定；动态字段键最终只作为 SQL 绑定参数使用，
+     * 并由 {@link SqlIdentifierValidator} 做字符级校验，不存在拼接注入风险。</p>
      *
      * @param orderBy          排序目标（可为空，空表示使用默认排序）
-     * @param allowedFieldKeys 允许的字段键白名单
+     * @param allowedFieldKeys 允许的字段键白名单（该分类全部启用字段）
      * @throws ResultShareException 校验不通过
      */
     public static void assertOrderByAllowed(String orderBy, Set<String> allowedFieldKeys) {
@@ -116,11 +153,12 @@ public class ResultQueryFilterGuard {
         }
         String col = orderBy.trim();
         SqlIdentifierValidator.validate(col);
-        // 固定安全列：大小写不敏感
-        if (SAFE_ORDER_COLUMNS.contains(col.toUpperCase())) {
+        // 固定安全列：兼容 RESULT_CODE 与 resultCode 两种写法
+        if (SAFE_ORDER_COLUMNS.contains(col.toUpperCase())
+                || SAFE_ORDER_NORMALIZED.contains(normalizeKey(col))) {
             return;
         }
-        // 可筛选字段键：精确匹配（fieldKey 恒为小写 field_%04d）
+        // 启用字段键：精确匹配（fieldKey 恒为小写 field_%04d）
         if (allowedFieldKeys != null && allowedFieldKeys.contains(col)) {
             return;
         }

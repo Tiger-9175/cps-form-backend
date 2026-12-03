@@ -79,10 +79,19 @@ public class ResultQueryServiceImpl
     public PageResult<Map<String, Object>> pageDynamic(ResultQueryRequest request) {
         ResultQueryRequest req = request == null ? new ResultQueryRequest() : request;
 
-        // 1) 白名单校验（字段键 / 操作符 / 排序）
-        Set<String> allowedKeys = fieldDefService.filterableKeys(req.getCategoryId());
-        ResultQueryFilterGuard.assertFiltersAllowed(req.getFilters(), allowedKeys);
-        ResultQueryFilterGuard.assertOrderByAllowed(req.getOrderBy(), allowedKeys);
+        // 1) 字段集合：过滤白名单（仅 isFilterable）与排序白名单（全部启用字段）同源派生
+        List<ResultFieldDef> enabledDefs = loadEnabledFieldDefs(req.getCategoryId());
+        Set<String> filterableKeys = new LinkedHashSet<String>();
+        Set<String> enabledKeys = new LinkedHashSet<String>();
+        for (ResultFieldDef d : enabledDefs) {
+            enabledKeys.add(d.getFieldKey());
+            if ("1".equals(d.getIsFilterable())) {
+                filterableKeys.add(d.getFieldKey());
+            }
+        }
+        ResultQueryFilterGuard.assertFiltersAllowed(req.getFilters(), filterableKeys);
+        // ★ 排序不限定「可筛选」：表头可排序的列（TEXT/NUMBER/DATE/DATETIME/SELECT）都能排
+        ResultQueryFilterGuard.assertOrderByAllowed(req.getOrderBy(), enabledKeys);
 
         // 2) 分类子树（选中父分类时含子分类成果）
         Set<Long> subtree = null;
@@ -96,7 +105,6 @@ public class ResultQueryServiceImpl
         }
 
         // 3) 构造查询条件：字段类型决定值列（NUMBER→VALUE_NUM / DATE→VALUE_DATE / 其余→VALUE_TEXT）
-        List<ResultFieldDef> enabledDefs = loadEnabledFieldDefs(req.getCategoryId());
         Map<String, String> fieldTypes = toFieldTypes(enabledDefs);
         List<ResultQuerySqlBuilder.SortSpec> defaultSorts = toDefaultSorts(req.getCategoryId(), enabledDefs);
         List<Long> categoryIds = (subtree == null) ? null : new ArrayList<Long>(subtree);

@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.*;
 import avicit.form.datagovernance.entity.*;
@@ -10,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+
+@DS("lcqd")
 public class LogicalModelService extends BaseServiceImpl<LogicalModelMapper, LogicalModel> implements ILogicalModelService {
 
     @Autowired

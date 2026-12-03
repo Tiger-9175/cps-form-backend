@@ -36,6 +36,10 @@ public class MdmSourceView {
     /** 定时表达式 */
     private String cronExpression;
 
+    /** 字段映射版本号（该视图当前生效的映射是第几版） */
+    private Integer mappingVersion;
+
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -113,4 +117,7 @@ public class MdmSourceView {
 
     public String getCronExpression() { return cronExpression; }
     public void setCronExpression(String cronExpression) { this.cronExpression = cronExpression; }
+
+    public Integer getMappingVersion() { return mappingVersion; }
+    public void setMappingVersion(Integer mappingVersion) { this.mappingVersion = mappingVersion; }
 }

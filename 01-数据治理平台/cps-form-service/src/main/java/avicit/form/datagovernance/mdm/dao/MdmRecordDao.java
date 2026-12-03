@@ -19,7 +19,8 @@ public interface MdmRecordDao {
 
     List<MdmRecord> findRecords(@Param("domainId") Long domainId,
                                 @Param("keyword") String keyword,
-                                @Param("status") String status);
+                                @Param("status") String status,
+                                @Param("mappingVersion") Integer mappingVersion);
 
     MdmRecord findRecordById(@Param("id") Long id);
 
@@ -60,4 +61,18 @@ public interface MdmRecordDao {
      * @return 受影响行数
      */
     int markMerged(@Param("recordId") Long recordId, @Param("targetId") Long targetId);
+
+    /**
+     * 按历史字段映射版次查快照中的记录（2026-12-03）。
+     *
+     * <p>主表只留当前版次；被更高版次重采后，旧版内容只存在于
+     * {@code DG_MDM_RECORD_VERSION} 的 COLLECT_UPDATE 快照里。
+     * 本方法取「每条记录在该版次下的最后一条快照」，用于「等于某版」的历史查询。</p>
+     *
+     * @param domainId       主数据域（可空，空则跨域）
+     * @param mappingVersion 目标映射版次
+     * @return 还原后的记录列表
+     */
+    List<MdmRecord> findRecordsFromSnapshot(@Param("domainId") Long domainId,
+                                           @Param("mappingVersion") Integer mappingVersion);
 }

@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.mdm.service;
 
+import avicit.form.datagovernance.mdm.util.MdmUserContext;
 import avicit.form.datagovernance.entity.TableBusinessMeta;
 import avicit.form.datagovernance.service.DataPreviewService;
 import avicit.form.datagovernance.service.TableBusinessMetaService;
@@ -78,6 +79,12 @@ public class MdmDomainServiceImpl implements MdmDomainService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MdmDomain createDomain(MdmDomain domain) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        if (domain.getCreateBy() == null || domain.getCreateBy().trim().isEmpty()) {
+            domain.setCreateBy(_op);
+        }
+        domain.setUpdateBy(_op);
         log.info("创建主数据域, domainCode={}", domain.getDomainCode());
         MdmDomain existing = mdmDomainDao.findDomainByCode(domain.getDomainCode());
         if (existing != null) {
@@ -89,6 +96,9 @@ public class MdmDomainServiceImpl implements MdmDomainService {
 
     @Override
     public MdmDomain updateDomain(MdmDomain domain) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        domain.setUpdateBy(_op);
         log.info("更新主数据域, id={}", domain.getId());
         mdmDomainDao.updateDomain(domain);
         return domain;
@@ -114,6 +124,12 @@ public class MdmDomainServiceImpl implements MdmDomainService {
 
     @Override
     public MdmAttributeDef createAttribute(MdmAttributeDef attr) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        if (attr.getCreateBy() == null || attr.getCreateBy().trim().isEmpty()) {
+            attr.setCreateBy(_op);
+        }
+        attr.setUpdateBy(_op);
         log.info("创建属性定义, attrName={}, domainId={}", attr.getAttrName(), attr.getDomainId());
         if (attr.getSourceType() == null || attr.getSourceType().isEmpty()) {
             attr.setSourceType("MANUAL");
@@ -124,6 +140,9 @@ public class MdmDomainServiceImpl implements MdmDomainService {
 
     @Override
     public MdmAttributeDef updateAttribute(MdmAttributeDef attr) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        attr.setUpdateBy(_op);
         log.info("更新属性定义, id={}", attr.getId());
         MdmAttributeDef existing = mdmDomainDao.findAttributeById(attr.getId());
         if (existing != null && "META_TABLE".equalsIgnoreCase(existing.getSourceType())) {
@@ -242,6 +261,12 @@ public class MdmDomainServiceImpl implements MdmDomainService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public MdmCodeRule saveCodeRule(MdmCodeRule rule) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        if (rule.getCreateBy() == null || rule.getCreateBy().trim().isEmpty()) {
+            rule.setCreateBy(_op);
+        }
+        rule.setUpdateBy(_op);
         log.info("保存编码规则, domainId={}", rule.getDomainId());
         if (rule.getRuleType() == null || rule.getRuleType().isEmpty()) {
             rule.setRuleType("AUTO");
@@ -258,6 +283,9 @@ public class MdmDomainServiceImpl implements MdmDomainService {
 
     @Override
     public MdmCodeRule updateCodeRule(MdmCodeRule rule) {
+        // 2026-12-01：写入审计字段（表里有列但此前从未赋值）
+        String _op = MdmUserContext.currentUser();
+        rule.setUpdateBy(_op);
         log.info("更新编码规则, id={}", rule.getId());
         if (rule.getRuleType() == null || rule.getRuleType().isEmpty()) {
             rule.setRuleType("AUTO");

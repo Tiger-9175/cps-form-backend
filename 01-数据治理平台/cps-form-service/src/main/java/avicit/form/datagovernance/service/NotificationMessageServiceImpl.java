@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.NotificationMessageMapper;
 import avicit.form.datagovernance.entity.NotificationMessage;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
  * @since 2026-07-28
  */
 @Service
+@DS("lcqd")
 public class NotificationMessageServiceImpl
         extends BaseServiceImpl<NotificationMessageMapper, NotificationMessage>
         implements INotificationMessageService {

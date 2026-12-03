@@ -2,6 +2,7 @@ package avicit.form.datagovernance.mdm.rest;
 
 import avicit.form.datagovernance.common.ApiResponse;
 import avicit.form.datagovernance.mdm.entity.MdmFieldMapping;
+import avicit.form.datagovernance.mdm.entity.MdmMappingVersion;
 import avicit.form.datagovernance.mdm.entity.MdmSourceView;
 import avicit.form.datagovernance.mdm.entity.MdmSyncLog;
 import avicit.form.datagovernance.mdm.service.MdmSourceViewService;
@@ -175,6 +176,44 @@ public class MdmSourceViewController {
         } catch (Exception e) {
             log.error("查询同步日志失败", e);
             return ApiResponse.fail(e.getMessage());
+        }
+    }
+
+    /**
+     * 字段映射版本列表（2026-12-03）。
+     *
+     * <p>每次映射内容实际变更都会升版留档，本端点返回历史版本，
+     * 用于回答「上一版映射包含哪些字段」「什么时候改的、谁改的」。</p>
+     *
+     * <p>列表不返回 mappingsJson（CLOB），完整配置请调详情端点。</p>
+     */
+    @GetMapping("/{sourceViewId}/mapping-versions")
+    public ApiResponse<?> listMappingVersions(@PathVariable Long sourceViewId) {
+        try {
+            return ApiResponse.success(sourceViewService.listMappingVersions(sourceViewId));
+        } catch (Exception e) {
+            log.error("查询字段映射版本列表失败, sourceViewId={}", sourceViewId, e);
+            return ApiResponse.fail("查询失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 指定版次的完整映射配置（含 mappingsJson）。
+     *
+     * <p>用于「对比某一版映射与当前映射的差异」。</p>
+     */
+    @GetMapping("/{sourceViewId}/mapping-versions/{versionNo}")
+    public ApiResponse<?> getMappingVersion(@PathVariable Long sourceViewId,
+                                            @PathVariable Integer versionNo) {
+        try {
+            MdmMappingVersion ver = sourceViewService.getMappingVersion(sourceViewId, versionNo);
+            if (ver == null) {
+                return ApiResponse.fail("版本不存在：V" + versionNo);
+            }
+            return ApiResponse.success(ver);
+        } catch (Exception e) {
+            log.error("查询字段映射版本失败, sourceViewId={}, versionNo={}", sourceViewId, versionNo, e);
+            return ApiResponse.fail("查询失败：" + e.getMessage());
         }
     }
 }

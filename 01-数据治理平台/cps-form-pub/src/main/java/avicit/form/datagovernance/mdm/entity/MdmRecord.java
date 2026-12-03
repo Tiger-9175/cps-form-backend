@@ -38,6 +38,17 @@ public class MdmRecord {
     /** 合并后指向的黄金记录 ID；非空表示该记录已被合并（软删除） */
     private Long mergedInto;
 
+    // ===== 2026-12-01 补：审计字段（CREATE_BY/UPDATE_BY/CREATE_TIME/UPDATE_TIME 表里一直存在）=====
+    /** 创建人 */
+    private String createBy;
+    /** 更新人 */
+    private String updateBy;
+
+    /** 该数据由哪版字段映射产生（对应 SourceView.mappingVersion） */
+    private Integer mappingVersion;
+
+
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -101,4 +112,13 @@ public class MdmRecord {
     public Long getMergedInto() { return mergedInto; }
     public void setMergedInto(Long mergedInto) { this.mergedInto = mergedInto; }
 
+
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+
+    public String getUpdateBy() { return updateBy; }
+    public void setUpdateBy(String updateBy) { this.updateBy = updateBy; }
+
+    public Integer getMappingVersion() { return mappingVersion; }
+    public void setMappingVersion(Integer mappingVersion) { this.mappingVersion = mappingVersion; }
 }

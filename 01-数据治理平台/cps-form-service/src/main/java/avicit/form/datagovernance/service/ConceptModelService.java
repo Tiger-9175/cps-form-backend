@@ -1,5 +1,6 @@
 package avicit.form.datagovernance.service;
 
+import com.baomidou.dynamic.datasource.annotation.DS;
 import avicit.form.datagovernance.common.DataGovernanceException;
 import avicit.form.datagovernance.common.base.BaseServiceImpl;
 import avicit.form.datagovernance.dao.ConceptModelMapper;
@@ -14,6 +15,8 @@ import java.util.List;
 import java.util.Objects;
 
 @Service
+
+@DS("lcqd")
 public class ConceptModelService extends BaseServiceImpl<ConceptModelMapper, ConceptModel> implements IConceptModelService {
 
     @Autowired

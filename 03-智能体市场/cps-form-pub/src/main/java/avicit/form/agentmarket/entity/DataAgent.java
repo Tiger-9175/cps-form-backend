@@ -103,6 +103,14 @@ public class DataAgent extends BaseEntity {
      */
     private Boolean chatEnabled;
 
+    /**
+     * 平台内对话是否允许上传附件（对应 ALLOW_ATTACHMENT，Y/N）。
+     *
+     * <p>由管理员按智能体人工配置：部分 Dify 工作流以「上传文档」作为起始输入，
+     * 不允许上传时前端不展示上传入口，后端也会拒绝附件请求。</p>
+     */
+    private Boolean allowAttachment;
+
     public String getAgentCode() { return agentCode; }
     public void setAgentCode(String agentCode) { this.agentCode = agentCode; }
 
@@ -174,4 +182,7 @@ public class DataAgent extends BaseEntity {
 
     public Boolean getChatEnabled() { return chatEnabled; }
     public void setChatEnabled(Boolean chatEnabled) { this.chatEnabled = chatEnabled; }
+
+    public Boolean getAllowAttachment() { return allowAttachment; }
+    public void setAllowAttachment(Boolean allowAttachment) { this.allowAttachment = allowAttachment; }
 }

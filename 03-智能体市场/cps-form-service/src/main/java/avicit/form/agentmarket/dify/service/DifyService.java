@@ -1,6 +1,7 @@
 package avicit.form.agentmarket.dify.service;
 
 import avicit.form.agentmarket.dify.config.DifyConfig;
+import avicit.form.agentmarket.dto.AgentChatAttachment;
 import org.springframework.stereotype.Service;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
@@ -44,6 +45,14 @@ public class DifyService {
      * 或环境变量 {@code DIFY_READ_TIMEOUT_MS} 覆盖。建连超时不走这个开关。</p>
      */
     private static final int READ_TIMEOUT_MS = resolveReadTimeout();
+
+    /**
+     * 附件上传超时（毫秒）。
+     *
+     * <p>与对话不同：上传是「一锤子」请求，长时间无响应通常意味着网络/Dify 侧异常，
+     * 因此保留有限超时，避免前端一直转圈。</p>
+     */
+    private static final int UPLOAD_TIMEOUT_MS = 120000;
 
     /** 解析读超时配置，非法值一律回落到 0（不限制） */
     private static int resolveReadTimeout() {
@@ -168,6 +177,22 @@ public class DifyService {
     public DifyStreamResult streamChat(String appKey, String baseUrl, String question,
                                        String difyConversationId, String userId,
                                        java.util.function.Consumer<String> onChunk) {
+        return streamChat(appKey, baseUrl, question, null, difyConversationId, userId, onChunk);
+    }
+
+    /**
+     * 流式调用 Dify（带附件）。
+     *
+     * <p>附件先经 {@link #uploadFile} 上传到 Dify，这里只携带
+     * {@code files[].upload_file_id}（transfer_method=local_file），
+     * 由 Dify 侧关联到本次消息 —— 平台不保存文件内容。</p>
+     *
+     * @param attachments 本轮附件，可空；为空时与无附件版本完全一致
+     */
+    public DifyStreamResult streamChat(String appKey, String baseUrl, String question,
+                                       List<AgentChatAttachment> attachments,
+                                       String difyConversationId, String userId,
+                                       java.util.function.Consumer<String> onChunk) {
         HttpURLConnection conn = null;
         BufferedReader reader = null;
         DifyStreamResult result = new DifyStreamResult();
@@ -199,6 +224,7 @@ public class DifyService {
             if (difyConversationId != null && !difyConversationId.trim().isEmpty()) {
                 payload.put("conversation_id", difyConversationId.trim());
             }
+            applyAttachments(payload, attachments);
 
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload.toJSONString().getBytes("UTF-8"));
@@ -509,6 +535,17 @@ public class DifyService {
      */
     public Map<String, Object> chatBlocking(String appKey, String baseUrl, String question,
                                             String difyConversationId, String userId) {
+        return chatBlocking(appKey, baseUrl, question, null, difyConversationId, userId);
+    }
+
+    /**
+     * 阻塞模式（带附件）：流式不可用时的兜底，同样把附件交给 Dify。
+     *
+     * @param attachments 本轮附件，可空
+     */
+    public Map<String, Object> chatBlocking(String appKey, String baseUrl, String question,
+                                            List<AgentChatAttachment> attachments,
+                                            String difyConversationId, String userId) {
         HttpURLConnection conn = null;
         String endpoint = null;
         try {
@@ -527,7 +564,7 @@ public class DifyService {
             // 耗时由模型侧决定，平台不再设置时间上限
             conn.setReadTimeout(READ_TIMEOUT_MS);
 
-            String requestBody = buildRequestBody(question, difyConversationId, userId);
+            String requestBody = buildRequestBody(question, attachments, difyConversationId, userId);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(requestBody.getBytes("UTF-8"));
                 os.flush();
@@ -574,7 +611,8 @@ public class DifyService {
         }
     }
 
-    private String buildRequestBody(String question, String difyConversationId, String userId) {
+    private String buildRequestBody(String question, List<AgentChatAttachment> attachments,
+                                    String difyConversationId, String userId) {
         JSONObject payload = new JSONObject(true);
         payload.put("inputs", new JSONObject());
         payload.put("query", question == null ? "" : question);
@@ -583,7 +621,147 @@ public class DifyService {
         if (difyConversationId != null && !difyConversationId.trim().isEmpty()) {
             payload.put("conversation_id", difyConversationId.trim());
         }
+        applyAttachments(payload, attachments);
         return payload.toJSONString();
+    }
+
+    /**
+     * 把附件写入请求体 {@code files} 数组（Dify chat-messages 的约定格式）。
+     *
+     * <p>格式：{@code [{type, transfer_method:"local_file", upload_file_id}]}，
+     * 其中 type 按扩展名推断（image/audio/video/document），
+     * 与 Dify 工作流里定义的变量类型对齐。</p>
+     */
+    private void applyAttachments(JSONObject payload, List<AgentChatAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return;
+        }
+        JSONArray files = new JSONArray();
+        for (AgentChatAttachment item : attachments) {
+            if (item == null || item.getUploadFileId() == null || item.getUploadFileId().trim().isEmpty()) {
+                continue;
+            }
+            JSONObject file = new JSONObject(true);
+            file.put("type", resolveDifyFileType(item.getFileName()));
+            file.put("transfer_method", "local_file");
+            file.put("upload_file_id", item.getUploadFileId().trim());
+            files.add(file);
+        }
+        if (!files.isEmpty()) {
+            payload.put("files", files);
+        }
+    }
+
+    /** 按扩展名推断 Dify 附件类型（document / image / audio / video） */
+    static String resolveDifyFileType(String fileName) {
+        String ext = "";
+        if (fileName != null) {
+            int dot = fileName.lastIndexOf('.');
+            if (dot >= 0 && dot < fileName.length() - 1) {
+                ext = fileName.substring(dot + 1).toLowerCase();
+            }
+        }
+        if ("png".equals(ext) || "jpg".equals(ext) || "jpeg".equals(ext) || "gif".equals(ext)
+                || "webp".equals(ext) || "svg".equals(ext) || "bmp".equals(ext)) {
+            return "image";
+        }
+        if ("mp3".equals(ext) || "m4a".equals(ext) || "wav".equals(ext)
+                || "amr".equals(ext) || "mpga".equals(ext) || "ogg".equals(ext)) {
+            return "audio";
+        }
+        if ("mp4".equals(ext) || "mov".equals(ext) || "mpeg".equals(ext) || "webm".equals(ext)) {
+            return "video";
+        }
+        return "document";
+    }
+
+    /**
+     * 上传附件到 Dify（{@code POST /files/upload}，multipart/form-data）。
+     *
+     * <p>平台只做即时中转，不落本地磁盘：Dify 返回的 file id 随后随提问提交，
+     * 由 Dify 负责持久化与后续引用。</p>
+     *
+     * @return {uploadFileId, fileName, fileType, size}
+     */
+    public Map<String, Object> uploadFile(String appKey, String baseUrl, String fileName,
+                                          String contentType, byte[] content, String userId) {
+        HttpURLConnection conn = null;
+        String endpoint = null;
+        try {
+            String resolvedBaseUrl = resolveBaseUrl(baseUrl);
+            endpoint = resolvedBaseUrl + "/files/upload";
+            URL url = new URL(endpoint);
+            conn = (HttpURLConnection) url.openConnection();
+            prepareConnection(conn);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Authorization", "Bearer " + appKey);
+            String boundary = "----CpsAgentUpload" + System.currentTimeMillis();
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(UPLOAD_TIMEOUT_MS);
+
+            byte[] body = buildMultipartBody(boundary, fileName, contentType, content, userId);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+                os.flush();
+            }
+
+            int code = conn.getResponseCode();
+            if (code != 200 && code != 201) {
+                String err = readQuietly(conn.getErrorStream());
+                throw new RuntimeException("Dify 文件上传失败（HTTP " + code + "）"
+                        + (err.isEmpty() ? "" : "：" + err));
+            }
+
+            String text = readResponse(conn.getInputStream());
+            JSONObject json = JSON.parseObject(text);
+            String fileId = json == null ? null : json.getString("id");
+            if (fileId == null || fileId.trim().isEmpty()) {
+                throw new RuntimeException("Dify 文件上传成功但未返回文件 ID：" + text);
+            }
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("uploadFileId", fileId);
+            result.put("fileName", json.getString("name") == null || json.getString("name").isEmpty()
+                    ? fileName : json.getString("name"));
+            result.put("fileType", resolveDifyFileType(fileName));
+            result.put("size", json.getLongValue("size"));
+            return result;
+        } catch (Exception e) {
+            throw new RuntimeException(buildCallFailureMessage("上传附件到 Dify 失败", endpoint, baseUrl, e), e);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** 构造上传附件的 multipart 请求体（user 字段 + file 文件段） */
+    private byte[] buildMultipartBody(String boundary, String fileName, String contentType,
+                                      byte[] content, String userId) throws IOException {
+        String safeName = (fileName == null || fileName.trim().isEmpty()) ? "file" : fileName.trim();
+        // 头部只允许行内字符：换行/引号必须清理，否则会破坏 Content-Disposition
+        safeName = safeName.replace("\"", "_").replace("\r", " ").replace("\n", " ");
+        String mime = (contentType == null || contentType.trim().isEmpty())
+                ? "application/octet-stream" : contentType.trim();
+        String user = (userId == null || userId.trim().isEmpty()) ? "cps-user" : userId.trim();
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        // user 字段（Dify 必填）
+        out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+        out.write("Content-Disposition: form-data; name=\"user\"\r\n\r\n".getBytes("UTF-8"));
+        out.write(user.getBytes("UTF-8"));
+        out.write("\r\n".getBytes("UTF-8"));
+        // file 字段；文件名同时给出 filename*，保证中文名不乱码
+        out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+        out.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + safeName + "\"; filename*=UTF-8''"
+                + java.net.URLEncoder.encode(safeName, "UTF-8").replace("+", "%20") + "\r\n").getBytes("UTF-8"));
+        out.write(("Content-Type: " + mime + "\r\n\r\n").getBytes("UTF-8"));
+        if (content != null) {
+            out.write(content);
+        }
+        out.write("\r\n".getBytes("UTF-8"));
+        out.write(("--" + boundary + "--\r\n").getBytes("UTF-8"));
+        return out.toByteArray();
     }
 
     private String readResponse(InputStream inputStream) throws IOException {

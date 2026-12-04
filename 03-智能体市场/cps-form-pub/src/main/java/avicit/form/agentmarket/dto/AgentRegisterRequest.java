@@ -55,6 +55,14 @@ public class AgentRegisterRequest {
     /** 智能体访问地址（外部浏览器/新页签模式使用，可空） */
     private String agentUrl;
 
+    /**
+     * 平台内对话是否允许上传附件（可空，默认不允许）。
+     *
+     * <p>面向 EMBED_CHAT 模式：部分 Dify 工作流以附件作为输入，
+     * 需管理员按应用能力人工开启，开启后对话输入区才出现上传入口。</p>
+     */
+    private Boolean allowAttachment;
+
     /** 系统提示词 */
     private String systemPrompt;
 
@@ -105,6 +113,9 @@ public class AgentRegisterRequest {
 
     public String getAgentUrl() { return agentUrl; }
     public void setAgentUrl(String agentUrl) { this.agentUrl = agentUrl; }
+
+    public Boolean getAllowAttachment() { return allowAttachment; }
+    public void setAllowAttachment(Boolean allowAttachment) { this.allowAttachment = allowAttachment; }
 
     public String getSystemPrompt() { return systemPrompt; }
     public void setSystemPrompt(String systemPrompt) { this.systemPrompt = systemPrompt; }

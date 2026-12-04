@@ -241,7 +241,8 @@ public class AgentChatController {
         }
         String question = request == null ? null : request.getQuestion();
         prepareSse(response);
-        agentConversationService.chat(userId, currentUserName(), id, question, response);
+        agentConversationService.chat(userId, currentUserName(), id, question,
+                request == null ? null : request.getAttachments(), response);
     }
 
     /**
@@ -296,8 +297,30 @@ public class AgentChatController {
         try {
             String question = request == null ? null : request.getQuestion();
             return ApiResponse.success(
-                    agentConversationService.chatSync(requireUserId(), currentUserName(), id, question));
+                    agentConversationService.chatSync(requireUserId(), currentUserName(), id, question,
+                            request == null ? null : request.getAttachments()));
         } catch (RuntimeException e) {
+            return ApiResponse.fail(safeMessage(e));
+        }
+    }
+
+    /**
+     * 上传对话附件（multipart/form-data）。
+     *
+     * <p>POST /api/form/agent-chat/files/upload</p>
+     *
+     * <p>平台只做即时中转：带该智能体绑定的 Dify 密钥转发到 {@code /files/upload}，
+     * 返回 Dify 文件 ID 供随后的提问引用（{@code files[].upload_file_id}）。
+     * 是否允许上传由智能体配置 {@code ALLOW_ATTACHMENT} 决定，未开启时直接拒绝；
+     * 前端隐藏入口只是体验，真正的边界在这里。</p>
+     */
+    @PostMapping("/files/upload")
+    public ApiResponse<Map<String, Object>> uploadFile(@RequestParam("agentId") Long agentId,
+                                                       @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        try {
+            return ApiResponse.success(
+                    agentConversationService.uploadAttachment(requireUserId(), agentId, file));
+        } catch (Exception e) {
             return ApiResponse.fail(safeMessage(e));
         }
     }

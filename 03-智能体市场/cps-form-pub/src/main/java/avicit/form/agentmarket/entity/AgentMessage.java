@@ -50,6 +50,14 @@ public class AgentMessage extends BaseEntity {
     /** 失败原因（截断保存） */
     private String errorMsg;
 
+    /**
+     * 提问携带的附件快照（JSON 数组：fileName / uploadFileId / fileType），可空。
+     *
+     * <p>附件本身由 Dify 保存，这里只留可读元数据，用于历史回放时展示
+     * 「这条提问带了哪些文件」，不做文件内容存储。</p>
+     */
+    private String attachments;
+
     /** 软删除标记：0 正常 / 1 已删 */
     private String delFlag;
 
@@ -76,6 +84,9 @@ public class AgentMessage extends BaseEntity {
 
     public String getErrorMsg() { return errorMsg; }
     public void setErrorMsg(String errorMsg) { this.errorMsg = errorMsg; }
+
+    public String getAttachments() { return attachments; }
+    public void setAttachments(String attachments) { this.attachments = attachments; }
 
     public String getDelFlag() { return delFlag; }
     public void setDelFlag(String delFlag) { this.delFlag = delFlag; }

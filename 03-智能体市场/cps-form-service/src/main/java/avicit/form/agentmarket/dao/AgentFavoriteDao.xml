@@ -48,6 +48,7 @@
             a.ACCESS_MODE AS "accessMode",
             CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
                  THEN 1 ELSE 0 END AS "chatEnabled",
+            CASE WHEN a.ALLOW_ATTACHMENT = 'Y' THEN 1 ELSE 0 END AS "allowAttachment",
             a.CAPABILITIES AS "capabilities",
             a.RATING AS "rating",
             a.RATING_COUNT AS "ratingCount",

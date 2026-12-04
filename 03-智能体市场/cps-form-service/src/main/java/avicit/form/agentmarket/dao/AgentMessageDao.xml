@@ -14,11 +14,12 @@
         </selectKey>
         INSERT INTO DG_AGENT_MESSAGE (
             ID, CONVERSATION_ID, AGENT_ID, USER_ID, ROLE, CONTENT,
-            STATUS, COST_MS, ERROR_MSG, DEL_FLAG, CREATE_TIME
+            STATUS, COST_MS, ERROR_MSG, ATTACHMENTS, DEL_FLAG, CREATE_TIME
         ) VALUES (
             #{id}, #{conversationId}, #{agentId, jdbcType=NUMERIC}, #{userId, jdbcType=VARCHAR},
             #{role}, #{content, jdbcType=CLOB},
             #{status, jdbcType=VARCHAR}, #{costMs, jdbcType=NUMERIC}, #{errorMsg, jdbcType=VARCHAR},
+            #{attachments, jdbcType=VARCHAR},
             '0', SYSDATE
         )
     </insert>
@@ -34,6 +35,7 @@
             m.STATUS          AS "status",
             m.COST_MS         AS "costMs",
             m.ERROR_MSG       AS "errorMsg",
+            m.ATTACHMENTS     AS "attachments",
             m.DEL_FLAG        AS "delFlag",
             TO_CHAR(m.CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
         FROM DG_AGENT_MESSAGE m

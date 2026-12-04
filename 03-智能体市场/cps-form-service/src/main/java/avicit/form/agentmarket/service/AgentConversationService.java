@@ -6,6 +6,7 @@ import avicit.form.agentmarket.dao.AgentInvokeLogDao;
 import avicit.form.agentmarket.dao.AgentMarketDao;
 import avicit.form.agentmarket.dao.AgentMessageDao;
 import avicit.form.agentmarket.dify.service.DifyService;
+import avicit.form.agentmarket.dto.AgentChatAttachment;
 import avicit.form.agentmarket.dto.AgentConversationCreateRequest;
 import avicit.form.agentmarket.entity.AgentConversation;
 import avicit.form.agentmarket.entity.AgentInvokeLog;
@@ -17,10 +18,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +56,12 @@ public class AgentConversationService {
 
     /** 失败原因落库截断长度 */
     private static final int MAX_ERROR_LEN = 900;
+
+    /** 单次提问最多携带的附件数（Dify 侧一次消息的 files 数量有限，过多会被拒） */
+    private static final int MAX_ATTACHMENTS = 5;
+
+    /** 单个附件大小上限（Dify 文档类默认 15MB） */
+    private static final long MAX_ATTACHMENT_BYTES = 15L * 1024 * 1024;
 
     @Autowired
     private AgentConversationDao agentConversationDao;
@@ -172,7 +181,7 @@ public class AgentConversationService {
      * </ul>
      */
     public void chat(String userId, String userName, Long conversationId, String question,
-                     HttpServletResponse response) {
+                     List<AgentChatAttachment> attachments, HttpServletResponse response) {
         response.setContentType("text/event-stream;charset=UTF-8");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-cache, no-transform");
@@ -195,11 +204,13 @@ public class AgentConversationService {
         String agentName = null;
 
         try {
-            if (isBlank(question)) {
+            // 附件：只接受「已上传到 Dify 的文件引用」，并受智能体开关约束
+            final List<AgentChatAttachment> files = normalizeAttachments(attachments);
+            if (isBlank(question) && files.isEmpty()) {
                 emit(writer, errorEvent("问题不能为空"));
                 return;
             }
-            final String q = question.trim();
+            final String q = question == null ? "" : question.trim();
             conversation = requireOwned(userId, conversationId);
             agentId = conversation.getAgentId();
             DataAgent agent = agentMarketDao.findById(agentId);
@@ -212,16 +223,21 @@ public class AgentConversationService {
                 emit(writer, errorEvent("该智能体未绑定对话应用（缺少 Dify AppKey），无法在平台内对话"));
                 return;
             }
+            if (!files.isEmpty() && !Boolean.TRUE.equals(agent.getAllowAttachment())) {
+                emit(writer, errorEvent("该智能体未开启附件上传，请移除附件后重试"));
+                return;
+            }
 
-            // 1) 提问先落库：即使后续失败，历史里也能看到用户问过什么
+            // 1) 提问先落库：即使后续失败，历史里也能看到用户问过什么（附件只记元数据）
             AgentMessage userMessage = saveMessage(conversation, userId, AgentMessage.ROLE_USER, q,
-                    AgentMessage.STATUS_SUCCESS, null, null);
+                    AgentMessage.STATUS_SUCCESS, null, null, attachmentsJson(files));
             touchConversation(conversation, null, 1);
 
-            // 2) 首问补标题（默认标题或空标题时），让历史列表可辨识
+            // 2) 首问补标题（默认标题或空标题时），让历史列表可辨识；纯附件提问用文件名兜底
             String title = conversation.getTitle();
             if (isBlank(title) || AgentConversation.DEFAULT_TITLE.equals(title)) {
-                String autoTitle = trimTo(q, MAX_TITLE_LEN);
+                String titleSource = isBlank(q) && !files.isEmpty() ? files.get(0).getFileName() : q;
+                String autoTitle = trimTo(titleSource, MAX_TITLE_LEN);
                 agentConversationDao.rename(conversation.getId(), autoTitle, userId, userId);
                 conversation.setTitle(autoTitle);
             }
@@ -248,7 +264,7 @@ public class AgentConversationService {
             final long[] firstChunkAt = new long[1];
             DifyService.DifyStreamResult result;
             try {
-                result = difyService.streamChat(agent.getDifyAppKey(), agent.getDifyBaseUrl(), q,
+                result = difyService.streamChat(agent.getDifyAppKey(), agent.getDifyBaseUrl(), q, files,
                         conversation.getDifyConversationId(), userId, delta -> {
                             if (firstChunkAt[0] == 0) {
                                 firstChunkAt[0] = System.currentTimeMillis();
@@ -321,10 +337,13 @@ public class AgentConversationService {
      * <p>该接口一次性返回完整回答，仍然正常落库、记调用日志与漏斗事件，
      * 前端在流式失败时可自动改走这里，用户至少能拿到答案。</p>
      */
-    public Map<String, Object> chatSync(String userId, String userName, Long conversationId, String question) {
-        if (question == null || question.trim().isEmpty()) {
+    public Map<String, Object> chatSync(String userId, String userName, Long conversationId, String question,
+                                        List<AgentChatAttachment> attachments) {
+        List<AgentChatAttachment> files = normalizeAttachments(attachments);
+        if ((question == null || question.trim().isEmpty()) && files.isEmpty()) {
             throw new RuntimeException("问题不能为空");
         }
+        String q = question == null ? "" : question.trim();
         AgentConversation conversation = requireOwned(userId, conversationId);
         DataAgent agent = agentMarketDao.findById(conversation.getAgentId());
         if (agent == null) {
@@ -336,13 +355,16 @@ public class AgentConversationService {
         if (agent.getDifyAppKey() == null || agent.getDifyAppKey().trim().isEmpty()) {
             throw new RuntimeException("该智能体未绑定 Dify 应用（缺少 appKey）");
         }
+        if (!files.isEmpty() && !Boolean.TRUE.equals(agent.getAllowAttachment())) {
+            throw new RuntimeException("该智能体未开启附件上传，请移除附件后重试");
+        }
 
         long start = System.currentTimeMillis();
-        saveMessage(conversation, userId, AgentMessage.ROLE_USER, question.trim(),
-                AgentMessage.STATUS_SUCCESS, null, null);
+        saveMessage(conversation, userId, AgentMessage.ROLE_USER, q,
+                AgentMessage.STATUS_SUCCESS, null, null, attachmentsJson(files));
         try {
             Map<String, Object> result = difyService.chatBlocking(agent.getDifyAppKey(), agent.getDifyBaseUrl(),
-                    question.trim(), conversation.getDifyConversationId(), userId);
+                    q, files, conversation.getDifyConversationId(), userId);
             long cost = System.currentTimeMillis() - start;
             String answer = result.get("answer") == null ? "" : String.valueOf(result.get("answer"));
             Object difyConv = result.get("conversationId");
@@ -390,6 +412,17 @@ public class AgentConversationService {
     /** 消息落库（失败不影响主流程以外的数据一致性，但这里要求必须成功） */
     private AgentMessage saveMessage(AgentConversation conversation, String userId, String role,
                                      String content, String status, Long costMs, String errorMsg) {
+        return saveMessage(conversation, userId, role, content, status, costMs, errorMsg, null);
+    }
+
+    /**
+     * 消息落库（带附件快照）。
+     *
+     * @param attachmentsJson 附件元数据 JSON（见 {@link #attachmentsJson(List)}），可空
+     */
+    private AgentMessage saveMessage(AgentConversation conversation, String userId, String role,
+                                     String content, String status, Long costMs, String errorMsg,
+                                     String attachmentsJson) {
         AgentMessage message = new AgentMessage();
         message.setConversationId(conversation.getId());
         message.setAgentId(conversation.getAgentId());
@@ -399,8 +432,84 @@ public class AgentConversationService {
         message.setStatus(status);
         message.setCostMs(costMs);
         message.setErrorMsg(errorMsg == null ? null : trimTo(errorMsg, MAX_ERROR_LEN));
+        message.setAttachments(attachmentsJson);
         agentMessageDao.insert(message);
         return message;
+    }
+
+    /**
+     * 附件入参清洗：去掉空项、限制数量与文件名长度，避免把非法 fileId 转发给 Dify。
+     *
+     * <p>只信任 uploadFileId（来自 Dify 上传接口），文件名仅用于类型推断与展示。</p>
+     */
+    private List<AgentChatAttachment> normalizeAttachments(List<AgentChatAttachment> attachments) {
+        List<AgentChatAttachment> files = new ArrayList<>();
+        if (attachments == null || attachments.isEmpty()) {
+            return files;
+        }
+        for (AgentChatAttachment item : attachments) {
+            if (item == null || isBlank(item.getUploadFileId())) {
+                continue;
+            }
+            AgentChatAttachment one = new AgentChatAttachment();
+            one.setUploadFileId(item.getUploadFileId().trim());
+            one.setFileName(isBlank(item.getFileName()) ? "附件" : trimTo(item.getFileName().trim(), 120));
+            files.add(one);
+            if (files.size() >= MAX_ATTACHMENTS) {
+                break;
+            }
+        }
+        return files;
+    }
+
+    /** 附件快照 JSON（落库/回放用）；无附件返回 null，避免库里出现空数组字符串 */
+    private String attachmentsJson(List<AgentChatAttachment> files) {
+        if (files == null || files.isEmpty()) {
+            return null;
+        }
+        try {
+            return JSONObject.toJSONString(files);
+        } catch (Exception e) {
+            log.warn("附件快照序列化失败，本次不记录附件", e);
+            return null;
+        }
+    }
+
+    /**
+     * 上传附件：校验智能体能力后即时转发到 Dify，返回文件引用。
+     *
+     * <p>开关未开启、或智能体不是平台内对话模式时直接拒绝 —— 前端隐藏入口只是体验，
+     * 真正的边界必须在服务端。</p>
+     *
+     * @return {uploadFileId, fileName, fileType, size}
+     */
+    public Map<String, Object> uploadAttachment(String userId, Long agentId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new RuntimeException("请选择要上传的附件");
+        }
+        DataAgent agent = agentMarketDao.findById(agentId);
+        if (agent == null) {
+            throw new RuntimeException("智能体不存在：id=" + agentId);
+        }
+        if (agent.getAccessMode() != null && !DataAgent.MODE_EMBED_CHAT.equals(agent.getAccessMode())) {
+            throw new RuntimeException("该智能体不是平台内对话模式，不支持上传附件");
+        }
+        if (!Boolean.TRUE.equals(agent.getAllowAttachment())) {
+            throw new RuntimeException("该智能体未开启附件上传，请联系管理员");
+        }
+        if (isBlank(agent.getDifyAppKey())) {
+            throw new RuntimeException("该智能体未绑定 Dify 应用（缺少 appKey），无法上传附件");
+        }
+        if (file.getSize() > MAX_ATTACHMENT_BYTES) {
+            throw new RuntimeException("附件不能超过 15MB（当前 "
+                    + Math.round(file.getSize() / 1024.0 / 1024.0) + "MB）");
+        }
+        try {
+            return difyService.uploadFile(agent.getDifyAppKey(), agent.getDifyBaseUrl(),
+                    file.getOriginalFilename(), file.getContentType(), file.getBytes(), userId);
+        } catch (IOException e) {
+            throw new RuntimeException("读取上传附件失败：" + safeMessage(e));
+        }
     }
 
     private void touchConversation(AgentConversation conversation, String difyConversationId, int delta) {

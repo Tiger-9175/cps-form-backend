@@ -101,6 +101,8 @@ public class AgentMarketService {
         agent.setDifyAppKey(optionalValidAppKey(request.getDifyAppKey()));
         agent.setDifyBaseUrl(normalizeBaseUrl(request.getDifyBaseUrl()));
         agent.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+        // 附件开关：由管理员按 Dify 应用能力人工配置，缺省关闭（不改变历史智能体的形态）
+        agent.setAllowAttachment(Boolean.TRUE.equals(request.getAllowAttachment()));
         agent.setSystemPrompt(request.getSystemPrompt());
         agent.setCapabilities(request.getCapabilities());
         agent.setTools(request.getTools());
@@ -392,6 +394,10 @@ public class AgentMarketService {
         // 智能体地址：留空表示不修改
         if (request.getAgentUrl() != null && !request.getAgentUrl().trim().isEmpty()) {
             existing.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+        }
+        // 附件开关：未传（老前端）时保持原值，避免一次编辑把已开启的能力关掉
+        if (request.getAllowAttachment() != null) {
+            existing.setAllowAttachment(request.getAllowAttachment());
         }
         existing.setSystemPrompt(request.getSystemPrompt());
         existing.setCapabilities(request.getCapabilities());

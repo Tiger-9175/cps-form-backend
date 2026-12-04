@@ -14,6 +14,7 @@
     <sql id="Base_Column_List">
         ID, AGENT_CODE, AGENT_NAME, AVATAR_URL, CATEGORY, DESCRIPTION, STATUS, VERSION,
         PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
+        ALLOW_ATTACHMENT,
         SYSTEM_PROMPT, CAPABILITIES, TOOLS, EXAMPLES,
         RATING, RATING_COUNT, USE_COUNT, FAVORITE_COUNT,
         CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
@@ -27,6 +28,7 @@
         INSERT INTO DG_AGENT (
             ID, AGENT_CODE, AGENT_NAME, AVATAR_URL, CATEGORY, DESCRIPTION, STATUS, VERSION,
             PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
+            ALLOW_ATTACHMENT,
             SYSTEM_PROMPT, CAPABILITIES, TOOLS, EXAMPLES,
             RATING, RATING_COUNT, USE_COUNT, FAVORITE_COUNT, CREATE_BY, CREATE_TIME
         ) VALUES (
@@ -35,6 +37,10 @@
             #{publisherName, jdbcType=VARCHAR}, #{modelProvider, jdbcType=VARCHAR},
             #{accessMode, jdbcType=VARCHAR},
             #{difyBaseUrl, jdbcType=VARCHAR}, #{difyAppKey, jdbcType=VARCHAR}, #{agentUrl, jdbcType=VARCHAR},
+            <choose>
+                <when test="allowAttachment != null and allowAttachment == true">'Y'</when>
+                <otherwise>'N'</otherwise>
+            </choose>,
             #{systemPrompt, jdbcType=CLOB}, #{capabilities, jdbcType=VARCHAR}, #{tools, jdbcType=VARCHAR},
             #{examples, jdbcType=CLOB}, #{rating}, #{ratingCount}, #{useCount}, #{favoriteCount},
             #{createBy, jdbcType=VARCHAR}, SYSDATE
@@ -57,6 +63,10 @@
             DIFY_BASE_URL = #{difyBaseUrl, jdbcType=VARCHAR},
             DIFY_APP_KEY  = #{difyAppKey, jdbcType=VARCHAR},
             AGENT_URL     = #{agentUrl, jdbcType=VARCHAR},
+            ALLOW_ATTACHMENT = <choose>
+                <when test="allowAttachment != null and allowAttachment == true">'Y'</when>
+                <otherwise>'N'</otherwise>
+            </choose>,
             SYSTEM_PROMPT = #{systemPrompt, jdbcType=CLOB},
             CAPABILITIES  = #{capabilities, jdbcType=VARCHAR},
             TOOLS         = #{tools, jdbcType=VARCHAR},
@@ -86,6 +96,7 @@
             a.AGENT_URL AS "agentUrl",
             CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
                  THEN 1 ELSE 0 END AS "chatEnabled",
+            CASE WHEN a.ALLOW_ATTACHMENT = 'Y' THEN 1 ELSE 0 END AS "allowAttachment",
             a.SYSTEM_PROMPT AS "systemPrompt",
             a.CAPABILITIES AS "capabilities",
             a.TOOLS AS "tools",
@@ -124,6 +135,7 @@
                     a.AGENT_URL AS "agentUrl",
                     CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
                          THEN 1 ELSE 0 END AS "chatEnabled",
+                    CASE WHEN a.ALLOW_ATTACHMENT = 'Y' THEN 1 ELSE 0 END AS "allowAttachment",
                     a.CAPABILITIES AS "capabilities",
                     a.TOOLS AS "tools",
                     a.RATING AS "rating",

@@ -1,14 +1,25 @@
 package avicit.form.agentmarket.service;
 
-import avicit.form.resultshare.common.RequestContext;
+import avicit.platform6.api.app.dto.AppMenuDTO;
+import avicit.platform6.api.app.dto.UserPermissionVO;
 import avicit.platform6.api.sysuser.dto.SysRole;
+import avicit.platform6.core.context.ThreadContextHelper;
+import avicit.platform6.core.exception.BusinessException;
+import avicit.platform6.core.rest.msg.ResponseMsg;
+import avicit.platform6.core.restclient.RestClient;
+import avicit.platform6.core.restclient.RestClientUtils;
+import org.springframework.core.ParameterizedTypeReference;
 import avicit.platform6.api.system.SysRoleClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
+import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -90,7 +101,7 @@ public class AgentPermissionService {
         } catch (Exception e) {
             log.warn("[agent-market] 平台角色查询失败，回退端判定：userId={}", uid, e);
             // 平台不可用时不做硬性拒绝，退回旧行为，避免管理功能整体不可用
-            return RequestContext.isAdmin();
+            return isAdminPlatform();
         }
         cache.put(uid, new Cached(admin));
         return admin;
@@ -162,6 +173,40 @@ public class AgentPermissionService {
         }
     }
 
+    @Autowired
+    private RestClient restClient;
+
+    /** 复用门户路由使用的授权菜单树，同一菜单的全部维护操作共用一个入口。 */
+    public String requireCatalogMenu() {
+        String userId = ThreadContextHelper.getUserId();
+        if (userId == null || userId.trim().isEmpty()) {
+            throw new BusinessException("请登录 CPS 后再维护智能体");
+        }
+        ResponseMsg<UserPermissionVO> response = restClient.doGet("system",
+                "/api/appsys/user/UserRest/getUserPermissions/v1",
+                new ParameterizedTypeReference<ResponseMsg<UserPermissionVO>>() {});
+        UserPermissionVO permissions = RestClientUtils.getResponseBody(response);
+        if (permissions == null || permissions.getUserInfo() == null
+                || !userId.equals(permissions.getUserInfo().getId())) {
+            throw new BusinessException("无法读取当前账号的 CPS 菜单，请重新登录后重试");
+        }
+        if (!hasCatalogMenu(permissions.getMenuList())) {
+            throw new BusinessException("当前账号未分配“我的智能体”菜单");
+        }
+        return userId;
+    }
+
+    private boolean hasCatalogMenu(List<AppMenuDTO> menus) {
+        if (menus != null) {
+            for (AppMenuDTO menu : menus) {
+                if ("/acmyagents".equals(menu.getPath()) || hasCatalogMenu(menu.getChildren())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean resolveByPlatform(String uid) {
         if (sysRoleClient == null) {
             throw new IllegalStateException("SysRoleClient 不可用（未注入）");
@@ -186,6 +231,26 @@ public class AgentPermissionService {
             if (uid.equals(id.trim())) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * 回退用的「端判定」：读请求头 {@code X-Platform} 是不是 admin。
+     *
+     * <p>原实现引用成果共享模块的 {@code avicit.form.resultshare.common.RequestContext}，
+     * 本工程没有该模块，按 {@code AgentMarketController} 已有的写法改成直接读 Servlet 请求头，
+     * 语义保持一致（只作为平台角色查询异常时的兜底，正常路径仍按用户角色判定）。</p>
+     */
+    private boolean isAdminPlatform() {
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof ServletRequestAttributes) {
+                HttpServletRequest request = ((ServletRequestAttributes) attrs).getRequest();
+                return request != null && "admin".equalsIgnoreCase(request.getHeader("X-Platform"));
+            }
+        } catch (Exception ignored) {
+            // 非 Web 线程（定时任务等）按非管理端处理
         }
         return false;
     }

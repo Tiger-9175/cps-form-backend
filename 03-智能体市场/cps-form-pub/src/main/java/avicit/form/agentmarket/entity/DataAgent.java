@@ -46,6 +46,7 @@ public class DataAgent extends BaseEntity {
 
     /** 应用模式：当前浏览器新页签 */
     public static final String MODE_NEW_TAB = "NEW_TAB";
+    public static final String MODE_MARKET_TOOL = "MARKET_TOOL";
 
     /** 应用模式：平台内窗体对话（Dify API Key） */
     public static final String MODE_EMBED_CHAT = "EMBED_CHAT";
@@ -140,6 +141,17 @@ public class DataAgent extends BaseEntity {
 
     public String getModelProvider() { return modelProvider; }
     public void setModelProvider(String modelProvider) { this.modelProvider = modelProvider; }
+
+    private String marketClientId;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String marketProfile;
+
+    public String getMarketProfile() { return marketProfile; }
+    public void setMarketProfile(String marketProfile) { this.marketProfile = marketProfile; }
+
+    public String getMarketClientId() { return marketClientId; }
+    public void setMarketClientId(String marketClientId) { this.marketClientId = marketClientId; }
 
     public String getAccessMode() { return accessMode; }
     public void setAccessMode(String accessMode) { this.accessMode = accessMode; }

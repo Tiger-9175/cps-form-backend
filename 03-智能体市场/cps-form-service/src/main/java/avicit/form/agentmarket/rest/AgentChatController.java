@@ -9,7 +9,6 @@ import avicit.form.agentmarket.entity.AgentConversation;
 import avicit.form.agentmarket.entity.AgentMessage;
 import avicit.form.agentmarket.service.AgentConversationService;
 import com.alibaba.fastjson.JSONObject;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,46 +54,18 @@ import java.util.Map;
 @RequestMapping("/api/form/agent-chat")
 public class AgentChatController {
 
-    @Autowired
-    private AgentConversationService agentConversationService;
+    private final AgentConversationService agentConversationService;
 
-    /** 读取当前请求头（不依赖各环境版本可能不一致的 RequestContext） */
-    private String header(String name) {
-        org.springframework.web.context.request.RequestAttributes attrs =
-                org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes) {
-            javax.servlet.http.HttpServletRequest req =
-                    ((org.springframework.web.context.request.ServletRequestAttributes) attrs).getRequest();
-            return req == null ? null : req.getHeader(name);
-        }
-        return null;
-    }
-
-    /** 还原前端 encodeURIComponent 编码的请求头（中文姓名必须编码后传输） */
-    private String decodeHeader(String value) {
-        if (value == null) {
-            return null;
-        }
-        String v = value.trim();
-        if (v.isEmpty()) {
-            return null;
-        }
-        if (v.indexOf('%') < 0) {
-            return v;
-        }
-        try {
-            return java.net.URLDecoder.decode(v, "UTF-8");
-        } catch (Exception e) {
-            return v;
-        }
+    public AgentChatController(AgentConversationService agentConversationService) {
+        this.agentConversationService = agentConversationService;
     }
 
     private String currentUserId() {
-        return decodeHeader(header("X-User-Id"));
+        return AgentRequestHeaders.decode(AgentRequestHeaders.get("X-User-Id"));
     }
 
     private String currentUserName() {
-        return decodeHeader(header("X-User-Name"));
+        return AgentRequestHeaders.decode(AgentRequestHeaders.get("X-User-Name"));
     }
 
     private boolean isBlank(String s) {

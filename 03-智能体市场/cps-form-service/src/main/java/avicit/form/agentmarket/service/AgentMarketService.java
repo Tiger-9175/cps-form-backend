@@ -14,10 +14,10 @@ import avicit.form.agentmarket.entity.AgentInvokeLog;
 import avicit.form.agentmarket.entity.AgentReview;
 import avicit.form.agentmarket.entity.AgentTag;
 import avicit.form.agentmarket.entity.DataAgent;
+import avicit.form.agentmarket.supermarket.service.MarketToolProfileService;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,39 +48,55 @@ public class AgentMarketService {
 
     private static final Logger log = LoggerFactory.getLogger(AgentMarketService.class);
 
-    @Autowired
-    private AgentMarketDao agentMarketDao;
+    private final AgentMarketDao agentMarketDao;
 
-    @Autowired
-    private AgentFavoriteDao agentFavoriteDao;
+    private final AgentFavoriteDao agentFavoriteDao;
 
-    @Autowired
-    private AgentReviewDao agentReviewDao;
+    private final AgentReviewDao agentReviewDao;
 
-    @Autowired
-    private AgentTagDao agentTagDao;
+    private final AgentTagDao agentTagDao;
 
-    @Autowired
-    private AgentInvokeLogDao agentInvokeLogDao;
+    private final AgentInvokeLogDao agentInvokeLogDao;
 
-    @Autowired
-    private AgentConversationDao agentConversationDao;
+    private final AgentConversationDao agentConversationDao;
 
-    @Autowired
-    private DifyService difyService;
+    private final DifyService difyService;
 
     /** 单位解析（埋点快照用） */
-    @Autowired
-    private AgentOrgResolver agentOrgResolver;
+    private final AgentOrgResolver agentOrgResolver;
 
     /** 三期分析：事件漏斗 / 留存 / 汇总 / 预测 / 告警 */
-    @Autowired
-    private AgentAnalyticsService agentAnalyticsService;
+    private final AgentAnalyticsService agentAnalyticsService;
+
+    private final MarketToolProfileService marketToolProfiles;
+
+    public AgentMarketService(
+        AgentMarketDao agentMarketDao,
+        AgentFavoriteDao agentFavoriteDao,
+        AgentReviewDao agentReviewDao,
+        AgentTagDao agentTagDao,
+        AgentInvokeLogDao agentInvokeLogDao,
+        AgentConversationDao agentConversationDao,
+        DifyService difyService,
+        AgentOrgResolver agentOrgResolver,
+        AgentAnalyticsService agentAnalyticsService,
+        MarketToolProfileService marketToolProfiles) {
+        this.agentMarketDao = agentMarketDao;
+        this.agentFavoriteDao = agentFavoriteDao;
+        this.agentReviewDao = agentReviewDao;
+        this.agentTagDao = agentTagDao;
+        this.agentInvokeLogDao = agentInvokeLogDao;
+        this.agentConversationDao = agentConversationDao;
+        this.difyService = difyService;
+        this.agentOrgResolver = agentOrgResolver;
+        this.agentAnalyticsService = agentAnalyticsService;
+        this.marketToolProfiles = marketToolProfiles;
+    }
 
     /**
-     * 注册智能体：将 Dify 已发布应用绑定为市场智能体。
+     * 注册智能体，按应用模式保存访问地址及对应的登录配置。
      *
-     * @param request 注册入参（核心字段 difyAppKey / difyBaseUrl）
+     * @param request 注册表单，超市应用使用访问地址和可选的 CPS 免密客户端 ID
      * @return 新智能体主键 ID
      */
     public Long register(AgentRegisterRequest request) {
@@ -96,18 +112,24 @@ public class AgentMarketService {
         agent.setPublisherName(resolvePublisherName(request.getPublisherId(), request.getPublisherName()));
         agent.setModelProvider(request.getModelProvider() == null || request.getModelProvider().trim().isEmpty()
                 ? "DIFY" : request.getModelProvider());
-        // 应用模式决定用哪套访问配置；三项配置都不强制必填（按业务要求），仅在填写时校验格式
+        // 普通智能体沿用原有访问配置校验，超市应用必须提供有效的访问地址。
         agent.setAccessMode(resolveAccessMode(request.getAccessMode()));
         agent.setDifyAppKey(optionalValidAppKey(request.getDifyAppKey()));
         agent.setDifyBaseUrl(normalizeBaseUrl(request.getDifyBaseUrl()));
-        agent.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+        if (DataAgent.MODE_MARKET_TOOL.equals(agent.getAccessMode())) {
+            agent.setAgentUrl(marketUrl(request.getAgentUrl()));
+            agent.setMarketClientId(marketClientId(request.getMarketClientId()));
+            agent.setMarketProfile(marketToolProfiles.merge(null, request.getMarketSettings()));
+        } else {
+            agent.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+        }
         // 附件开关：由管理员按 Dify 应用能力人工配置，缺省关闭（不改变历史智能体的形态）
         agent.setAllowAttachment(Boolean.TRUE.equals(request.getAllowAttachment()));
         agent.setSystemPrompt(request.getSystemPrompt());
         agent.setCapabilities(request.getCapabilities());
         agent.setTools(request.getTools());
         agent.setExamples(request.getExamples());
-        // 默认直接发布；也可传 DRAFT 先存草稿
+        // 维护页为新建的超市应用传入 DRAFT，其他调用沿用默认发布行为。
         agent.setStatus(request.getStatus() == null || request.getStatus().trim().isEmpty()
                 ? "PUBLISHED" : request.getStatus());
         agent.setRating(0.0);
@@ -129,11 +151,17 @@ public class AgentMarketService {
      */
     public PageResult<DataAgent> list(int pageNum, int pageSize, String keyword, String category, String status,
                                       String publisherId, String orderBy) {
+        return list(pageNum, pageSize, keyword, category, status, publisherId, orderBy, false);
+    }
+
+    public PageResult<DataAgent> list(int pageNum, int pageSize, String keyword, String category, String status,
+                                      String publisherId, String orderBy, boolean nativeOnly) {
         int pn = Math.max(pageNum, 1);
         int ps = Math.max(pageSize, 1);
         Map<String, Object> params = new HashMap<>();
         params.put("offset", (pn - 1) * ps);
         params.put("limit", ps);
+        params.put("nativeOnly", nativeOnly);
         if (keyword != null && !keyword.trim().isEmpty()) params.put("keyword", keyword.trim());
         if (category != null && !category.trim().isEmpty()) params.put("category", category.trim());
         if (status != null && !status.trim().isEmpty()) params.put("status", status.trim());
@@ -185,6 +213,17 @@ public class AgentMarketService {
             agent.setChatEnabled(Boolean.FALSE);
         }
         return agent;
+    }
+
+    public Map<String, Object> marketSettings(Long id) {
+        DataAgent agent = id == null ? null : agentMarketDao.findById(id);
+        if (id != null && (agent == null || !DataAgent.MODE_MARKET_TOOL.equals(agent.getAccessMode()))) {
+            throw new IllegalArgumentException("超市应用不存在");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("models", marketToolProfiles.availableModels());
+        result.put("settings", marketToolProfiles.read(agent == null ? null : agent.getMarketProfile()));
+        return result;
     }
 
     /**
@@ -293,6 +332,7 @@ public class AgentMarketService {
         String mode = accessMode.trim().toUpperCase();
         if (DataAgent.MODE_EXTERNAL_BROWSER.equals(mode)
                 || DataAgent.MODE_NEW_TAB.equals(mode)
+                || DataAgent.MODE_MARKET_TOOL.equals(mode)
                 || DataAgent.MODE_EMBED_CHAT.equals(mode)) {
             return mode;
         }
@@ -330,6 +370,34 @@ public class AgentMarketService {
             throw new RuntimeException("智能体访问地址不正确：" + agentUrl);
         }
         return url;
+    }
+
+    /** 校验 IdP 客户端 ID 的格式，并将空字符串保存为无免密绑定。 */
+    private String marketClientId(String value) {
+        String client = value == null ? "" : value.trim();
+        if (client.isEmpty()) {
+            return null;
+        }
+        if (!client.matches("[A-Za-z0-9_.-]{1,128}")) {
+            throw new IllegalArgumentException("CPS 免密客户端 ID 格式不正确");
+        }
+        return client;
+    }
+
+    /** 保存可由浏览器访问的应用入口，保留调用方填写的路径、查询参数和尾斜杠。 */
+    private String marketUrl(String value) {
+        String url = value == null ? "" : value.trim();
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            boolean supportedScheme = "http".equalsIgnoreCase(uri.getScheme())
+                    || "https".equalsIgnoreCase(uri.getScheme());
+            if (url.length() <= 500 && uri.getHost() != null && uri.getUserInfo() == null && supportedScheme) {
+                return url;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 统一返回表单错误。
+        }
+        throw new IllegalArgumentException("超市应用须填写有效的 HTTP 或 HTTPS 访问地址");
     }
 
     /**
@@ -378,10 +446,20 @@ public class AgentMarketService {
         existing.setModelProvider(request.getModelProvider());
         // 应用模式：未传则保持原值，避免老前端把模式清空
         if (request.getAccessMode() != null && !request.getAccessMode().trim().isEmpty()) {
-            existing.setAccessMode(resolveAccessMode(request.getAccessMode()));
+            String mode = resolveAccessMode(request.getAccessMode());
+            if (DataAgent.MODE_MARKET_TOOL.equals(mode) != DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode())) {
+                throw new IllegalArgumentException("已有智能体的目录类型无法转换，请新增对应类型");
+            }
+            existing.setAccessMode(mode);
         }
-        // 地址与注册保持一致：补协议、去尾斜杠，避免编辑后拼出非法 URL；
-        // 留空表示不修改，避免把已绑定的地址清成 null
+        // 未传客户端 ID 表示保留绑定，传空字符串表示解除 OIDC 免密绑定。
+        if (DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode()) && request.getMarketClientId() != null) {
+            existing.setMarketClientId(marketClientId(request.getMarketClientId()));
+        }
+        existing.setMarketProfile(DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode())
+                ? marketToolProfiles.merge(existing.getMarketProfile(), request.getMarketSettings())
+                : null);
+        // Dify 服务地址沿用注册时的规范化规则，留空时保留原值。
         String normalizedBaseUrl = normalizeBaseUrl(request.getDifyBaseUrl());
         if (normalizedBaseUrl != null) {
             existing.setDifyBaseUrl(normalizedBaseUrl);
@@ -393,7 +471,8 @@ public class AgentMarketService {
         }
         // 智能体地址：留空表示不修改
         if (request.getAgentUrl() != null && !request.getAgentUrl().trim().isEmpty()) {
-            existing.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+            existing.setAgentUrl(DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode())
+                    ? marketUrl(request.getAgentUrl()) : normalizeAgentUrl(request.getAgentUrl()));
         }
         // 附件开关：未传（老前端）时保持原值，避免一次编辑把已开启的能力关掉
         if (request.getAllowAttachment() != null) {

@@ -27,7 +27,7 @@
         </selectKey>
         INSERT INTO DG_AGENT (
             ID, AGENT_CODE, AGENT_NAME, AVATAR_URL, CATEGORY, DESCRIPTION, STATUS, VERSION,
-            PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
+            PUBLISHER_ID, PUBLISHER_NAME, MODEL_PROVIDER, ACCESS_MODE, MARKET_CLIENT_ID, MARKET_PROFILE, DIFY_BASE_URL, DIFY_APP_KEY, AGENT_URL,
             ALLOW_ATTACHMENT,
             SYSTEM_PROMPT, CAPABILITIES, TOOLS, EXAMPLES,
             RATING, RATING_COUNT, USE_COUNT, FAVORITE_COUNT, CREATE_BY, CREATE_TIME
@@ -35,7 +35,7 @@
             #{id}, #{agentCode}, #{agentName}, #{avatarUrl, jdbcType=VARCHAR}, #{category, jdbcType=VARCHAR},
             #{description, jdbcType=VARCHAR}, #{status}, #{version}, #{publisherId, jdbcType=VARCHAR},
             #{publisherName, jdbcType=VARCHAR}, #{modelProvider, jdbcType=VARCHAR},
-            #{accessMode, jdbcType=VARCHAR},
+            #{accessMode, jdbcType=VARCHAR}, #{marketClientId, jdbcType=VARCHAR}, #{marketProfile, jdbcType=VARCHAR},
             #{difyBaseUrl, jdbcType=VARCHAR}, #{difyAppKey, jdbcType=VARCHAR}, #{agentUrl, jdbcType=VARCHAR},
             <choose>
                 <when test="allowAttachment != null and allowAttachment == true">'Y'</when>
@@ -60,6 +60,10 @@
             PUBLISHER_NAME = #{publisherName, jdbcType=VARCHAR},
             MODEL_PROVIDER = #{modelProvider, jdbcType=VARCHAR},
             ACCESS_MODE   = #{accessMode, jdbcType=VARCHAR},
+            MARKET_CLIENT_ID = #{marketClientId, jdbcType=VARCHAR},
+            <if test="marketProfile != null">
+                MARKET_PROFILE = #{marketProfile, jdbcType=VARCHAR},
+            </if>
             DIFY_BASE_URL = #{difyBaseUrl, jdbcType=VARCHAR},
             DIFY_APP_KEY  = #{difyAppKey, jdbcType=VARCHAR},
             AGENT_URL     = #{agentUrl, jdbcType=VARCHAR},
@@ -76,38 +80,56 @@
         WHERE ID = #{id}
     </update>
 
+    <sql id="agentIdentityColumns">
+        a.ID AS "id",
+        a.AGENT_CODE AS "agentCode",
+        a.AGENT_NAME AS "agentName",
+        a.AVATAR_URL AS "avatarUrl",
+        a.CATEGORY AS "category",
+    </sql>
+
+    <sql id="agentStatusColumns">
+        a.STATUS AS "status",
+        a.VERSION AS "version",
+        a.PUBLISHER_ID AS "publisherId",
+        a.PUBLISHER_NAME AS "publisherName",
+        a.MODEL_PROVIDER AS "modelProvider",
+        a.ACCESS_MODE AS "accessMode",
+        a.MARKET_CLIENT_ID AS "marketClientId",
+        a.DIFY_BASE_URL AS "difyBaseUrl",
+    </sql>
+
+    <sql id="agentChatEnabled">
+        CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
+        THEN 1 ELSE 0 END AS "chatEnabled",
+    </sql>
+
+    <sql id="agentSummaryColumns">
+        a.RATING AS "rating",
+        a.RATING_COUNT AS "ratingCount",
+        a.USE_COUNT AS "useCount",
+        a.FAVORITE_COUNT AS "favoriteCount",
+        (SELECT COUNT(1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = a.ID) AS "reviewCount",
+        a.CREATE_BY AS "createBy",
+        a.CREATE_TIME AS "createTime",
+    </sql>
+
     <!-- 按主键查询智能体详情 -->
     <select id="findById" parameterType="long" resultType="avicit.form.agentmarket.entity.DataAgent">
         SELECT
-            a.ID AS "id",
-            a.AGENT_CODE AS "agentCode",
-            a.AGENT_NAME AS "agentName",
-            a.AVATAR_URL AS "avatarUrl",
-            a.CATEGORY AS "category",
+            a.MARKET_PROFILE AS "marketProfile",
+            <include refid="agentIdentityColumns"/>
             a.DESCRIPTION AS "description",
-            a.STATUS AS "status",
-            a.VERSION AS "version",
-            a.PUBLISHER_ID AS "publisherId",
-            a.PUBLISHER_NAME AS "publisherName",
-            a.MODEL_PROVIDER AS "modelProvider",
-            a.ACCESS_MODE AS "accessMode",
-            a.DIFY_BASE_URL AS "difyBaseUrl",
+            <include refid="agentStatusColumns"/>
             a.DIFY_APP_KEY AS "difyAppKey",
             a.AGENT_URL AS "agentUrl",
-            CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
-                 THEN 1 ELSE 0 END AS "chatEnabled",
+            <include refid="agentChatEnabled"/>
             CASE WHEN a.ALLOW_ATTACHMENT = 'Y' THEN 1 ELSE 0 END AS "allowAttachment",
             a.SYSTEM_PROMPT AS "systemPrompt",
             a.CAPABILITIES AS "capabilities",
             a.TOOLS AS "tools",
             a.EXAMPLES AS "examples",
-            a.RATING AS "rating",
-            a.RATING_COUNT AS "ratingCount",
-            a.USE_COUNT AS "useCount",
-            a.FAVORITE_COUNT AS "favoriteCount",
-            (SELECT COUNT(1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = a.ID) AS "reviewCount",
-            a.CREATE_BY AS "createBy",
-            a.CREATE_TIME AS "createTime",
+            <include refid="agentSummaryColumns"/>
             a.UPDATE_BY AS "updateBy",
             a.UPDATE_TIME AS "updateTime"
         FROM DG_AGENT a
@@ -119,37 +141,23 @@
         SELECT * FROM (
             SELECT ROWNUM AS "rn", T.* FROM (
                 SELECT
-                    a.ID AS "id",
-                    a.AGENT_CODE AS "agentCode",
-                    a.AGENT_NAME AS "agentName",
-                    a.AVATAR_URL AS "avatarUrl",
-                    a.CATEGORY AS "category",
+                    <include refid="agentIdentityColumns"/>
                     COALESCE(a.DESCRIPTION, '') AS "description",
-                    a.STATUS AS "status",
-                    a.VERSION AS "version",
-                    a.PUBLISHER_ID AS "publisherId",
-                    a.PUBLISHER_NAME AS "publisherName",
-                    a.MODEL_PROVIDER AS "modelProvider",
-                    a.ACCESS_MODE AS "accessMode",
-                    a.DIFY_BASE_URL AS "difyBaseUrl",
+                    <include refid="agentStatusColumns"/>
                     a.AGENT_URL AS "agentUrl",
-                    CASE WHEN a.DIFY_APP_KEY IS NOT NULL AND LENGTH(TRIM(a.DIFY_APP_KEY)) &gt; 0
-                         THEN 1 ELSE 0 END AS "chatEnabled",
+                    <include refid="agentChatEnabled"/>
                     CASE WHEN a.ALLOW_ATTACHMENT = 'Y' THEN 1 ELSE 0 END AS "allowAttachment",
                     a.CAPABILITIES AS "capabilities",
                     a.TOOLS AS "tools",
-                    a.RATING AS "rating",
-                    a.RATING_COUNT AS "ratingCount",
-                    a.USE_COUNT AS "useCount",
-                    a.FAVORITE_COUNT AS "favoriteCount",
-                    (SELECT COUNT(1) FROM DG_AGENT_REVIEW r WHERE r.AGENT_ID = a.ID) AS "reviewCount",
-                    a.CREATE_BY AS "createBy",
-                    a.CREATE_TIME AS "createTime",
+                    <include refid="agentSummaryColumns"/>
                     a.UPDATE_TIME AS "updateTime"
                 FROM DG_AGENT a
                 WHERE 1 = 1
                 <if test="publisherId != null and publisherId != ''">
                     AND a.PUBLISHER_ID = #{publisherId}
+                </if>
+                <if test="nativeOnly == true">
+                    AND (a.ACCESS_MODE IS NULL OR a.ACCESS_MODE &lt;&gt; 'MARKET_TOOL')
                 </if>
                 <if test="status != null and status != ''">
                     AND a.STATUS = #{status}
@@ -180,6 +188,9 @@
         WHERE 1 = 1
         <if test="publisherId != null and publisherId != ''">
             AND PUBLISHER_ID = #{publisherId}
+        </if>
+        <if test="nativeOnly == true">
+            AND (ACCESS_MODE IS NULL OR ACCESS_MODE &lt;&gt; 'MARKET_TOOL')
         </if>
         <if test="status != null and status != ''">
             AND STATUS = #{status}

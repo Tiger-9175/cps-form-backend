@@ -11,7 +11,6 @@ import avicit.form.agentmarket.entity.DataAgent;
 import avicit.form.agentmarket.service.AgentAnalyticsService;
 import avicit.form.agentmarket.service.AgentMarketService;
 import avicit.form.agentmarket.service.AgentPermissionService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,15 +44,21 @@ import java.util.Map;
 @RequestMapping("/api/form/agent-market")
 public class AgentMarketController {
 
-    @Autowired
-    private AgentMarketService agentMarketService;
+    private final AgentMarketService agentMarketService;
 
-    @Autowired
-    private AgentPermissionService agentPermissionService;
+    private final AgentPermissionService agentPermissionService;
 
     /** 三期分析：事件埋点 / 日汇总重算 / 周报 */
-    @Autowired
-    private AgentAnalyticsService agentAnalyticsService;
+    private final AgentAnalyticsService agentAnalyticsService;
+
+    public AgentMarketController(
+        AgentMarketService agentMarketService,
+        AgentPermissionService agentPermissionService,
+        AgentAnalyticsService agentAnalyticsService) {
+        this.agentMarketService = agentMarketService;
+        this.agentPermissionService = agentPermissionService;
+        this.agentAnalyticsService = agentAnalyticsService;
+    }
 
     /** 历史兜底值：识别不到用户时曾被写入，现一律拒绝 */
     private static final String ANONYMOUS = "anonymous";
@@ -82,48 +87,9 @@ public class AgentMarketController {
         }
     }
 
-    /**
-     * 读取当前请求头。
-     *
-     * <p>刻意不依赖 {@code RequestContext}：各环境（本地/内网）的该类版本可能不一致，
-     * 本模块只替换自身的类即可编译运行。</p>
-     */
-    private String header(String name) {
-        org.springframework.web.context.request.RequestAttributes attrs =
-                org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes) {
-            javax.servlet.http.HttpServletRequest req =
-                    ((org.springframework.web.context.request.ServletRequestAttributes) attrs).getRequest();
-            return req == null ? null : req.getHeader(name);
-        }
-        return null;
-    }
-
-    /**
-     * 还原前端 encodeURIComponent 编码的请求头（中文姓名必须编码后传输）。
-     * 未编码（不含 {@code %}）时原样返回，幂等。
-     */
-    private String decodeHeader(String value) {
-        if (value == null) {
-            return null;
-        }
-        String v = value.trim();
-        if (v.isEmpty()) {
-            return null;
-        }
-        if (v.indexOf('%') < 0) {
-            return v;
-        }
-        try {
-            return java.net.URLDecoder.decode(v, "UTF-8");
-        } catch (Exception e) {
-            return v;
-        }
-    }
-
     /** 当前登录用户 ID（从 X-User-Id 头取并解码），取不到返回 null */
     private String currentUserId() {
-        return decodeHeader(header("X-User-Id"));
+        return AgentRequestHeaders.decode(AgentRequestHeaders.get("X-User-Id"));
     }
 
     /**
@@ -165,12 +131,15 @@ public class AgentMarketController {
                                              @RequestParam(required = false) String publisherId,
                                              @RequestParam(required = false) String orderBy,
                                              @RequestParam(required = false) String scope,
+                                             @RequestParam(defaultValue = "false") boolean nativeOnly,
                                              @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        // scope=all：管理页全量视图。
-        // 访问控制交给门户菜单权限（内网统一策略），平台内不再按角色二次过滤。
+        // 维护页使用 scope=all。普通市场列表沿用原生目录，超市卡片由平台目录提供。
+        if ("all".equalsIgnoreCase(scope)) {
+            agentPermissionService.requireCatalogMenu();
+        }
         String effectivePublisherId = "all".equalsIgnoreCase(scope) ? null : publisherId;
         PageResult<DataAgent> page = agentMarketService.list(pageNum, pageSize, keyword, category, status,
-                effectivePublisherId, orderBy);
+                effectivePublisherId, orderBy, nativeOnly || !"all".equalsIgnoreCase(scope));
         return ApiResponse.page(page.getItems(), (int) page.getTotal(), page.getPageNum(), page.getPageSize());
     }
 
@@ -185,7 +154,7 @@ public class AgentMarketController {
         // 漏斗第一步：查看详情（用户动作，只记一次点击，不影响详情接口性能）
         if (agent != null) {
             agentAnalyticsService.record(AgentEvent.TYPE_DETAIL_VIEW, id, agent.getAgentName(),
-                    currentUserId(), decodeHeader(header("X-User-Name")), null, null, null);
+                    currentUserId(), AgentRequestHeaders.decode(AgentRequestHeaders.get("X-User-Name")), null, null, null);
         }
         return ApiResponse.success(agent);
     }
@@ -203,29 +172,32 @@ public class AgentMarketController {
         String userId = currentUserId();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("userId", userId);
-        data.put("userName", decodeHeader(header("X-User-Name")));
+        data.put("userName", AgentRequestHeaders.decode(AgentRequestHeaders.get("X-User-Name")));
         data.put("admin", isAdmin());
         return ApiResponse.success(data);
     }
 
     /**
-     * 注册智能体（将 Dify 已发布应用绑定到市场）。
+     * 在“我的智能体”菜单中注册智能体或超市应用。
      *
      * <p>POST /api/form/agent-market/register</p>
      */
     @PostMapping("/register")
     public ApiResponse<Long> register(@RequestBody @Valid AgentRegisterRequest request,
-                                      @RequestHeader(value = "X-User-Id", required = false) String userId,
                                       @RequestHeader(value = "X-User-Name", required = false) String userName) {
-        if (isAnonymous(userId)) {
-            return ApiResponse.fail("无法识别当前登录用户，请重新登录后再注册智能体");
+        String userId = agentPermissionService.requireCatalogMenu();
+        if (DataAgent.MODE_MARKET_TOOL.equalsIgnoreCase(
+                request.getAccessMode() == null ? "" : request.getAccessMode().trim())) {
+            request.setPublisherId(userId);
+            request.setPublisherName(null);
+            userName = avicit.platform6.core.context.ThreadContextHelper.getUserName();
         }
         // 发布人未显式指定时，以当前登录用户（X-User-Id）为准，供「我的智能体」按发布人过滤
         if (request.getPublisherId() == null || request.getPublisherId().trim().isEmpty()) {
             request.setPublisherId(userId.trim());
         }
         // 发布人姓名取服务端收到的 X-User-Name（真实登录人），不再用 ID 顶替
-        String publisherRealName = decodeHeader(userName);
+        String publisherRealName = AgentRequestHeaders.decode(userName);
         if (request.getPublisherName() == null || request.getPublisherName().trim().isEmpty()) {
             request.setPublisherName(isBlank(publisherRealName) ? request.getPublisherId() : publisherRealName);
         }
@@ -233,16 +205,21 @@ public class AgentMarketController {
         return ApiResponse.success(id, "注册成功");
     }
 
+    @GetMapping("/market-settings")
+    public ApiResponse<Map<String, Object>> marketSettings(@RequestParam(required = false) Long id) {
+        agentPermissionService.requireCatalogMenu();
+        return ApiResponse.success(agentMarketService.marketSettings(id));
+    }
+
     /**
-     * 编辑智能体（更新基础信息与 Dify 绑定）。
+     * 编辑智能体的基础信息与访问配置。
      *
      * <p>PUT /api/form/agent-market/{id}</p>
      */
     @PutMapping("/{id}")
     public ApiResponse<?> update(@PathVariable Long id,
-                                 @RequestHeader(value = "X-User-Id", required = false, defaultValue = "system") String userId,
                                  @RequestBody AgentRegisterRequest request) {
-        // 编辑入参不强制 @Valid：difyAppKey 允许留空表示不修改（Service 层校验 agentName）
+        String userId = agentPermissionService.requireCatalogMenu();
         agentMarketService.update(id, userId, request);
         return ApiResponse.success("更新成功");
     }
@@ -254,6 +231,7 @@ public class AgentMarketController {
      */
     @DeleteMapping("/{id}")
     public ApiResponse<?> delete(@PathVariable Long id) {
+        agentPermissionService.requireCatalogMenu();
         agentMarketService.delete(id);
         return ApiResponse.success("删除成功");
     }
@@ -265,6 +243,7 @@ public class AgentMarketController {
      */
     @PostMapping("/{id}/publish")
     public ApiResponse<?> publish(@PathVariable Long id) {
+        agentPermissionService.requireCatalogMenu();
         agentMarketService.publish(id);
         return ApiResponse.success("发布成功");
     }
@@ -276,6 +255,7 @@ public class AgentMarketController {
      */
     @PostMapping("/{id}/offline")
     public ApiResponse<?> offline(@PathVariable Long id) {
+        agentPermissionService.requireCatalogMenu();
         agentMarketService.offline(id);
         return ApiResponse.success("下架成功");
     }
@@ -294,7 +274,7 @@ public class AgentMarketController {
         response.setContentType("text/event-stream;charset=UTF-8");
         response.setCharacterEncoding("UTF-8");
         String question = body.get("question");
-        agentMarketService.chat(id, question, userId, decodeHeader(userName), response);
+        agentMarketService.chat(id, question, userId, AgentRequestHeaders.decode(userName), response);
     }
 
     /**
@@ -308,7 +288,7 @@ public class AgentMarketController {
                                                          @RequestHeader(value = "X-User-Name", required = false) String userName,
                                                          @RequestBody Map<String, String> body) {
         return ApiResponse.success(
-                agentMarketService.chatBlocking(id, body.get("question"), userId, decodeHeader(userName)));
+                agentMarketService.chatBlocking(id, body.get("question"), userId, AgentRequestHeaders.decode(userName)));
     }
 
     /**
@@ -320,7 +300,7 @@ public class AgentMarketController {
     public ApiResponse<?> use(@PathVariable Long id,
                               @RequestHeader(value = "X-User-Id", required = false) String userId,
                               @RequestHeader(value = "X-User-Name", required = false) String userName) {
-        agentMarketService.recordUse(id, userId, decodeHeader(userName));
+        agentMarketService.recordUse(id, userId, AgentRequestHeaders.decode(userName));
         return ApiResponse.success("已记录使用");
     }
 
@@ -552,7 +532,7 @@ public class AgentMarketController {
         if (isAnonymous(userId)) {
             return ApiResponse.fail("无法识别当前登录用户，请重新登录后再评价");
         }
-        agentMarketService.review(id, userId.trim(), decodeHeader(userName), request);
+        agentMarketService.review(id, userId.trim(), AgentRequestHeaders.decode(userName), request);
         return ApiResponse.success("评价成功");
     }
 
@@ -597,6 +577,7 @@ public class AgentMarketController {
      */
     @PostMapping("/tags")
     public ApiResponse<AgentTag> addTag(@RequestBody Map<String, String> body) {
+        agentPermissionService.requireCatalogMenu();
         return ApiResponse.success(agentMarketService.addTag(body.get("tagName")), "新增成功");
     }
 
@@ -607,6 +588,7 @@ public class AgentMarketController {
      */
     @DeleteMapping("/tags/{id}")
     public ApiResponse<?> deleteTag(@PathVariable Long id) {
+        agentPermissionService.requireCatalogMenu();
         agentMarketService.deleteTag(id);
         return ApiResponse.success("删除成功");
     }
@@ -618,6 +600,7 @@ public class AgentMarketController {
      */
     @PutMapping("/tags/{id}")
     public ApiResponse<?> updateTag(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        agentPermissionService.requireCatalogMenu();
         String tagName = body.get("tagName") == null ? null : String.valueOf(body.get("tagName"));
         Integer sort = null;
         Object sortObj = body.get("sort");

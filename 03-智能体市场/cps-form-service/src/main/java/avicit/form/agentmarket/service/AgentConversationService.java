@@ -16,7 +16,6 @@ import com.alibaba.fastjson.JSONObject;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -63,28 +62,38 @@ public class AgentConversationService {
     /** 单个附件大小上限（Dify 文档类默认 15MB） */
     private static final long MAX_ATTACHMENT_BYTES = 15L * 1024 * 1024;
 
-    @Autowired
-    private AgentConversationDao agentConversationDao;
+    private final AgentConversationDao agentConversationDao;
 
-    @Autowired
-    private AgentMessageDao agentMessageDao;
+    private final AgentMessageDao agentMessageDao;
 
-    @Autowired
-    private AgentMarketDao agentMarketDao;
+    private final AgentMarketDao agentMarketDao;
 
-    @Autowired
-    private AgentInvokeLogDao agentInvokeLogDao;
+    private final AgentInvokeLogDao agentInvokeLogDao;
 
-    @Autowired
-    private DifyService difyService;
+    private final DifyService difyService;
 
     /** 单位解析（埋点快照用） */
-    @Autowired
-    private AgentOrgResolver agentOrgResolver;
+    private final AgentOrgResolver agentOrgResolver;
 
     /** 三期：行为事件（漏斗） */
-    @Autowired
-    private AgentAnalyticsService agentAnalyticsService;
+    private final AgentAnalyticsService agentAnalyticsService;
+
+    public AgentConversationService(
+        AgentConversationDao agentConversationDao,
+        AgentMessageDao agentMessageDao,
+        AgentMarketDao agentMarketDao,
+        AgentInvokeLogDao agentInvokeLogDao,
+        DifyService difyService,
+        AgentOrgResolver agentOrgResolver,
+        AgentAnalyticsService agentAnalyticsService) {
+        this.agentConversationDao = agentConversationDao;
+        this.agentMessageDao = agentMessageDao;
+        this.agentMarketDao = agentMarketDao;
+        this.agentInvokeLogDao = agentInvokeLogDao;
+        this.difyService = difyService;
+        this.agentOrgResolver = agentOrgResolver;
+        this.agentAnalyticsService = agentAnalyticsService;
+    }
 
     // ==================== 会话 ====================
 

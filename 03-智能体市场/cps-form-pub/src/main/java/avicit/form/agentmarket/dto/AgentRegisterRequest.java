@@ -102,6 +102,16 @@ public class AgentRegisterRequest {
     public String getModelProvider() { return modelProvider; }
     public void setModelProvider(String modelProvider) { this.modelProvider = modelProvider; }
 
+    private String marketClientId;
+
+    private MarketToolSettings marketSettings;
+
+    public MarketToolSettings getMarketSettings() { return marketSettings; }
+    public void setMarketSettings(MarketToolSettings marketSettings) { this.marketSettings = marketSettings; }
+
+    public String getMarketClientId() { return marketClientId; }
+    public void setMarketClientId(String marketClientId) { this.marketClientId = marketClientId; }
+
     public String getAccessMode() { return accessMode; }
     public void setAccessMode(String accessMode) { this.accessMode = accessMode; }
 

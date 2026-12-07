@@ -5,7 +5,6 @@ import avicit.form.agentmarket.entity.AgentEvent;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -47,11 +46,16 @@ public class AgentAnalyticsService {
     /** 汇总最大回补天数（防止首次上线一次性扫全表） */
     private static final int MAX_BACKFILL_DAYS = 31;
 
-    @Autowired
-    private AgentAnalyticsDao agentAnalyticsDao;
+    private final AgentAnalyticsDao agentAnalyticsDao;
 
-    @Autowired
-    private AgentOrgResolver agentOrgResolver;
+    private final AgentOrgResolver agentOrgResolver;
+
+    public AgentAnalyticsService(
+        AgentAnalyticsDao agentAnalyticsDao,
+        AgentOrgResolver agentOrgResolver) {
+        this.agentAnalyticsDao = agentAnalyticsDao;
+        this.agentOrgResolver = agentOrgResolver;
+    }
 
     // ==================== 事件埋点 ====================
 

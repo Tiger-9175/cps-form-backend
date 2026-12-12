@@ -38,14 +38,17 @@ public class ConfigController {
         dataTypes.add(option("TEXT", "文本", "file-text"));
         dataTypes.add(option("AUDIO", "音频", "audio"));
         dataTypes.add(option("VIDEO", "视频", "video-camera"));
+        dataTypes.add(option("DOC", "文档", "file-pdf"));
         cfg.put("dataTypes", dataTypes);
 
         List<Map<String, String>> taskTypes = new ArrayList<Map<String, String>>();
         taskTypes.add(option3("BBOX", "目标框选", "IMAGE"));
+        taskTypes.add(option3("SEG", "多边形分割", "IMAGE"));
         taskTypes.add(option3("CLS", "分类标注", "TEXT"));
         taskTypes.add(option3("NER", "实体标注", "TEXT"));
         taskTypes.add(option3("TRANSCRIPT", "语音转写", "AUDIO"));
         taskTypes.add(option3("FRAME_TAG", "视频帧标签", "VIDEO"));
+        taskTypes.add(option3("FORM", "表单字段抽取", "DOC"));
         cfg.put("taskTypes", taskTypes);
 
         cfg.put("difficulties", Arrays.asList(

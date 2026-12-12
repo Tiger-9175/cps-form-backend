@@ -1,7 +1,7 @@
 -- ============================================================================
 --  04-portal-menu.sql
 --  门户菜单种子：在 root_portal 下、与「个人事务」同级新增一级菜单「成果共享」
---               (cps-rs)，并挂业务端「成果共享」+ 管理端「成果管理」两组共 6 个栏目。
+--               (cps-rs)，并挂业务端「成果共享」+ 管理端「成果管理」两组共 8 个栏目。
 --
 --  依据（照抄 docker/oracle/init/60-post-restore-portal-menu.sql 的实测组合）：
 --    1) 菜单表 = CPS5ALL.APP_MENU；根节点 root_portal = 8a58a6d96c9d56f5016c9d69e815014a
@@ -59,7 +59,7 @@ BEGIN
   ) VALUES (
     v_rs, SYSDATE, '1', SYSDATE, '1', '127.0.0.1',
     1, 'cps-rs', v_root, NULL, NULL, NULL, '1',
-    '成果共享', '1', 'folder', NULL, v_rs_sort, 'ORG_ROOT',
+    '科研成果', '1', 'folder', NULL, v_rs_sort, 'ORG_ROOT',
     '1', '0', NULL, 0, v_root || '/' || v_rs, v_root_pfx || '/' || LPAD(v_rs_sort, 6, '0'),
     'N', 2,
     '1', 'mainframe', '1', '0', '0',
@@ -87,12 +87,12 @@ BEGIN
          '1', 'mainframe', '1', '0', '0',
          '0', NULL, '0', NULL, '1'
     FROM (
-      SELECT '10' AS GRP_SORT, 'business' AS GRP_KEY, '成果共享' AS GRP_NAME FROM DUAL UNION ALL
-      SELECT '20',             'admin',                '成果管理'              FROM DUAL
+      SELECT '10' AS GRP_SORT, 'business' AS GRP_KEY, '成果查询' AS GRP_NAME FROM DUAL UNION ALL
+      SELECT '20',             'admin',                '成果配置'              FROM DUAL
     ) g;
 
   ---------------------------------------------------------------------------
-  -- 3) 六个叶子栏目（iframe 打开成果平台前端 :9529）
+  -- 3) 八个叶子栏目（iframe 打开成果平台前端 :9529）
   --    GRP_SORT|ITEM_SORT|ITEM_PATH|ITEM_TITLE|PLATFORM
   ---------------------------------------------------------------------------
   INSERT INTO APP_MENU (
@@ -129,14 +129,16 @@ BEGIN
              REGEXP_SUBSTR(c.COLUMN_VALUE, '[^|]+', 1, 4)         AS ITEM_TITLE,
              REGEXP_SUBSTR(c.COLUMN_VALUE, '[^|]+', 1, 5)         AS ITEM_PLATFORM
         FROM TABLE(sys.odcivarchar2list(
-          -- 业务端：成果共享
-          '10|10|result-home|成果查询|business',
-          '10|20|result-list|成果列表|business',
-          -- 管理端：成果管理
-          '20|10|admin-category|成果种类维护|admin',
-          '20|20|admin-field|字段配置|admin',
-          '20|30|admin-result|成果维护|admin',
-          '20|40|admin-dict|字典管理|admin'
+          -- 业务端：科研成果
+          '10|10|result-home|成果概览|business',
+          '10|20|result-list|成果查询|business',
+          -- 管理端：成果配置
+          '20|10|admin-cockpit|运行看板|admin',
+          '20|20|admin-category|分类配置|admin',
+          '20|30|admin-field|字段配置|admin',
+          '20|40|admin-result|成果维护|admin',
+          '20|50|admin-dict|字典管理|admin',
+          '20|60|admin-log|操作日志|admin'
         )) c
     ) x;
 

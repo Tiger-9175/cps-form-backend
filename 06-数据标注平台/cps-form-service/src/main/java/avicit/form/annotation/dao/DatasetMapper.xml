@@ -5,7 +5,7 @@
 
     <sql id="Base_Column_List">
         ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, DESCRIPTION, ITEM_TOTAL, STORAGE_TYPE,
-        STATUS, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME, UPDATE_TIME, REMARK
+        STATUS, VERSION_NO, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME, UPDATE_TIME, REMARK
     </sql>
 
     <sql id="Page_Where">
@@ -60,12 +60,19 @@
         </selectKey>
         INSERT INTO AN_DATASET (
             ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, DESCRIPTION, ITEM_TOTAL, STORAGE_TYPE,
-            STATUS, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME
+            STATUS, VERSION_NO, OWNER_ID, OWNER_NAME, CREATE_BY, CREATE_TIME
         ) VALUES (
             #{id}, #{datasetCode}, #{datasetName}, #{dataType}, #{description,jdbcType=VARCHAR}, 0, #{storageType},
-            #{status}, #{ownerId}, #{ownerName}, #{createBy}, SYSDATE
+            #{status}, 1, #{ownerId}, #{ownerName}, #{createBy}, SYSDATE
         )
     </insert>
+
+    <update id="bumpVersion">
+        UPDATE AN_DATASET
+           SET VERSION_NO = NVL(VERSION_NO, 0) + 1,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{datasetId}
+    </update>
 
     <update id="update" parameterType="avicit.form.annotation.entity.AnDataset">
         UPDATE AN_DATASET
@@ -78,6 +85,10 @@
                UPDATE_TIME  = SYSDATE
          WHERE ID = #{id}
     </update>
+
+    <delete id="deleteItemsByDataset">
+        DELETE FROM AN_DATASET_ITEM WHERE DATASET_ID = #{datasetId}
+    </delete>
 
     <delete id="deleteById">
         DELETE FROM AN_DATASET WHERE ID = #{id}

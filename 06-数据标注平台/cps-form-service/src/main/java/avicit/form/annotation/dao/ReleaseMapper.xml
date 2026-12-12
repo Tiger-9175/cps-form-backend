@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 数据集发布 AN_DATASET_RELEASE / AN_RELEASE_ITEM / AN_EXPORT_JOB -->
+<mapper namespace="avicit.form.annotation.dao.ReleaseDao">
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnDatasetRelease">
+        SELECT ID, RELEASE_CODE, DATASET_ID, DATASET_VERSION, RELEASE_TYPE, RELEASE_NAME,
+               TEMPLATE_ID, GUIDELINE_ID, ITEM_COUNT, STATUS, RELEASED_BY, RELEASED_TIME,
+               CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+          FROM AN_DATASET_RELEASE
+        <where>
+            <if test="releaseType != null and releaseType != ''">
+                AND RELEASE_TYPE = #{releaseType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (RELEASE_NAME LIKE '%' || #{keyword} || '%'
+                     OR RELEASE_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_DATASET_RELEASE
+        <where>
+            <if test="releaseType != null and releaseType != ''">
+                AND RELEASE_TYPE = #{releaseType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (RELEASE_NAME LIKE '%' || #{keyword} || '%'
+                     OR RELEASE_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnDatasetRelease">
+        SELECT ID, RELEASE_CODE, DATASET_ID, DATASET_VERSION, RELEASE_TYPE, RELEASE_NAME,
+               TEMPLATE_ID, GUIDELINE_ID, SCHEMA_SNAPSHOT, LABEL_MAP, ITEM_COUNT,
+               SPLIT_JSON, STATS_JSON, QUALITY_REPORT, MANIFEST_JSON, STATUS,
+               RELEASED_BY, RELEASED_TIME, CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+          FROM AN_DATASET_RELEASE
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnDatasetRelease">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_RELEASE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_DATASET_RELEASE (
+            ID, RELEASE_CODE, DATASET_ID, DATASET_VERSION, RELEASE_TYPE, RELEASE_NAME,
+            TEMPLATE_ID, GUIDELINE_ID, ITEM_COUNT, STATUS, CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{releaseCode}, #{datasetId}, #{datasetVersion}, #{releaseType}, #{releaseName},
+            #{templateId,jdbcType=NUMERIC}, #{guidelineId,jdbcType=NUMERIC}, 0, #{status}, #{createBy}, SYSDATE,
+            #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateBuilt" parameterType="avicit.form.annotation.entity.AnDatasetRelease">
+        UPDATE AN_DATASET_RELEASE
+           SET SCHEMA_SNAPSHOT = #{schemaSnapshot,jdbcType=CLOB},
+               LABEL_MAP       = #{labelMap,jdbcType=CLOB},
+               ITEM_COUNT      = #{itemCount},
+               SPLIT_JSON      = #{splitJson,jdbcType=CLOB},
+               STATS_JSON      = #{statsJson,jdbcType=CLOB},
+               QUALITY_REPORT  = #{qualityReport,jdbcType=CLOB},
+               MANIFEST_JSON   = #{manifestJson,jdbcType=CLOB},
+               STATUS          = 'BUILT',
+               UPDATE_BY       = #{updateBy,jdbcType=VARCHAR},
+               UPDATE_TIME     = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE AN_DATASET_RELEASE
+        <set>
+            STATUS = #{status},
+            <if test="releasedBy != null and releasedBy != ''">
+                RELEASED_BY = #{releasedBy},
+                RELEASED_TIME = #{releasedTime},
+            </if>
+            <if test="remark != null and remark != ''">
+                REMARK = #{remark},
+            </if>
+            UPDATE_BY = #{operator},
+            UPDATE_TIME = SYSDATE
+        </set>
+         WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteItems">
+        DELETE FROM AN_RELEASE_ITEM WHERE RELEASE_ID = #{releaseId}
+    </delete>
+
+    <insert id="insertItem" parameterType="avicit.form.annotation.entity.AnReleaseItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_RELEASE_ITEM.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_RELEASE_ITEM (
+            ID, RELEASE_ID, DATASET_ITEM_ID, SPLIT, CONTENT_HASH, CREATE_TIME
+        ) VALUES (
+            #{id}, #{releaseId}, #{datasetItemId}, #{split,jdbcType=VARCHAR}, #{contentHash,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectItems" resultType="avicit.form.annotation.entity.AnReleaseItem">
+        SELECT ID, RELEASE_ID, DATASET_ITEM_ID, SPLIT, CONTENT_HASH, CREATE_TIME
+          FROM AN_RELEASE_ITEM
+         WHERE RELEASE_ID = #{releaseId}
+         ORDER BY DATASET_ITEM_ID
+    </select>
+
+    <select id="selectItemDetails" resultType="avicit.form.annotation.dto.ReleaseItemDetail">
+        SELECT ri.DATASET_ITEM_ID, di.ITEM_NO, di.ITEM_KEY, di.CONTENT,
+               di.FILE_URL, di.FILE_NAME, di.META_JSON, ri.SPLIT, ri.CONTENT_HASH,
+               di.WIDTH, di.HEIGHT
+          FROM AN_RELEASE_ITEM ri
+          JOIN AN_DATASET_ITEM di ON di.ID = ri.DATASET_ITEM_ID
+         WHERE ri.RELEASE_ID = #{releaseId}
+         ORDER BY di.ITEM_NO, di.ID
+    </select>
+
+    <select id="selectFormResults" resultType="avicit.form.annotation.dto.ReleaseResultDetail">
+        SELECT ti.DATASET_ITEM_ID, ti.RESULT_JSON
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+          JOIN AN_RELEASE_ITEM ri ON ri.DATASET_ITEM_ID = ti.DATASET_ITEM_ID
+         WHERE ri.RELEASE_ID = #{releaseId}
+           AND t.TASK_TYPE = 'FORM'
+           AND ti.RESULT_JSON IS NOT NULL
+           AND ti.STATUS IN ('SUBMITTED','QC_PASSED','ACCEPTED')
+         ORDER BY ti.DATASET_ITEM_ID, ti.VERSION_NO DESC
+    </select>
+
+    <select id="selectDrawingResults" resultType="avicit.form.annotation.dto.ReleaseResultDetail">
+        SELECT ti.DATASET_ITEM_ID, ti.RESULT_JSON, t.TASK_TYPE
+          FROM AN_TASK_ITEM ti
+          JOIN AN_TASK t ON t.ID = ti.TASK_ID
+          JOIN AN_RELEASE_ITEM ri ON ri.DATASET_ITEM_ID = ti.DATASET_ITEM_ID
+         WHERE ri.RELEASE_ID = #{releaseId}
+           AND t.TASK_TYPE IN ('BBOX','SEG')
+           AND ti.RESULT_JSON IS NOT NULL
+           AND ti.STATUS IN ('SUBMITTED','QC_PASSED','ACCEPTED')
+         ORDER BY ti.DATASET_ITEM_ID, ti.VERSION_NO DESC
+    </select>
+
+    <select id="selectEvalCasesByRelease" resultType="avicit.form.annotation.entity.AnEvalCase">
+        SELECT c.ID, c.EVAL_SET_ID, c.DATASET_ITEM_ID, c.QUESTION, c.GROUND_TRUTH,
+               c.TAGS, c.DIFFICULTY, c.CREATE_TIME
+          FROM AN_EVAL_CASE c
+          JOIN AN_EVAL_SET s ON s.ID = c.EVAL_SET_ID
+         WHERE s.RELEASE_ID = #{releaseId}
+           AND s.STATUS &lt;&gt; 'OFFLINE'
+         ORDER BY c.ID
+    </select>
+
+    <select id="selectExportById" resultType="avicit.form.annotation.entity.AnExportJob">
+        SELECT ID, RELEASE_ID, FORMAT, FILE_PATH, FILE_SIZE, CHECKSUM, STATUS, MESSAGE,
+               CREATE_BY, CREATE_TIME, FINISH_TIME
+          FROM AN_EXPORT_JOB
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insertExport" parameterType="avicit.form.annotation.entity.AnExportJob">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_EXPORT_JOB.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_EXPORT_JOB (
+            ID, RELEASE_ID, FORMAT, FILE_PATH, FILE_SIZE, CHECKSUM, STATUS, MESSAGE,
+            CREATE_BY, CREATE_TIME, FINISH_TIME
+        ) VALUES (
+            #{id}, #{releaseId}, #{format}, #{filePath,jdbcType=VARCHAR}, #{fileSize,jdbcType=NUMERIC},
+            #{checksum,jdbcType=VARCHAR}, #{status}, #{message,jdbcType=VARCHAR},
+            #{createBy}, SYSDATE, #{finishTime,jdbcType=TIMESTAMP}
+        )
+    </insert>
+
+    <select id="selectExportPage" resultType="avicit.form.annotation.entity.AnExportJob">
+        SELECT ID, RELEASE_ID, FORMAT, FILE_PATH, FILE_SIZE, CHECKSUM, STATUS, MESSAGE,
+               CREATE_BY, CREATE_TIME, FINISH_TIME
+          FROM AN_EXPORT_JOB
+        <where>
+            <if test="releaseId != null">
+                AND RELEASE_ID = #{releaseId}
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countExportPage" resultType="long">
+        SELECT COUNT(1) FROM AN_EXPORT_JOB
+        <where>
+            <if test="releaseId != null">
+                AND RELEASE_ID = #{releaseId}
+            </if>
+        </where>
+    </select>
+</mapper>

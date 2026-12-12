@@ -29,12 +29,17 @@ public interface DatasetDao {
 
     int deleteById(@Param("id") Long id);
 
+    int deleteItemsByDataset(@Param("datasetId") Long datasetId);
+
     int countByCode(@Param("code") String code, @Param("excludeId") Long excludeId);
 
     int countTaskRefs(@Param("datasetId") Long datasetId);
 
     /** 按样本表重算 ITEM_TOTAL（增删样本后调用） */
     int refreshItemTotal(@Param("datasetId") Long datasetId);
+
+    /** 样本变更后递增数据集版本，任务/发布物据此记录快照版本 */
+    int bumpVersion(@Param("datasetId") Long datasetId);
 
     List<AnDatasetItem> selectItemsPage(@Param("datasetId") Long datasetId,
                                         @Param("keyword") String keyword,

@@ -1,6 +1,7 @@
 package avicit.form.annotation.dao;
 
 import avicit.form.annotation.entity.AnAnnotation;
+import avicit.form.annotation.dto.WorkloadItem;
 import avicit.form.annotation.entity.AnTask;
 import avicit.form.annotation.entity.AnTaskItem;
 import org.apache.ibatis.annotations.Param;
@@ -81,6 +82,10 @@ public interface TaskDao {
                   @Param("draftJson") String draftJson,
                   @Param("assigneeId") String assigneeId);
 
+    /** 预标注/模型结果写入草稿：不校验领取人，由管理端调用 */
+    int prefillDraft(@Param("itemId") Long itemId,
+                     @Param("draftJson") String draftJson);
+
     int submitItem(@Param("itemId") Long itemId,
                    @Param("resultJson") String resultJson,
                    @Param("versionNo") Integer versionNo);
@@ -96,6 +101,8 @@ public interface TaskDao {
 
     /** 验收前取质检通过的任务包（用于逐条记积分） */
     List<AnTaskItem> selectItemsForAccept(@Param("taskId") Long taskId);
+
+    List<WorkloadItem> selectWorkload(@Param("assigneeId") String assigneeId);
 
     List<AnTaskItem> selectSettleable(@Param("userId") String userId,
                                       @Param("periodStart") Date periodStart,

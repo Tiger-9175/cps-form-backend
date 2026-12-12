@@ -99,6 +99,31 @@ public class WorkService {
         return taskDao.selectWorkItem(itemId);
     }
 
+    /**
+     * 预填：把模型/规则结果写入草稿，标注员只做复核。
+     * 管理端调用，不校验领取人；状态仍限 CLAIMED/ANNOTATING/QC_REJECTED。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void prefill(Long itemId, String draftJson) {
+        AnTaskItem item = taskDao.selectItemById(itemId);
+        if (item == null) {
+            throw new BizException("任务包不存在或已删除");
+        }
+        if ("SUBMITTED".equals(item.getStatus()) || "QC_PASSED".equals(item.getStatus())
+                || "ACCEPTED".equals(item.getStatus())) {
+            throw new BizException("当前状态不允许预填（" + item.getStatus() + "）");
+        }
+        if (draftJson == null || draftJson.trim().isEmpty()) {
+            throw new BizException("预填内容不能为空");
+        }
+        parse(draftJson);
+        int affected = taskDao.prefillDraft(itemId, draftJson);
+        if (affected == 0) {
+            throw new BizException("预填失败：任务包状态已变化，请刷新后重试");
+        }
+        logService.record("WORK", "PREFILL", "TASK_ITEM", itemId, "预填草稿 " + draftJson.length() + " 字符");
+    }
+
     public PageResult<AnTaskItem> myItems(String status, String statusGroup,
                                           Integer pageNum, Integer pageSize) {
         String userId = RequestContext.currentOperator();
@@ -144,6 +169,11 @@ public class WorkService {
             if (boxes == null || boxes.isEmpty()) {
                 throw new BizException("请至少框选一个目标");
             }
+        } else if ("SEG".equals(taskType)) {
+            JSONArray shapes = result.getJSONArray("shapes");
+            if (shapes == null || shapes.isEmpty()) {
+                throw new BizException("请至少绘制一个多边形");
+            }
         } else if ("CLS".equals(taskType)) {
             JSONArray labels = result.getJSONArray("labels");
             if (labels == null || labels.isEmpty()) {
@@ -164,6 +194,11 @@ public class WorkService {
             JSONArray tags = result.getJSONArray("tags");
             if (tags == null || tags.isEmpty()) {
                 throw new BizException("请至少打一个时间点标签");
+            }
+        } else if ("FORM".equals(taskType)) {
+            JSONObject fields = result.getJSONObject("fields");
+            if (fields == null || fields.isEmpty()) {
+                throw new BizException("请至少核对一个字段");
             }
         }
     }

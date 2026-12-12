@@ -4,7 +4,8 @@
 <mapper namespace="avicit.form.annotation.dao.TaskDao">
 
     <sql id="Task_Columns">
-        t.ID, t.TASK_CODE, t.TASK_NAME, t.TEMPLATE_ID, t.DATASET_ID, t.PUBLISHER_ID, t.PUBLISHER_NAME,
+        t.ID, t.TASK_CODE, t.TASK_NAME, t.TEMPLATE_ID, t.DATASET_ID, t.DATASET_VERSION,
+        t.PUBLISHER_ID, t.PUBLISHER_NAME,
         t.DATA_TYPE, t.TASK_TYPE, t.DIFFICULTY, t.DESCRIPTION, t.REQUIREMENT,
         t.TOTAL_ITEMS, t.CLAIMED_ITEMS, t.DONE_ITEMS, t.PASSED_ITEMS,
         t.PRICE_PER_ITEM, t.POINT_PER_ITEM, t.TOTAL_BUDGET, t.QUOTA_PER_USER, t.CLAIM_MODE,
@@ -92,13 +93,15 @@
             SELECT SEQ_AN_TASK.NEXTVAL FROM DUAL
         </selectKey>
         INSERT INTO AN_TASK (
-            ID, TASK_CODE, TASK_NAME, TEMPLATE_ID, DATASET_ID, PUBLISHER_ID, PUBLISHER_NAME,
+            ID, TASK_CODE, TASK_NAME, TEMPLATE_ID, DATASET_ID, DATASET_VERSION,
+            PUBLISHER_ID, PUBLISHER_NAME,
             DATA_TYPE, TASK_TYPE, DIFFICULTY, DESCRIPTION, REQUIREMENT,
             TOTAL_ITEMS, CLAIMED_ITEMS, DONE_ITEMS, PASSED_ITEMS,
             PRICE_PER_ITEM, POINT_PER_ITEM, TOTAL_BUDGET, QUOTA_PER_USER, CLAIM_MODE,
             START_TIME, DEADLINE, STATUS, CREATE_BY, CREATE_TIME
         ) VALUES (
-            #{id}, #{taskCode}, #{taskName}, #{templateId}, #{datasetId}, #{publisherId}, #{publisherName},
+            #{id}, #{taskCode}, #{taskName}, #{templateId}, #{datasetId}, #{datasetVersion,jdbcType=NUMERIC},
+            #{publisherId}, #{publisherName},
             #{dataType}, #{taskType}, #{difficulty}, #{description,jdbcType=VARCHAR}, #{requirement,jdbcType=VARCHAR},
             0, 0, 0, 0,
             #{pricePerItem}, #{pointPerItem}, #{totalBudget}, #{quotaPerUser}, #{claimMode},
@@ -192,6 +195,23 @@
         OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
     </select>
 
+    <select id="selectWorkload" resultType="avicit.form.annotation.dto.WorkloadItem">
+        SELECT ASSIGNEE_ID AS assigneeId,
+               MAX(ASSIGNEE_NAME) AS assigneeName,
+               SUM(CASE WHEN STATUS = 'CLAIMED' THEN 1 ELSE 0 END) AS claimed,
+               SUM(CASE WHEN STATUS = 'SUBMITTED' THEN 1 ELSE 0 END) AS submitted,
+               SUM(CASE WHEN STATUS = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+               SUM(CASE WHEN STATUS = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+               COUNT(1) AS total
+          FROM AN_TASK_ITEM
+         WHERE ASSIGNEE_ID IS NOT NULL
+         <if test="assigneeId != null and assigneeId != ''">
+             AND ASSIGNEE_ID = #{assigneeId}
+         </if>
+         GROUP BY ASSIGNEE_ID
+         ORDER BY total DESC
+    </select>
+
     <select id="countItems" resultType="long">
         SELECT COUNT(1) FROM AN_TASK_ITEM ti
         <where>
@@ -219,7 +239,7 @@
                ti.QC_USER_ID, ti.QC_USER_NAME, ti.QC_TIME, ti.QC_REMARK, ti.QC_SCORE,
                ti.PRICE_AMOUNT, ti.POINT_AMOUNT, ti.SETTLEMENT_ID, ti.VERSION_NO, ti.CREATE_TIME, ti.UPDATE_TIME,
                t.TASK_CODE, t.TASK_NAME, t.DATA_TYPE, t.TASK_TYPE, t.DIFFICULTY, t.REQUIREMENT,
-               t.TEMPLATE_ID, t.DEADLINE,
+               t.TEMPLATE_ID, t.DATASET_VERSION, t.DEADLINE,
                tp.TEMPLATE_NAME, tp.SCHEMA_JSON,
                ds.DATASET_NAME,
                di.FILE_NAME, di.FILE_URL, di.MIME_TYPE, di.CONTENT, di.META_JSON,
@@ -260,6 +280,15 @@
                UPDATE_TIME = SYSDATE
          WHERE ID = #{itemId}
            AND ASSIGNEE_ID = #{assigneeId}
+           AND STATUS IN ('CLAIMED', 'ANNOTATING', 'QC_REJECTED')
+    </update>
+
+    <update id="prefillDraft">
+        UPDATE AN_TASK_ITEM
+           SET DRAFT_JSON = #{draftJson,jdbcType=CLOB},
+               STATUS = CASE WHEN STATUS = 'CLAIMED' THEN 'ANNOTATING' ELSE STATUS END,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{itemId}
            AND STATUS IN ('CLAIMED', 'ANNOTATING', 'QC_REJECTED')
     </update>
 

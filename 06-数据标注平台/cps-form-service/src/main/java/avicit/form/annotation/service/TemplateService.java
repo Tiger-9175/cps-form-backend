@@ -167,7 +167,7 @@ public class TemplateService {
     /** 模态与题型必须匹配，避免"音频任务配框选模板"这类无效组合。 */
     public static void checkTypePair(String dataType, String taskType) {
         boolean ok;
-        if ("BBOX".equals(taskType) || "FRAME_TAG".equals(taskType)) {
+        if ("BBOX".equals(taskType) || "SEG".equals(taskType) || "FRAME_TAG".equals(taskType)) {
             ok = "IMAGE".equals(dataType) || ("FRAME_TAG".equals(taskType) && "VIDEO".equals(dataType));
         } else if ("NER".equals(taskType)) {
             ok = "TEXT".equals(dataType);
@@ -175,6 +175,8 @@ public class TemplateService {
             ok = "AUDIO".equals(dataType);
         } else if ("CLS".equals(taskType)) {
             ok = "TEXT".equals(dataType) || "IMAGE".equals(dataType) || "VIDEO".equals(dataType);
+        } else if ("FORM".equals(taskType)) {
+            ok = "DOC".equals(dataType);
         } else {
             ok = false;
         }

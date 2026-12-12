@@ -2,6 +2,7 @@ package avicit.form.annotation.rest;
 
 import avicit.form.annotation.common.ApiResponse;
 import avicit.form.annotation.common.PageResult;
+import avicit.form.annotation.common.RequestContext;
 import avicit.form.annotation.dto.WorkPayload;
 import avicit.form.annotation.entity.AnTaskItem;
 import avicit.form.annotation.service.WorkService;
@@ -31,6 +32,13 @@ public class WorkController {
     public ApiResponse<?> saveDraft(@PathVariable Long itemId, @RequestBody WorkPayload payload) {
         workService.saveDraft(itemId, payload.getDraftJson());
         return ApiResponse.success("草稿已保存");
+    }
+
+    @PostMapping("/item/{itemId}/prefill")
+    public ApiResponse<?> prefill(@PathVariable Long itemId, @RequestBody WorkPayload payload) {
+        RequestContext.requireAdmin();
+        workService.prefill(itemId, payload.getDraftJson());
+        return ApiResponse.success("预填已写入草稿");
     }
 
     @PostMapping("/item/{itemId}/submit")

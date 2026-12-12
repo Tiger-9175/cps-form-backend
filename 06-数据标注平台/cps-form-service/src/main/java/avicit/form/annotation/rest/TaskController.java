@@ -77,6 +77,35 @@ public class TaskController {
         return ApiResponse.success("任务已关闭");
     }
 
+    @GetMapping("/workload")
+    public ApiResponse<List<avicit.form.annotation.dto.WorkloadItem>> workload(
+            @RequestParam(required = false) String assigneeId) {
+        RequestContext.requireAdmin();
+        return ApiResponse.success(taskService.workload(assigneeId));
+    }
+
+    @PostMapping("/{id}/assign")
+    public ApiResponse<Map<String, Object>> assign(@PathVariable Long id,
+                                                   @RequestBody Map<String, Object> body) {
+        RequestContext.requireAdmin();
+        Object uid = body == null ? null : body.get("userId");
+        if (uid == null) {
+            throw new avicit.form.annotation.common.BizException("请指定标注员");
+        }
+        Object uname = body.get("userName");
+        Integer count = 1;
+        Object c = body.get("count");
+        if (c != null) {
+            try {
+                count = Integer.valueOf(String.valueOf(c));
+            } catch (NumberFormatException ignore) {
+                count = 1;
+            }
+        }
+        return ApiResponse.success(taskService.assign(id, String.valueOf(uid),
+                uname == null ? null : String.valueOf(uname), count), "指派成功");
+    }
+
     @PostMapping("/{id}/claim")
     public ApiResponse<Map<String, Object>> claim(@PathVariable Long id,
                                                   @RequestBody(required = false) Map<String, Object> body) {

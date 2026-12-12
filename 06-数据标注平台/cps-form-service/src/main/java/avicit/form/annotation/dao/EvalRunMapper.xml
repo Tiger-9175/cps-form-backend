@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 评测运行 AN_EVAL_RUN / 结果 AN_EVAL_RESULT -->
+<mapper namespace="avicit.form.annotation.dao.EvalRunDao">
+
+    <insert id="insertRun" parameterType="avicit.form.annotation.entity.AnEvalRun">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_EVAL_RUN.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_EVAL_RUN (
+            ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, MODEL_NAME,
+            TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE,
+            STATUS, CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{evalSetId}, #{runCode}, #{runName,jdbcType=VARCHAR}, #{modelName,jdbcType=VARCHAR},
+            0, 0, 0, 0, #{status}, #{createBy}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateSummary" parameterType="avicit.form.annotation.entity.AnEvalRun">
+        UPDATE AN_EVAL_RUN
+           SET TOTAL_CASES = #{totalCases},
+               PASSED_CASES = #{passedCases},
+               PASS_RATE = #{passRate},
+               AVG_SCORE = #{avgScore},
+               STATUS = #{status}
+         WHERE ID = #{id}
+    </update>
+
+    <insert id="insertResult" parameterType="avicit.form.annotation.entity.AnEvalResult">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_EVAL_RESULT.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_EVAL_RESULT (
+            ID, RUN_ID, EVAL_SET_ID, CASE_ID, PASSED, SCORE, REMARK, CREATE_TIME
+        ) VALUES (
+            #{id}, #{runId}, #{evalSetId}, #{caseId}, #{passed},
+            #{score,jdbcType=NUMERIC}, #{remark,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnEvalRun">
+        SELECT ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, MODEL_NAME,
+               TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE,
+               STATUS, CREATE_BY, CREATE_TIME, REMARK
+          FROM AN_EVAL_RUN
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectRuns" resultType="avicit.form.annotation.entity.AnEvalRun">
+        SELECT ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, MODEL_NAME,
+               TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE,
+               STATUS, CREATE_BY, CREATE_TIME, REMARK
+          FROM AN_EVAL_RUN
+         WHERE EVAL_SET_ID = #{evalSetId}
+         ORDER BY CREATE_TIME DESC, ID DESC
+    </select>
+
+    <select id="selectResults" resultType="avicit.form.annotation.entity.AnEvalResult">
+        SELECT ID, RUN_ID, EVAL_SET_ID, CASE_ID, PASSED, SCORE, REMARK, CREATE_TIME
+          FROM AN_EVAL_RESULT
+         WHERE RUN_ID = #{runId}
+         ORDER BY CASE_ID
+    </select>
+    <delete id="deleteResults">
+        DELETE FROM AN_EVAL_RESULT WHERE RUN_ID = #{runId}
+    </delete>
+
+    <delete id="deleteRun">
+        DELETE FROM AN_EVAL_RUN WHERE ID = #{id}
+    </delete>
+</mapper>

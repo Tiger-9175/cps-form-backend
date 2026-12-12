@@ -11,6 +11,7 @@ public class AnTask {
     private String taskName;
     private Long templateId;
     private Long datasetId;
+    private Integer datasetVersion;
     private String publisherId;
     private String publisherName;
     private String dataType;
@@ -56,6 +57,9 @@ public class AnTask {
 
     public Long getDatasetId() { return datasetId; }
     public void setDatasetId(Long datasetId) { this.datasetId = datasetId; }
+
+    public Integer getDatasetVersion() { return datasetVersion; }
+    public void setDatasetVersion(Integer datasetVersion) { this.datasetVersion = datasetVersion; }
 
     public String getPublisherId() { return publisherId; }
     public void setPublisherId(String publisherId) { this.publisherId = publisherId; }

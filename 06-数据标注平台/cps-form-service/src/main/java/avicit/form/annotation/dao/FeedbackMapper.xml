@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 反馈 AN_FEEDBACK -->
+<mapper namespace="avicit.form.annotation.dao.FeedbackDao">
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnFeedback">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_FEEDBACK.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_FEEDBACK (
+            ID, RELEASE_ID, DATASET_ID, TASK_ITEM_ID, CASE_ID,
+            SOURCE, TITLE, CONTENT, SEVERITY, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{releaseId,jdbcType=NUMERIC}, #{datasetId,jdbcType=NUMERIC},
+            #{taskItemId,jdbcType=NUMERIC}, #{caseId,jdbcType=NUMERIC},
+            #{source}, #{title}, #{content,jdbcType=CLOB}, #{severity}, #{status}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnFeedback">
+        SELECT ID, RELEASE_ID, DATASET_ID, TASK_ITEM_ID, CASE_ID,
+               SOURCE, TITLE, CONTENT, SEVERITY, STATUS,
+               CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, LINKED_TASK_ID
+          FROM AN_FEEDBACK
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnFeedback">
+        SELECT ID, RELEASE_ID, DATASET_ID, TASK_ITEM_ID, CASE_ID,
+               SOURCE, TITLE, SEVERITY, STATUS,
+               CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME
+          FROM AN_FEEDBACK
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="releaseId != null">
+                AND RELEASE_ID = #{releaseId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TITLE LIKE '%' || #{keyword} || '%' OR CONTENT LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_FEEDBACK
+        <where>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="releaseId != null">
+                AND RELEASE_ID = #{releaseId}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TITLE LIKE '%' || #{keyword} || '%' OR CONTENT LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <update id="updateTaskLink">
+        UPDATE AN_FEEDBACK
+           SET LINKED_TASK_ID = #{taskId},
+               STATUS = #{status},
+               UPDATE_BY = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE AN_FEEDBACK
+           SET STATUS = #{status},
+               UPDATE_BY = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+    <delete id="deleteById">
+        DELETE FROM AN_FEEDBACK
+         WHERE ID = #{id}
+           AND LINKED_TASK_ID IS NULL
+    </delete>
+</mapper>

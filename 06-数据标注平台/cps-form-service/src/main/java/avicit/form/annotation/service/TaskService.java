@@ -11,6 +11,7 @@ import avicit.form.annotation.dao.DatasetDao;
 import avicit.form.annotation.dao.TaskDao;
 import avicit.form.annotation.dao.TemplateDao;
 import avicit.form.annotation.dto.TaskRequest;
+import avicit.form.annotation.dto.WorkloadItem;
 import avicit.form.annotation.entity.AnDataset;
 import avicit.form.annotation.entity.AnDatasetItem;
 import avicit.form.annotation.entity.AnTask;
@@ -120,6 +121,7 @@ public class TaskService {
         task.setTaskName(request.getTaskName().trim());
         task.setTemplateId(template.getId());
         task.setDatasetId(dataset.getId());
+        task.setDatasetVersion(dataset.getVersionNo() == null ? 1 : dataset.getVersionNo());
         task.setPublisherId(RequestContext.currentOperator());
         task.setPublisherName(RequestContext.currentOperatorName());
         task.setDataType(template.getDataType());
@@ -213,6 +215,61 @@ public class TaskService {
         }
         taskDao.updateStatus(id, "CLOSED", RequestContext.currentOperator());
         logService.record("TASK", "CLOSE", "TASK", id, task.getTaskName());
+    }
+
+    /** 标注员工作负载：待标注、待质检、已通过、驳回、合计。 */
+    public List<WorkloadItem> workload(String assigneeId) {
+        RequestContext.requireAdmin();
+        return taskDao.selectWorkload(assigneeId);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> assign(Long id, String userId, String userName, Integer count) {
+        RequestContext.requireAdmin();
+        if (userId == null || userId.trim().isEmpty()) {
+            throw new BizException("请指定标注员");
+        }
+        String assignee = userId.trim();
+        String assigneeName = userName == null || userName.trim().isEmpty() ? assignee : userName.trim();
+        AnTask task = detail(id);
+        if (!"PUBLISHED".equals(task.getStatus()) && !"IN_PROGRESS".equals(task.getStatus())) {
+            throw new BizException("该任务当前不可指派（状态：" + task.getStatus() + "）");
+        }
+        if (task.getDeadline() != null && task.getDeadline().before(new Date())) {
+            throw new BizException("任务已超过截止时间");
+        }
+        int wanted = count == null ? 1 : Math.max(1, Math.min(count, 5));
+        List<Long> pendingIds = taskDao.selectPendingItemIds(id, wanted);
+        if (pendingIds.isEmpty()) {
+            throw new BizException("没有可指派的待领取任务包");
+        }
+        int assigned = 0;
+        Long firstItemId = null;
+        for (Long itemId : pendingIds) {
+            int affected = taskDao.claimItem(itemId, assignee, assigneeName);
+            if (affected > 0) {
+                assigned++;
+                if (firstItemId == null) {
+                    firstItemId = itemId;
+                }
+            }
+        }
+        if (assigned == 0) {
+            throw new BizException("指派失败，任务包状态已变化");
+        }
+        taskDao.refreshCounters(id);
+        if ("PUBLISHED".equals(task.getStatus())) {
+            taskDao.updateStatus(id, "IN_PROGRESS", "system");
+        }
+        walletService.ensureAccount(assignee, assigneeName);
+        walletService.ensureMember(assignee, assigneeName);
+
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("assigned", assigned);
+        result.put("taskId", id);
+        result.put("assigneeId", assignee);
+        result.put("firstItemId", firstItemId);
+        return result;
     }
 
     /**

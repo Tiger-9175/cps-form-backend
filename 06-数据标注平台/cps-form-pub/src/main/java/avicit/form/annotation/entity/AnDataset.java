@@ -13,6 +13,7 @@ public class AnDataset {
     private Long itemTotal;
     private String storageType;
     private String status;
+    private Integer versionNo;
     private String ownerId;
     private String ownerName;
     private String createBy;
@@ -43,6 +44,9 @@ public class AnDataset {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public Integer getVersionNo() { return versionNo; }
+    public void setVersionNo(Integer versionNo) { this.versionNo = versionNo; }
 
     public String getOwnerId() { return ownerId; }
     public void setOwnerId(String ownerId) { this.ownerId = ownerId; }

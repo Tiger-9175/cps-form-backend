@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 标注规范 AN_GUIDELINE -->
+<mapper namespace="avicit.form.annotation.dao.GuidelineDao">
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnGuideline">
+        SELECT ID, TEMPLATE_ID, VERSION, TITLE, STATUS, EFFECTIVE_TIME,
+               CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+          FROM AN_GUIDELINE
+        <where>
+            <if test="templateId != null">
+                AND TEMPLATE_ID = #{templateId}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TITLE LIKE '%' || #{keyword} || '%' OR VERSION LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_GUIDELINE
+        <where>
+            <if test="templateId != null">
+                AND TEMPLATE_ID = #{templateId}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (TITLE LIKE '%' || #{keyword} || '%' OR VERSION LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnGuideline">
+        SELECT ID, TEMPLATE_ID, VERSION, TITLE, CONTENT, EXAMPLES_JSON, STATUS, EFFECTIVE_TIME,
+               CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+          FROM AN_GUIDELINE
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countByVersion" resultType="int">
+        SELECT COUNT(1) FROM AN_GUIDELINE
+         WHERE TEMPLATE_ID = #{templateId}
+           AND VERSION = #{version}
+        <if test="excludeId != null">
+           AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insert" parameterType="avicit.form.annotation.entity.AnGuideline">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_GUIDELINE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_GUIDELINE (
+            ID, TEMPLATE_ID, VERSION, TITLE, CONTENT, EXAMPLES_JSON, STATUS,
+            EFFECTIVE_TIME, CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{templateId}, #{version}, #{title}, #{content,jdbcType=CLOB},
+            #{examplesJson,jdbcType=CLOB}, #{status}, #{effectiveTime,jdbcType=TIMESTAMP},
+            #{createBy}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="update" parameterType="avicit.form.annotation.entity.AnGuideline">
+        UPDATE AN_GUIDELINE
+           SET VERSION = #{version},
+               TITLE = #{title},
+               CONTENT = #{content,jdbcType=CLOB},
+               EXAMPLES_JSON = #{examplesJson,jdbcType=CLOB},
+               EFFECTIVE_TIME = #{effectiveTime,jdbcType=TIMESTAMP},
+               UPDATE_BY = #{updateBy,jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE,
+               REMARK = #{remark,jdbcType=VARCHAR}
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE AN_GUIDELINE
+           SET STATUS = #{status},
+               UPDATE_BY = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+</mapper>

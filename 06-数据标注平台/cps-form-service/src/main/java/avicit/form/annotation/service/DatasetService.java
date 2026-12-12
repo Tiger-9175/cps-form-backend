@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,9 @@ public class DatasetService {
 
     @Autowired
     private FileStorageService fileStorageService;
+
+    @Autowired
+    private ImagePreviewService imagePreviewService;
 
     @Autowired
     private LogService logService;
@@ -115,6 +119,7 @@ public class DatasetService {
         if (datasetDao.countTaskRefs(id) > 0) {
             throw new BizException("该数据集已被任务引用，不能删除；请改为停用");
         }
+        datasetDao.deleteItemsByDataset(id);
         datasetDao.deleteById(id);
         logService.record("DATASET", "DELETE", "DATASET", id, dataset.getDatasetName());
     }
@@ -169,6 +174,7 @@ public class DatasetService {
             throw new BizException("没有有效文本内容");
         }
         datasetDao.refreshItemTotal(datasetId);
+        datasetDao.bumpVersion(datasetId);
         logService.record("DATASET", "ADD_TEXT", "DATASET", datasetId, "新增文本样本 " + added + " 条");
         return added;
     }
@@ -204,6 +210,14 @@ public class DatasetService {
             item.setFileSize((Long) stored.get("size"));
             item.setWidth((Integer) stored.get("width"));
             item.setHeight((Integer) stored.get("height"));
+            if ("IMAGE".equals(dataset.getDataType())) {
+                Map<String, Object> preview = imagePreviewService.generate((File) stored.get("file"));
+                if (preview != null) {
+                    item.setFileUrl((String) preview.get("url"));
+                    item.setWidth((Integer) preview.get("width"));
+                    item.setHeight((Integer) preview.get("height"));
+                }
+            }
             item.setStatus("READY");
             datasetDao.insertItem(item);
             added++;
@@ -212,6 +226,7 @@ public class DatasetService {
             throw new BizException("没有可用的上传文件");
         }
         datasetDao.refreshItemTotal(datasetId);
+        datasetDao.bumpVersion(datasetId);
         logService.record("DATASET", "UPLOAD", "DATASET", datasetId, "上传样本 " + added + " 个");
         return added;
     }
@@ -227,6 +242,7 @@ public class DatasetService {
         }
         datasetDao.deleteItem(itemId);
         datasetDao.refreshItemTotal(item.getDatasetId());
+        datasetDao.bumpVersion(item.getDatasetId());
     }
 
     // ---------------------------------------------------------------
@@ -241,13 +257,16 @@ public class DatasetService {
         boolean ok;
         if ("IMAGE".equals(dataType)) {
             ok = mime.startsWith("image/") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                    || lower.endsWith(".png") || lower.endsWith(".svg") || lower.endsWith(".webp");
+                    || lower.endsWith(".png") || lower.endsWith(".svg") || lower.endsWith(".webp")
+                    || lower.endsWith(".tif") || lower.endsWith(".tiff") || lower.endsWith(".bmp");
         } else if ("AUDIO".equals(dataType)) {
             ok = mime.startsWith("audio/") || lower.endsWith(".mp3") || lower.endsWith(".wav")
                     || lower.endsWith(".m4a") || lower.endsWith(".ogg");
         } else if ("VIDEO".equals(dataType)) {
             ok = mime.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".webm")
                     || lower.endsWith(".mov");
+        } else if ("DOC".equals(dataType)) {
+            ok = lower.endsWith(".xlsx") || lower.endsWith(".xls") || lower.endsWith(".pdf");
         } else {
             ok = true;
         }

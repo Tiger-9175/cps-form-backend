@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 评测集 AN_EVAL_SET / AN_EVAL_CASE -->
+<mapper namespace="avicit.form.annotation.dao.EvalDao">
+
+    <select id="selectPage" resultType="avicit.form.annotation.entity.AnEvalSet">
+        SELECT s.ID, s.RELEASE_ID, s.EVAL_CODE, s.EVAL_NAME, s.EVAL_TYPE, s.STATUS,
+               s.CREATE_BY, s.CREATE_TIME, s.REMARK,
+               (SELECT COUNT(1) FROM AN_EVAL_CASE c WHERE c.EVAL_SET_ID = s.ID) AS CASE_COUNT
+          FROM AN_EVAL_SET s
+        <where>
+            <if test="evalType != null and evalType != ''">
+                AND s.EVAL_TYPE = #{evalType}
+            </if>
+            <if test="status != null and status != ''">
+                AND s.STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (s.EVAL_NAME LIKE '%' || #{keyword} || '%' OR s.EVAL_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY s.CREATE_TIME DESC, s.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1) FROM AN_EVAL_SET
+        <where>
+            <if test="evalType != null and evalType != ''">
+                AND EVAL_TYPE = #{evalType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (EVAL_NAME LIKE '%' || #{keyword} || '%' OR EVAL_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectById" resultType="avicit.form.annotation.entity.AnEvalSet">
+        SELECT s.ID, s.RELEASE_ID, s.EVAL_CODE, s.EVAL_NAME, s.EVAL_TYPE, s.METRIC_JSON,
+               s.STATUS, s.CREATE_BY, s.CREATE_TIME, s.REMARK,
+               (SELECT COUNT(1) FROM AN_EVAL_CASE c WHERE c.EVAL_SET_ID = s.ID) AS CASE_COUNT
+          FROM AN_EVAL_SET s
+         WHERE s.ID = #{id}
+    </select>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(1) FROM AN_EVAL_SET WHERE EVAL_CODE = #{code}
+    </select>
+
+    <insert id="insertSet" parameterType="avicit.form.annotation.entity.AnEvalSet">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_EVAL_SET.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_EVAL_SET (
+            ID, RELEASE_ID, EVAL_CODE, EVAL_NAME, EVAL_TYPE, METRIC_JSON, STATUS,
+            CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{releaseId,jdbcType=NUMERIC}, #{evalCode}, #{evalName}, #{evalType},
+            #{metricJson,jdbcType=CLOB}, #{status}, #{createBy}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE AN_EVAL_SET
+           SET STATUS = #{status}
+         WHERE ID = #{id}
+    </update>
+
+    <insert id="insertCase" parameterType="avicit.form.annotation.entity.AnEvalCase">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_AN_EVAL_CASE.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO AN_EVAL_CASE (
+            ID, EVAL_SET_ID, DATASET_ITEM_ID, QUESTION, GROUND_TRUTH, TAGS, DIFFICULTY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{evalSetId}, #{datasetItemId,jdbcType=NUMERIC}, #{question,jdbcType=CLOB},
+            #{groundTruth,jdbcType=CLOB}, #{tags,jdbcType=VARCHAR}, #{difficulty,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectCases" resultType="avicit.form.annotation.entity.AnEvalCase">
+        SELECT ID, EVAL_SET_ID, DATASET_ITEM_ID, QUESTION, GROUND_TRUTH, TAGS, DIFFICULTY, CREATE_TIME
+          FROM AN_EVAL_CASE
+         WHERE EVAL_SET_ID = #{evalSetId}
+         ORDER BY ID
+    </select>
+
+    <select id="selectCaseById" resultType="avicit.form.annotation.entity.AnEvalCase">
+        SELECT ID, EVAL_SET_ID, DATASET_ITEM_ID, QUESTION, GROUND_TRUTH, TAGS, DIFFICULTY, CREATE_TIME
+          FROM AN_EVAL_CASE
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countCases" resultType="int">
+        SELECT COUNT(1) FROM AN_EVAL_CASE WHERE EVAL_SET_ID = #{evalSetId}
+    </select>
+</mapper>

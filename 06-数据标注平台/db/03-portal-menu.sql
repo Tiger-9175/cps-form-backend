@@ -12,12 +12,17 @@
 --           │    ├─ my-tasks     我的任务   (LEVEL=4)  /anmytasks
 --           │    ├─ workspace    标注工作台 (LEVEL=4)  /anworkspace
 --           │    └─ wallet       我的积分   (LEVEL=4)  /anwallet
---           └─ 运营管理 admin (LEVEL=3)
---                ├─ dashboard    运营看板 (LEVEL=4)  /andashboard
---                ├─ task-manage  任务管理 (LEVEL=4)  /antaskmanage
---                ├─ template     模板管理 (LEVEL=4)  /antemplate
---                ├─ dataset      数据集管理 (LEVEL=4) /andataset
+--           ├─ 任务运营 task-ops (LEVEL=3)
+--           │    ├─ dashboard    运营看板 (LEVEL=4)  /andashboard
+--           │    ├─ task-manage  任务管理 (LEVEL=4)  /antaskmanage
+--           │    ├─ template     模板管理 (LEVEL=4)  /antemplate
+--           │    ├─ dataset      数据集管理 (LEVEL=4) /andataset
+--           │    ├─ release      数据集发布 (LEVEL=4) /anrelease
+--           │    └─ catalog      资产目录   (LEVEL=4) /ancatalog
+--           └─ 质量与结算 quality (LEVEL=3)
 --                ├─ qc           质检中心 (LEVEL=4)  /anqc
+--                ├─ eval-set     评测集   (LEVEL=4)  /anevalset
+--                ├─ feedback     反馈中心 (LEVEL=4)  /anfeedback
 --                └─ settlement   结算中心 (LEVEL=4)  /ansettlement
 --
 --  约定（与 DG/RS/AC 完全一致）：
@@ -86,7 +91,8 @@ BEGIN
          '0', NULL, '0', NULL, '1'
     FROM (
       SELECT '10' AS GRP_SORT, 'business' AS GRP_KEY, '任务协作' AS GRP_NAME FROM DUAL UNION ALL
-      SELECT '20',             'admin',                '运营管理'              FROM DUAL
+      SELECT '20',             'task-ops',            '任务运营'              FROM DUAL UNION ALL
+      SELECT '30',             'quality',             '质量与结算'            FROM DUAL
     ) g;
 
   -- 四级叶子
@@ -131,13 +137,17 @@ BEGIN
           '20|20|task-manage|任务管理|component-table',
           '20|30|template|模板管理|file',
           '20|40|dataset|数据集管理|storage',
-          '20|50|qc|质检中心|check-task',
-          '20|60|settlement|结算中心|receipts'
+          '20|45|release|数据集发布|cloud-upload',
+          '20|48|catalog|资产目录|folder-open',
+          '30|10|qc|质检中心|check-task',
+          '30|20|eval-set|评测集|experiment',
+          '30|30|feedback|反馈中心|message',
+          '30|40|settlement|结算中心|receipts'
         )) c
     ) x;
 
   COMMIT;
-  DBMS_OUTPUT.PUT_LINE('CPS-INIT[an-menu]: 「标注协作」(cps-an) 写入完成（1 一级 + 2 分组 + 10 叶子）');
+  DBMS_OUTPUT.PUT_LINE('CPS-INIT[an-menu]: 「标注协作」(cps-an) 写入完成（1 一级 + 3 分组 + 14 叶子）');
 EXCEPTION
   WHEN OTHERS THEN
     ROLLBACK;
@@ -155,7 +165,7 @@ SELECT TREE_SORT, MENU_NAME, MENU_CODE, TREE_LEVEL, TREE_LEAF
  ORDER BY TREE_SORT;
 
 PROMPT ============================================================
-PROMPT  自检2：cps-an 明细（期望 13 行）
+PROMPT  自检2：cps-an 明细（期望 18 行）
 PROMPT ============================================================
 SELECT MENU_CODE, MENU_NAME, TREE_LEVEL, MENU_URL, TREE_SORT
   FROM CPS5ALL.APP_MENU

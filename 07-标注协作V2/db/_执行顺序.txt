@@ -48,7 +48,7 @@
 
 四、门户菜单（★ 必须用 CPS5ALL 执行）
   8. 11-portal-menu-dp.sql               新增一级菜单「标注协作 V2」(cps-an2，TREE_SORT=11)
-                                         1 一级 + 4 分组 + 14 叶子 = 19 行
+                                         1 一级 + 4 分组 + 15 叶子 = 20 行
                                          分组：工作台 / 数据生产 / 数据产品 / 运营治理
                                          叶子 COMPONENT=project/pages/avicit/form/dataproduct/index/DataProductIndex
                                          幂等：先 DELETE cps-an2% 再插入
@@ -56,8 +56,34 @@
                                          并把叶子 COMPONENT 修正为 avicit/form/dataproduct 路径
                                          前置：已执行 11-portal-menu-dp.sql 与 V10.0_007
                                          幂等：重复执行结果一致；回滚语句见文件头
+ 10. 13-portal-menu-guide.sql           增量：在「工作台」分组下新增「使用手册」叶子
+                                         cps-an2.guide → /dpguide（TREE_SORT=40），
+                                         内容为平台使用手册、角色指引与 7 条常用 SOP 流程
+                                         已执行过 11 脚本的环境补执行即可；重复执行幂等
 
-执行后应为：39 张 DP_* 表、1 个 SEQ_DP_ID 序列、19 行 cps-an2% 菜单；
+执行后应为：39 张 DP_* 表、1 个 SEQ_DP_ID 序列、20 行 cps-an2% 菜单（含 15 个叶子）；
            若不执行 12，则旧 cps-an 与 V2 同时显示。
 后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_DP_ID，由 V10.0_001 创建）
 注意：V1 的 06-数据标注平台 脚本仍保留交付，V1/V2 共用 LCQD 库，互不覆盖表前缀（AN_* / DP_*）。
+
+五、交付验证数据（LCQD，可选；会清空全部 DP_* 数据，仅交付演示/验收环境使用）
+ 11. V10.0_008_dp_delivery_seed.sql
+      · 清空 39 张 DP_* 表的全部测试数据并重置 SEQ_DP_ID（从 101 起）；
+      · 按标注业务流程写入制造业交付验证数据：
+        5 个数据集 / 10 条样本（发动机缸体表面缺陷 BBOX、齿轮箱焊缝缺陷 SEG 双检、
+        冲压覆盖件外观分类 CLS、设备维修工单实体 NER、装配指导书与点检表 FORM）；
+        配套 6 个标签集 / 6 个模板 / 6 条规范、6 个任务（含 1 个 PUBLISHED 待领取、
+        1 个 DRAFT 草稿）、12 个工作项（覆盖 PENDING/CLAIMED/IN_PROGRESS/SUBMITTED/
+        QC_PASSED/QC_REJECTED/ACCEPTED）、8 条提交、7 条质检、3 个发布物、1 个导出、
+        1 个评测集 / 2 次评测运行 / 4 条结果 / 1 个基线、1 个知识包及同步、1 个训练包、
+        2 个反馈聚类 + 3 条反馈、9 条血缘边、18 条审计、3 个成员 / 2 个积分账户 /
+        4 条积分流水 / 2 张结算单 / 4 条结算明细；
+      · 图片素材：前端 apps/avic-form/public/demo/dp/*.svg（FILE_URL=/demo/dp/xxx.svg）；
+      · 导出样例文件：容器 /app/data/dp-files/exports/202612/REL-MFG-TRAIN-001-JSONL-mfg.jsonl
+        （不存在时可在发布物详情页重新执行“导出 JSONL”）；
+      · 幂等：先删后插 + 固定小 ID，可重复执行。
+
+  执行：
+    docker cp delivery/db/07-标注协作V2/V10.0_008_dp_delivery_seed.sql oracletrae:/tmp/dp008.sql
+    docker exec -e NLS_LANG=AMERICAN_AMERICA.AL32UTF8 oracletrae \
+      sqlplus -S -L LCQD/LCQD@//localhost:1521/XEPDB1 @/tmp/dp008.sql

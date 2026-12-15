@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -52,13 +53,17 @@ public class DpTaskService {
     private DpSpecDao specDao;
 
     public DpPageResult<DpTask> page(String keyword, String status, String dataType,
-                                     Integer pageNum, Integer pageSize) {
+                                     String taskType, Integer pageNum, Integer pageSize) {
         int num = DpPageParam.pageNum(pageNum);
         int size = DpPageParam.pageSize(pageSize);
-        List<DpTask> items = workDao.selectTaskPage(keyword, status, dataType,
+        List<DpTask> items = workDao.selectTaskPage(keyword, status, dataType, taskType,
                 DpPageParam.offset(num, size), size);
-        long total = workDao.countTask(keyword, status, dataType);
+        long total = workDao.countTask(keyword, status, dataType, taskType);
         return DpPageResult.of(items, total, num, size);
+    }
+
+    public List<Map<String, Object>> typeSummary(String keyword, String status, String dataType) {
+        return workDao.selectTaskTypeSummary(keyword, status, dataType);
     }
 
     public DpTask detail(Long id) {

@@ -29,9 +29,19 @@ public class DpTaskController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String dataType,
+            @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize) {
-        return DpApiResponse.success(taskService.page(keyword, status, dataType, pageNum, pageSize));
+        return DpApiResponse.success(
+                taskService.page(keyword, status, dataType, taskType, pageNum, pageSize));
+    }
+
+    @GetMapping("/type-summary")
+    public DpApiResponse<java.util.List<java.util.Map<String, Object>>> typeSummary(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String dataType) {
+        return DpApiResponse.success(taskService.typeSummary(keyword, status, dataType));
     }
 
     @GetMapping("/{id}")

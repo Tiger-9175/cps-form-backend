@@ -60,24 +60,33 @@ public class DpWorkService {
     // 工作项
     // ---------------------------------------------------------------
 
-    public DpPageResult<DpWorkItemView> pool(Long taskId, String keyword,
+    public DpPageResult<DpWorkItemView> pool(Long taskId, String taskType, String keyword,
                                              Integer pageNum, Integer pageSize) {
         int num = DpPageParam.pageNum(pageNum);
         int size = DpPageParam.pageSize(pageSize);
-        List<DpWorkItemView> items = workDao.selectPoolPage(taskId, keyword,
+        List<DpWorkItemView> items = workDao.selectPoolPage(taskId, keyword, taskType,
                 DpPageParam.offset(num, size), size);
-        long total = workDao.countPool(taskId, keyword);
+        long total = workDao.countPool(taskId, keyword, taskType);
         return DpPageResult.of(items, total, num, size);
     }
 
-    public DpPageResult<DpWorkItemView> mine(String status, Integer pageNum, Integer pageSize) {
+    public List<Map<String, Object>> poolSummary(Long taskId, String keyword) {
+        return workDao.selectPoolSummary(taskId, keyword);
+    }
+
+    public DpPageResult<DpWorkItemView> mine(String status, String taskType,
+                                             Integer pageNum, Integer pageSize) {
         String userId = DpRequestContext.currentUserId();
         int num = DpPageParam.pageNum(pageNum);
         int size = DpPageParam.pageSize(pageSize);
-        List<DpWorkItemView> items = workDao.selectMinePage(userId, status,
+        List<DpWorkItemView> items = workDao.selectMinePage(userId, status, taskType,
                 DpPageParam.offset(num, size), size);
-        long total = workDao.countMine(userId, status);
+        long total = workDao.countMine(userId, status, taskType);
         return DpPageResult.of(items, total, num, size);
+    }
+
+    public List<Map<String, Object>> mineSummary(String status) {
+        return workDao.selectMineSummary(DpRequestContext.currentUserId(), status);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -194,13 +203,18 @@ public class DpWorkService {
     // 质检
     // ---------------------------------------------------------------
 
-    public DpPageResult<DpWorkItemView> qcPending(Long taskId, Integer pageNum, Integer pageSize) {
+    public DpPageResult<DpWorkItemView> qcPending(Long taskId, String taskType,
+                                                  Integer pageNum, Integer pageSize) {
         int num = DpPageParam.pageNum(pageNum);
         int size = DpPageParam.pageSize(pageSize);
-        List<DpWorkItemView> items = workDao.selectQcPendingPage(taskId,
+        List<DpWorkItemView> items = workDao.selectQcPendingPage(taskId, taskType,
                 DpPageParam.offset(num, size), size);
-        long total = workDao.countQcPending(taskId);
+        long total = workDao.countQcPending(taskId, taskType);
         return DpPageResult.of(items, total, num, size);
+    }
+
+    public List<Map<String, Object>> qcPendingSummary(Long taskId) {
+        return workDao.selectQcPendingSummary(taskId);
     }
 
     @Transactional(rollbackFor = Exception.class)

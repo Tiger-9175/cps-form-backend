@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 数据标注平台 V2：运营看板聚合查询 -->
+<mapper namespace="avicit.form.dataproduct.dashboard.dao.DpDashboardDao">
+
+    <select id="selectKpi" resultType="java.util.Map">
+        SELECT
+            (SELECT COUNT(1) FROM DP_DATASET) AS "datasetTotal",
+            (SELECT COUNT(1) FROM DP_DATASET WHERE STATUS = 'ENABLED') AS "datasetEnabled",
+            (SELECT COUNT(1) FROM DP_ITEM WHERE STATUS = 'ACTIVE') AS "itemTotal",
+            (SELECT COUNT(1) FROM DP_DATASET_VERSION) AS "versionTotal",
+            (SELECT COUNT(1) FROM DP_DATASET_VERSION WHERE STATUS = 'FROZEN') AS "frozenVersionTotal",
+            (SELECT COUNT(1) FROM DP_TEMPLATE) AS "templateTotal",
+            (SELECT COUNT(1) FROM DP_TEMPLATE WHERE STATUS = 'PUBLISHED') AS "templatePublished",
+            (SELECT COUNT(1) FROM DP_LABEL_SET) AS "labelSetTotal",
+            (SELECT COUNT(1) FROM DP_LABEL_SET WHERE STATUS = 'PUBLISHED') AS "labelSetPublished",
+            (SELECT COUNT(1) FROM DP_TASK) AS "taskTotal",
+            (SELECT COUNT(1) FROM DP_TASK WHERE STATUS = 'DRAFT') AS "taskDraft",
+            (SELECT COUNT(1) FROM DP_TASK WHERE STATUS = 'PUBLISHED') AS "taskPublished",
+            (SELECT COUNT(1) FROM DP_TASK WHERE STATUS = 'IN_PROGRESS') AS "taskInProgress",
+            (SELECT COUNT(1) FROM DP_TASK WHERE STATUS = 'COMPLETED') AS "taskCompleted",
+            (SELECT COUNT(1) FROM DP_TASK WHERE STATUS = 'CLOSED') AS "taskClosed",
+            (SELECT NVL(SUM(TOTAL_BUDGET), 0) FROM DP_TASK) AS "taskBudget",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM) AS "workItemTotal",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'PENDING') AS "wiPending",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'CLAIMED') AS "wiClaimed",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'IN_PROGRESS') AS "wiInProgress",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'SUBMITTED') AS "wiSubmitted",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'QC_PASSED') AS "wiQcPassed",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'QC_REJECTED') AS "wiQcRejected",
+            (SELECT COUNT(1) FROM DP_WORK_ITEM WHERE STATUS = 'ACCEPTED') AS "wiAccepted",
+            (SELECT COUNT(1) FROM DP_SUBMISSION) AS "submissionTotal",
+            (SELECT COUNT(1) FROM DP_SUBMISSION WHERE SUBMIT_TIME &gt;= TRUNC(SYSDATE)) AS "submitToday",
+            (SELECT COUNT(1) FROM DP_SUBMISSION WHERE SUBMIT_TIME &gt;= TRUNC(SYSDATE) - 6) AS "submit7d",
+            (SELECT COUNT(1) FROM DP_QC_REVIEW) AS "qcReviewTotal",
+            (SELECT COUNT(1) FROM DP_QC_REVIEW WHERE QC_RESULT = 'PASS') AS "qcPassTotal",
+            (SELECT COUNT(1) FROM DP_QC_REVIEW WHERE QC_RESULT = 'REJECT') AS "qcRejectTotal",
+            (SELECT COUNT(1) FROM DP_RELEASE) AS "releaseTotal",
+            (SELECT COUNT(1) FROM DP_RELEASE WHERE STATUS = 'PUBLISHED') AS "releasePublished",
+            (SELECT COUNT(1) FROM DP_RELEASE WHERE RELEASE_TYPE = 'TRAINING') AS "releaseTraining",
+            (SELECT COUNT(1) FROM DP_RELEASE WHERE RELEASE_TYPE = 'KNOWLEDGE') AS "releaseKnowledge",
+            (SELECT COUNT(1) FROM DP_RELEASE WHERE RELEASE_TYPE = 'EVAL') AS "releaseEval",
+            (SELECT COUNT(1) FROM DP_RELEASE_ITEM) AS "releaseItemTotal",
+            (SELECT COUNT(1) FROM DP_EXPORT_JOB WHERE STATUS = 'SUCCESS') AS "exportSuccessTotal",
+            (SELECT COUNT(1) FROM DP_EVAL_SET) AS "evalSetTotal",
+            (SELECT COUNT(1) FROM DP_EVAL_CASE) AS "evalCaseTotal",
+            (SELECT COUNT(1) FROM DP_EVAL_RUN) AS "evalRunTotal",
+            (SELECT COUNT(1) FROM DP_EVAL_RUN WHERE STATUS = 'COMPLETED') AS "evalCompletedRunTotal",
+            (SELECT PASS_RATE FROM (
+                SELECT PASS_RATE FROM DP_EVAL_RUN
+                 WHERE STATUS = 'COMPLETED'
+                 ORDER BY CREATE_TIME DESC, ID DESC
+             ) WHERE ROWNUM = 1) AS "latestEvalPassRate",
+            (SELECT COUNT(1) FROM DP_KB_PACKAGE) AS "kbPackageTotal",
+            (SELECT COUNT(1) FROM DP_KB_PACKAGE WHERE STATUS = 'SYNCED') AS "kbSyncedTotal",
+            (SELECT NVL(SUM(CHUNK_COUNT), 0) FROM DP_KB_PACKAGE) AS "kbChunkTotal",
+            (SELECT COUNT(1) FROM DP_TRAINING_PACKAGE) AS "trainingPackageTotal",
+            (SELECT NVL(SUM(SAMPLE_COUNT), 0) FROM DP_TRAINING_PACKAGE) AS "trainingSampleTotal",
+            (SELECT NVL(SUM(TOKEN_ESTIMATE), 0) FROM DP_TRAINING_PACKAGE) AS "trainingTokenTotal",
+            (SELECT COUNT(1) FROM DP_FEEDBACK) AS "feedbackTotal",
+            (SELECT COUNT(1) FROM DP_FEEDBACK WHERE STATUS = 'OPEN') AS "feedbackOpen",
+            (SELECT COUNT(1) FROM DP_FEEDBACK WHERE SEVERITY = 'HIGH') AS "feedbackHigh",
+            (SELECT COUNT(1) FROM DP_FEEDBACK_CLUSTER) AS "feedbackClusterTotal",
+            (SELECT COUNT(1) FROM DP_MEMBER WHERE STATUS = 'ACTIVE') AS "memberTotal",
+            (SELECT NVL(SUM(PRICE_AMOUNT), 0) FROM DP_WORK_ITEM WHERE STATUS = 'ACCEPTED') AS "acceptedAmount",
+            (SELECT NVL(SUM(POINT_AMOUNT), 0) FROM DP_WORK_ITEM WHERE STATUS = 'ACCEPTED') AS "acceptedPoints",
+            (SELECT COUNT(1) FROM DP_SETTLEMENT) AS "settlementTotal",
+            (SELECT NVL(SUM(AMOUNT), 0) FROM DP_SETTLEMENT WHERE STATUS = 'PAID') AS "paidAmount",
+            (SELECT NVL(SUM(AMOUNT), 0) FROM DP_SETTLEMENT WHERE STATUS = 'PENDING') AS "pendingAmount",
+            (SELECT NVL(SUM(POINT_AMOUNT), 0) FROM DP_SETTLEMENT WHERE STATUS = 'PAID') AS "paidPoints",
+            (SELECT NVL(SUM(POINT_AMOUNT), 0) FROM DP_SETTLEMENT WHERE STATUS = 'PENDING') AS "pendingPoints",
+            (SELECT COUNT(1) FROM DP_LINEAGE_EDGE) AS "lineageTotal",
+            (SELECT COUNT(1) FROM DP_AUDIT_LOG) AS "auditTotal"
+          FROM DUAL
+    </select>
+
+    <select id="selectTrend" resultType="java.util.Map">
+        WITH days AS (
+            SELECT TRUNC(SYSDATE) - LEVEL + 1 AS d
+              FROM DUAL
+           CONNECT BY LEVEL &lt;= #{days}
+        ),
+        sub AS (
+            SELECT TRUNC(SUBMIT_TIME) d, COUNT(1) cnt
+              FROM DP_SUBMISSION
+             WHERE SUBMIT_TIME &gt;= TRUNC(SYSDATE) - #{days} + 1
+             GROUP BY TRUNC(SUBMIT_TIME)
+        ),
+        pass AS (
+            SELECT TRUNC(CREATE_TIME) d, COUNT(1) cnt
+              FROM DP_QC_REVIEW
+             WHERE QC_RESULT = 'PASS'
+               AND CREATE_TIME &gt;= TRUNC(SYSDATE) - #{days} + 1
+             GROUP BY TRUNC(CREATE_TIME)
+        ),
+        rej AS (
+            SELECT TRUNC(CREATE_TIME) d, COUNT(1) cnt
+              FROM DP_QC_REVIEW
+             WHERE QC_RESULT = 'REJECT'
+               AND CREATE_TIME &gt;= TRUNC(SYSDATE) - #{days} + 1
+             GROUP BY TRUNC(CREATE_TIME)
+        ),
+        acc AS (
+            SELECT TRUNC(ACCEPT_TIME) d, COUNT(1) cnt
+              FROM DP_WORK_ITEM
+             WHERE ACCEPT_TIME &gt;= TRUNC(SYSDATE) - #{days} + 1
+             GROUP BY TRUNC(ACCEPT_TIME)
+        )
+        SELECT TO_CHAR(days.d, 'MM-DD') AS "date",
+               TO_CHAR(days.d, 'YYYY-MM-DD') AS "fullDate",
+               NVL(sub.cnt, 0) AS "submit",
+               NVL(pass.cnt, 0) AS "pass",
+               NVL(rej.cnt, 0) AS "reject",
+               NVL(acc.cnt, 0) AS "accept"
+          FROM days
+          LEFT JOIN sub ON sub.d = days.d
+          LEFT JOIN pass ON pass.d = days.d
+          LEFT JOIN rej ON rej.d = days.d
+          LEFT JOIN acc ON acc.d = days.d
+         ORDER BY days.d
+    </select>
+
+    <select id="selectTaskStatus" resultType="java.util.Map">
+        SELECT STATUS AS "status", COUNT(1) AS "cnt"
+          FROM DP_TASK
+         GROUP BY STATUS
+         ORDER BY STATUS
+    </select>
+
+    <select id="selectTaskTypeDist" resultType="java.util.Map">
+        SELECT TASK_TYPE AS "taskType", DATA_TYPE AS "dataType", COUNT(1) AS "cnt"
+          FROM DP_TASK
+         GROUP BY TASK_TYPE, DATA_TYPE
+         ORDER BY COUNT(1) DESC, TASK_TYPE
+    </select>
+
+    <select id="selectWorkItemStatus" resultType="java.util.Map">
+        SELECT STATUS AS "status", COUNT(1) AS "cnt"
+          FROM DP_WORK_ITEM
+         GROUP BY STATUS
+         ORDER BY STATUS
+    </select>
+
+    <select id="selectTopAnnotators" resultType="java.util.Map">
+        SELECT * FROM (
+            SELECT wi.ASSIGNEE_ID AS "userId",
+                   NVL(MAX(m.USER_NAME), MAX(wi.ASSIGNEE_NAME)) AS "userName",
+                   NVL(MAX(m.LEVEL_NO), 'BRONZE') AS "levelNo",
+                   COUNT(1) AS "claimedItems",
+                   COUNT(CASE WHEN wi.SUBMIT_COUNT &gt; 0 THEN 1 END) AS "submittedItems",
+                   COUNT(CASE WHEN wi.STATUS IN ('QC_PASSED', 'ACCEPTED') THEN 1 END) AS "passedItems",
+                   COUNT(CASE WHEN wi.STATUS = 'ACCEPTED' THEN 1 END) AS "acceptedItems",
+                   COUNT(CASE WHEN wi.STATUS = 'QC_REJECTED' THEN 1 END) AS "rejectedItems",
+                   NVL(SUM(CASE WHEN wi.STATUS = 'ACCEPTED' THEN wi.POINT_AMOUNT ELSE 0 END), 0) AS "points",
+                   NVL(SUM(CASE WHEN wi.STATUS = 'ACCEPTED' THEN wi.PRICE_AMOUNT ELSE 0 END), 0) AS "amount"
+              FROM DP_WORK_ITEM wi
+              LEFT JOIN DP_MEMBER m ON m.USER_ID = wi.ASSIGNEE_ID
+             WHERE wi.ASSIGNEE_ID IS NOT NULL
+             GROUP BY wi.ASSIGNEE_ID
+             ORDER BY "acceptedItems" DESC, "points" DESC, "submittedItems" DESC, "userId"
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <select id="selectRecentTasks" resultType="java.util.Map">
+        SELECT * FROM (
+            SELECT t.ID AS "id",
+                   t.TASK_CODE AS "taskCode",
+                   t.TASK_NAME AS "taskName",
+                   t.STATUS AS "status",
+                   t.DATA_TYPE AS "dataType",
+                   t.TASK_TYPE AS "taskType",
+                   t.DIFFICULTY AS "difficulty",
+                   t.TOTAL_ITEMS AS "totalItems",
+                   t.CLAIMED_ITEMS AS "claimedItems",
+                   t.SUBMITTED_ITEMS AS "submittedItems",
+                   t.PASSED_ITEMS AS "passedItems",
+                   t.ACCEPTED_ITEMS AS "acceptedItems",
+                   t.PRICE_PER_ITEM AS "pricePerItem",
+                   t.POINT_PER_ITEM AS "pointPerItem",
+                   t.TOTAL_BUDGET AS "totalBudget",
+                   TO_CHAR(t.DEADLINE, 'YYYY-MM-DD') AS "deadline",
+                   TO_CHAR(t.CREATE_TIME, 'YYYY-MM-DD HH24:MI') AS "createTime",
+                   d.DATASET_NAME AS "datasetName"
+              FROM DP_TASK t
+              LEFT JOIN DP_DATASET d ON d.ID = t.DATASET_ID
+             ORDER BY t.CREATE_TIME DESC, t.ID DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+</mapper>

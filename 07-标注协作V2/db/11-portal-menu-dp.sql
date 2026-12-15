@@ -8,7 +8,8 @@
 --           ├─ 工作台 work (LEVEL=3)
 --           │    ├─ my-tasks    我的任务     /dpmytasks
 --           │    ├─ workbench   标注工作台   /dpworkbench
---           │    └─ wallet      我的积分     /dpwallet
+--           │    ├─ wallet      我的积分     /dpwallet
+--           │    └─ guide       使用手册     /dpguide
 --           ├─ 数据生产 produce (LEVEL=3)
 --           │    ├─ datasets    数据集       /dpdatasets
 --           │    ├─ templates   模板与规范   /dptemplates
@@ -142,12 +143,13 @@ BEGIN
           '30|40|training|训练包|bar-chart',
           '40|10|dashboard|运营看板|dashboard',
           '40|20|feedback|反馈中心|message',
-          '40|30|lineage|数据血缘|apartment'
+          '40|30|lineage|数据血缘|apartment',
+          '10|40|guide|使用手册|file-text'
         )) c
     ) x;
 
   COMMIT;
-  DBMS_OUTPUT.PUT_LINE('CPS-INIT[dp-menu]: 「标注协作 V2」(cps-an2) 写入完成（1 一级 + 4 分组 + 14 叶子）');
+  DBMS_OUTPUT.PUT_LINE('CPS-INIT[dp-menu]: 「标注协作 V2」(cps-an2) 写入完成（1 一级 + 4 分组 + 15 叶子）');
 EXCEPTION
   WHEN OTHERS THEN
     ROLLBACK;

@@ -1,6 +1,7 @@
 package avicit.form.dataproduct.api;
 
 import avicit.form.dataproduct.common.api.DpApiResponse;
+import avicit.form.dataproduct.common.util.DpTaskTypeDict;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,20 +33,20 @@ public class DpConfigController {
         data.put("dataTypes", dataTypes);
 
         List<Map<String, String>> taskTypes = new ArrayList<Map<String, String>>();
-        taskTypes.add(item("BBOX", "目标框选", "IMAGE"));
-        taskTypes.add(item("SEG", "多边形分割", "IMAGE"));
-        taskTypes.add(item("CLS", "分类标注", "TEXT"));
-        taskTypes.add(item("NER", "实体标注", "TEXT"));
-        taskTypes.add(item("TRANSCRIPT", "语音转写", "AUDIO"));
-        taskTypes.add(item("FRAME_TAG", "视频帧标签", "VIDEO"));
-        taskTypes.add(item("FORM", "表单字段抽取", "DOC"));
-        taskTypes.add(item("QA_PAIR", "问答对", "TEXT"));
-        taskTypes.add(item("CITATION", "引用标注", "TEXT"));
-        taskTypes.add(item("RELEVANCE", "相关性分级", "TEXT"));
-        taskTypes.add(item("PREFERENCE", "偏好对", "TEXT"));
-        taskTypes.add(item("MULTI_TURN", "多轮对话", "TEXT"));
-        taskTypes.add(item("TOOL_TRACE", "工具轨迹", "TEXT"));
-        taskTypes.add(item("SAFETY", "安全/拒答", "TEXT"));
+        taskTypes.add(taskType("BBOX", "IMAGE"));
+        taskTypes.add(taskType("SEG", "IMAGE"));
+        taskTypes.add(taskType("CLS", "TEXT"));
+        taskTypes.add(taskType("NER", "TEXT"));
+        taskTypes.add(taskType("TRANSCRIPT", "AUDIO"));
+        taskTypes.add(taskType("FRAME_TAG", "VIDEO"));
+        taskTypes.add(taskType("FORM", "DOC"));
+        taskTypes.add(taskType("QA_PAIR", "TEXT"));
+        taskTypes.add(taskType("CITATION", "TEXT"));
+        taskTypes.add(taskType("RELEVANCE", "TEXT"));
+        taskTypes.add(taskType("PREFERENCE", "TEXT"));
+        taskTypes.add(taskType("MULTI_TURN", "TEXT"));
+        taskTypes.add(taskType("TOOL_TRACE", "TEXT"));
+        taskTypes.add(taskType("SAFETY", "TEXT"));
         data.put("taskTypes", taskTypes);
 
         Map<String, Object> statuses = new LinkedHashMap<String, Object>();
@@ -58,6 +59,10 @@ public class DpConfigController {
         data.put("statuses", statuses);
 
         return DpApiResponse.success(data);
+    }
+
+    private Map<String, String> taskType(String code, String dataType) {
+        return item(code, DpTaskTypeDict.nameOf(code), dataType);
     }
 
     private Map<String, String> item(String code, String name, String dataType) {

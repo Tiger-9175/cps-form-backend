@@ -3,7 +3,7 @@
 --  门户菜单切换：隐藏旧「标注协作」(cps-an)，启用「标注协作 V2」(cps-an2)
 --
 --  前置：
---    · 已执行 11-portal-menu-dp.sql（cps-an2 菜单 19 行）
+--    · 已执行 11-portal-menu-dp.sql（cps-an2 菜单 20 行，含 15 个叶子）
 --    · 已执行 V10.0_007_dp_legacy_migration.sql（存量数据集/模板/规范）
 --
 --  执行：

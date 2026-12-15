@@ -16,6 +16,9 @@
             <if test="dataType != null and dataType != ''">
                 AND t.DATA_TYPE = #{dataType}
             </if>
+            <if test="taskType != null and taskType != ''">
+                AND t.TASK_TYPE = #{taskType}
+            </if>
         </where>
     </sql>
 
@@ -32,6 +35,25 @@
     <select id="countTask" resultType="long">
         SELECT COUNT(1) FROM DP_TASK t
         <include refid="Task_Where"/>
+    </select>
+
+    <select id="selectTaskTypeSummary" resultType="java.util.Map">
+        SELECT t.TASK_TYPE AS "taskType", t.DATA_TYPE AS "dataType", COUNT(1) AS "cnt"
+          FROM DP_TASK t
+         <where>
+            <if test="keyword != null and keyword != ''">
+                AND (t.TASK_CODE LIKE '%' || #{keyword} || '%'
+                     OR t.TASK_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND t.STATUS = #{status}
+            </if>
+            <if test="dataType != null and dataType != ''">
+                AND t.DATA_TYPE = #{dataType}
+            </if>
+         </where>
+         GROUP BY t.TASK_TYPE, t.DATA_TYPE
+         ORDER BY COUNT(1) DESC, t.TASK_TYPE
     </select>
 
     <select id="selectTaskById" resultType="avicit.form.dataproduct.work.domain.DpTask">
@@ -106,6 +128,7 @@
     <sql id="WorkItem_Columns">
         wi.ID, wi.TASK_ID, t.TASK_CODE AS TASK_CODE, t.TASK_NAME AS TASK_NAME,
         wi.ITEM_ID, wi.ITEM_NO, i.ITEM_KEY AS ITEM_KEY, i.DATA_TYPE AS DATA_TYPE,
+        t.TASK_TYPE AS TASK_TYPE,
         iv.CONTENT AS CONTENT, iv.FILE_NAME AS FILE_NAME, iv.FILE_URL AS FILE_URL,
         iv.MIME_TYPE AS MIME_TYPE, wi.ITEM_VERSION_ID, wi.ANNOTATOR_SLOT,
         wi.ASSIGNEE_ID, wi.ASSIGNEE_NAME, wi.STATUS, wi.DRAFT_JSON,
@@ -154,6 +177,9 @@
             AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
                  OR i.ITEM_KEY LIKE '%' || #{keyword} || '%')
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
          ORDER BY wi.TASK_ID, wi.ITEM_NO
         OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
     </select>
@@ -173,6 +199,28 @@
             AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
                  OR i.ITEM_KEY LIKE '%' || #{keyword} || '%')
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
+    </select>
+
+    <select id="selectPoolSummary" resultType="java.util.Map">
+        SELECT t.TASK_TYPE AS "taskType", t.DATA_TYPE AS "dataType", COUNT(1) AS "cnt"
+          FROM DP_WORK_ITEM wi
+          JOIN DP_TASK t ON t.ID = wi.TASK_ID
+          JOIN DP_ITEM i ON i.ID = wi.ITEM_ID
+         WHERE t.STATUS IN ('PUBLISHED','IN_PROGRESS')
+           AND wi.STATUS = 'PENDING'
+           AND wi.ASSIGNEE_ID IS NULL
+        <if test="taskId != null">
+            AND wi.TASK_ID = #{taskId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (t.TASK_NAME LIKE '%' || #{keyword} || '%'
+                 OR i.ITEM_KEY LIKE '%' || #{keyword} || '%')
+        </if>
+         GROUP BY t.TASK_TYPE, t.DATA_TYPE
+         ORDER BY COUNT(1) DESC, t.TASK_TYPE
     </select>
 
     <select id="selectMinePage" resultType="avicit.form.dataproduct.work.dto.DpWorkItemView">
@@ -182,16 +230,36 @@
         <if test="status != null and status != ''">
             AND wi.STATUS = #{status}
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
          ORDER BY wi.ID DESC
         OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
     </select>
 
     <select id="countMine" resultType="long">
-        SELECT COUNT(1) FROM DP_WORK_ITEM wi
+        SELECT COUNT(1)
+          FROM DP_WORK_ITEM wi
+          JOIN DP_TASK t ON t.ID = wi.TASK_ID
          WHERE wi.ASSIGNEE_ID = #{userId}
         <if test="status != null and status != ''">
             AND wi.STATUS = #{status}
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
+    </select>
+
+    <select id="selectMineSummary" resultType="java.util.Map">
+        SELECT t.TASK_TYPE AS "taskType", t.DATA_TYPE AS "dataType", COUNT(1) AS "cnt"
+          FROM DP_WORK_ITEM wi
+          JOIN DP_TASK t ON t.ID = wi.TASK_ID
+         WHERE wi.ASSIGNEE_ID = #{userId}
+        <if test="status != null and status != ''">
+            AND wi.STATUS = #{status}
+        </if>
+         GROUP BY t.TASK_TYPE, t.DATA_TYPE
+         ORDER BY COUNT(1) DESC, t.TASK_TYPE
     </select>
 
     <select id="selectWorkItemView" resultType="avicit.form.dataproduct.work.dto.DpWorkItemView">
@@ -343,16 +411,36 @@
         <if test="taskId != null">
             AND wi.TASK_ID = #{taskId}
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
          ORDER BY wi.SUBMIT_TIME, wi.ID
         OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
     </select>
 
     <select id="countQcPending" resultType="long">
-        SELECT COUNT(1) FROM DP_WORK_ITEM wi
+        SELECT COUNT(1)
+          FROM DP_WORK_ITEM wi
+          JOIN DP_TASK t ON t.ID = wi.TASK_ID
          WHERE wi.STATUS IN ('SUBMITTED','QC_PASSED')
         <if test="taskId != null">
             AND wi.TASK_ID = #{taskId}
         </if>
+        <if test="taskType != null and taskType != ''">
+            AND t.TASK_TYPE = #{taskType}
+        </if>
+    </select>
+
+    <select id="selectQcPendingSummary" resultType="java.util.Map">
+        SELECT t.TASK_TYPE AS "taskType", t.DATA_TYPE AS "dataType", COUNT(1) AS "cnt"
+          FROM DP_WORK_ITEM wi
+          JOIN DP_TASK t ON t.ID = wi.TASK_ID
+         WHERE wi.STATUS IN ('SUBMITTED','QC_PASSED')
+        <if test="taskId != null">
+            AND wi.TASK_ID = #{taskId}
+        </if>
+         GROUP BY t.TASK_TYPE, t.DATA_TYPE
+         ORDER BY COUNT(1) DESC, t.TASK_TYPE
     </select>
 
     <select id="selectReleasableWorkItems" resultType="avicit.form.dataproduct.work.domain.DpWorkItem">

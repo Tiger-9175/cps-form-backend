@@ -31,18 +31,33 @@ public class DpWorkController {
     @GetMapping("/api/form/dp/work-items/pool")
     public DpApiResponse<DpPageResult<DpWorkItemView>> pool(
             @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) String taskType,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize) {
-        return DpApiResponse.success(workService.pool(taskId, keyword, pageNum, pageSize));
+        return DpApiResponse.success(workService.pool(taskId, taskType, keyword, pageNum, pageSize));
+    }
+
+    @GetMapping("/api/form/dp/work-items/pool/summary")
+    public DpApiResponse<List<Map<String, Object>>> poolSummary(
+            @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) String keyword) {
+        return DpApiResponse.success(workService.poolSummary(taskId, keyword));
     }
 
     @GetMapping("/api/form/dp/work-items/mine")
     public DpApiResponse<DpPageResult<DpWorkItemView>> mine(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize) {
-        return DpApiResponse.success(workService.mine(status, pageNum, pageSize));
+        return DpApiResponse.success(workService.mine(status, taskType, pageNum, pageSize));
+    }
+
+    @GetMapping("/api/form/dp/work-items/mine/summary")
+    public DpApiResponse<List<Map<String, Object>>> mineSummary(
+            @RequestParam(required = false) String status) {
+        return DpApiResponse.success(workService.mineSummary(status));
     }
 
     @PostMapping("/api/form/dp/work-items/{id}/claim")
@@ -97,9 +112,16 @@ public class DpWorkController {
     @GetMapping("/api/form/dp/qc/pending")
     public DpApiResponse<DpPageResult<DpWorkItemView>> qcPending(
             @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Integer pageNum,
             @RequestParam(required = false) Integer pageSize) {
-        return DpApiResponse.success(workService.qcPending(taskId, pageNum, pageSize));
+        return DpApiResponse.success(workService.qcPending(taskId, taskType, pageNum, pageSize));
+    }
+
+    @GetMapping("/api/form/dp/qc/pending/summary")
+    public DpApiResponse<List<Map<String, Object>>> qcPendingSummary(
+            @RequestParam(required = false) Long taskId) {
+        return DpApiResponse.success(workService.qcPendingSummary(taskId));
     }
 
     @PostMapping("/api/form/dp/qc/work-items/{id}/review")

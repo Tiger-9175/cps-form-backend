@@ -5,6 +5,7 @@ import avicit.form.dataproduct.common.api.DpPageResult;
 import avicit.form.dataproduct.common.context.DpRequestContext;
 import avicit.form.dataproduct.common.exception.DpBizException;
 import avicit.form.dataproduct.common.util.DpCodeUtil;
+import avicit.form.dataproduct.common.util.DpTaskTypeDict;
 import avicit.form.dataproduct.spec.dao.DpSpecDao;
 import avicit.form.dataproduct.spec.domain.DpGuideline;
 import avicit.form.dataproduct.spec.domain.DpLabel;
@@ -215,6 +216,10 @@ public class DpSpecService {
         if (isBlank(request.getTaskType())) {
             throw new DpBizException("DP-400-042", "题型不能为空");
         }
+        String taskType = request.getTaskType().trim().toUpperCase();
+        if (!DpTaskTypeDict.contains(taskType)) {
+            throw new DpBizException("DP-400-042", "题型不支持：" + taskType);
+        }
         if (request.getLabelSetId() != null) {
             requireLabelSet(request.getLabelSetId());
         }
@@ -228,7 +233,7 @@ public class DpSpecService {
         template.setTemplateCode(code);
         template.setTemplateName(request.getTemplateName().trim());
         template.setDataType(request.getDataType());
-        template.setTaskType(request.getTaskType().trim().toUpperCase());
+        template.setTaskType(taskType);
         template.setLabelSetId(request.getLabelSetId());
         template.setSchemaJson(request.getSchemaJson());
         template.setDescription(request.getDescription());
@@ -254,8 +259,13 @@ public class DpSpecService {
                 ? template.getTemplateName() : request.getTemplateName().trim());
         template.setDataType(isBlank(request.getDataType())
                 ? template.getDataType() : request.getDataType());
-        template.setTaskType(isBlank(request.getTaskType())
-                ? template.getTaskType() : request.getTaskType().trim().toUpperCase());
+        if (!isBlank(request.getTaskType())) {
+            String taskType = request.getTaskType().trim().toUpperCase();
+            if (!DpTaskTypeDict.contains(taskType)) {
+                throw new DpBizException("DP-400-042", "题型不支持：" + taskType);
+            }
+            template.setTaskType(taskType);
+        }
         template.setSchemaJson(request.getSchemaJson() == null
                 ? template.getSchemaJson() : request.getSchemaJson());
         template.setDescription(request.getDescription() == null

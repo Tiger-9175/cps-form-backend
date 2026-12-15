@@ -16,12 +16,18 @@ public interface DpWorkDao {
     List<DpTask> selectTaskPage(@Param("keyword") String keyword,
                                 @Param("status") String status,
                                 @Param("dataType") String dataType,
+                                @Param("taskType") String taskType,
                                 @Param("offset") int offset,
                                 @Param("pageSize") int pageSize);
 
     long countTask(@Param("keyword") String keyword,
                    @Param("status") String status,
-                   @Param("dataType") String dataType);
+                   @Param("dataType") String dataType,
+                   @Param("taskType") String taskType);
+
+    List<Map<String, Object>> selectTaskTypeSummary(@Param("keyword") String keyword,
+                                                   @Param("status") String status,
+                                                   @Param("dataType") String dataType);
 
     DpTask selectTaskById(@Param("id") Long id);
 
@@ -50,17 +56,29 @@ public interface DpWorkDao {
 
     List<DpWorkItemView> selectPoolPage(@Param("taskId") Long taskId,
                                         @Param("keyword") String keyword,
+                                        @Param("taskType") String taskType,
                                         @Param("offset") int offset,
                                         @Param("pageSize") int pageSize);
 
-    long countPool(@Param("taskId") Long taskId, @Param("keyword") String keyword);
+    long countPool(@Param("taskId") Long taskId,
+                   @Param("keyword") String keyword,
+                   @Param("taskType") String taskType);
+
+    List<Map<String, Object>> selectPoolSummary(@Param("taskId") Long taskId,
+                                                @Param("keyword") String keyword);
 
     List<DpWorkItemView> selectMinePage(@Param("userId") String userId,
                                         @Param("status") String status,
+                                        @Param("taskType") String taskType,
                                         @Param("offset") int offset,
                                         @Param("pageSize") int pageSize);
 
-    long countMine(@Param("userId") String userId, @Param("status") String status);
+    long countMine(@Param("userId") String userId,
+                   @Param("status") String status,
+                   @Param("taskType") String taskType);
+
+    List<Map<String, Object>> selectMineSummary(@Param("userId") String userId,
+                                                @Param("status") String status);
 
     DpWorkItemView selectWorkItemView(@Param("id") Long id);
 
@@ -106,10 +124,13 @@ public interface DpWorkDao {
     int insertQcReview(DpQcReview review);
 
     List<DpWorkItemView> selectQcPendingPage(@Param("taskId") Long taskId,
+                                             @Param("taskType") String taskType,
                                              @Param("offset") int offset,
                                              @Param("pageSize") int pageSize);
 
-    long countQcPending(@Param("taskId") Long taskId);
+    long countQcPending(@Param("taskId") Long taskId, @Param("taskType") String taskType);
+
+    List<Map<String, Object>> selectQcPendingSummary(@Param("taskId") Long taskId);
 
     /** 构建发布物：任务下已质检通过/已验收且有提交记录的工作项。 */
     List<DpWorkItem> selectReleasableWorkItems(@Param("taskId") Long taskId);

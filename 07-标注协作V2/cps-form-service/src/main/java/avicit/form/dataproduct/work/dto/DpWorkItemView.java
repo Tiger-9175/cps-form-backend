@@ -17,6 +17,7 @@ public class DpWorkItemView {
     private String fileUrl;
     private String mimeType;
     private String dataType;
+    private String taskType;
     private Long itemVersionId;
     private Integer annotatorSlot;
     private String assigneeId;
@@ -127,6 +128,14 @@ public class DpWorkItemView {
 
     public void setDataType(String dataType) {
         this.dataType = dataType;
+    }
+
+    public String getTaskType() {
+        return taskType;
+    }
+
+    public void setTaskType(String taskType) {
+        this.taskType = taskType;
     }
 
     public Long getItemVersionId() {

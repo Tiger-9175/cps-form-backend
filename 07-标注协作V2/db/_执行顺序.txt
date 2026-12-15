@@ -1,0 +1,63 @@
+标注协作 V2（数据标注平台 V2 · 数注云台 V2） · 数据库脚本执行顺序
+
+前置：
+  1) 00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+  2) 06-数据标注平台\数据库\01-ddl.sql、04/05/06-ddl.sql（V1 旧表 AN_*；V2 的存量迁移脚本依赖）
+业务表落：LCQD（与 DG_AGENT / CHATBI_* / AN_* 同库）；数据源 dg
+菜单脚本必须用 CPS5ALL 执行。
+
+一、建表（LCQD，必须按序执行，共 39 张 DP_* 表 + 1 个共享序列 SEQ_DP_ID）
+  1. V10.0_001_dp_dataset_spec.sql       数据集与规范域（11 表）
+     DP_DATASET            数据集
+     DP_DATASET_VERSION    数据集版本
+     DP_ITEM               样本
+     DP_ITEM_VERSION       样本版本
+     DP_DATASET_VERSION_ITEM 版本条目
+     DP_DATASET_SOURCE     数据源登记
+     DP_IMPORT_JOB         导入任务
+     DP_LABEL_SET          标签集
+     DP_LABEL              标签
+     DP_TEMPLATE           模板
+     DP_GUIDELINE          标注规范
+     + CREATE SEQUENCE SEQ_DP_ID（所有 DP 表主键共用）
+  2. V10.0_002_dp_work_quality.sql       任务与质检域（7 表）
+     DP_TASK / DP_WORK_ITEM / DP_SUBMISSION / DP_WORK_ITEM_EVENT /
+     DP_QC_REVIEW / DP_CONSENSUS / DP_GOLD_QUESTION
+  3. V10.0_003_dp_release_consumption.sql 发布与消费域（12 表）
+     DP_RELEASE / DP_RELEASE_ITEM / DP_EXPORT_JOB /
+     DP_EVAL_SET / DP_EVAL_CASE / DP_EVAL_TARGET / DP_EVAL_RUN / DP_EVAL_RESULT / DP_EVAL_BASELINE /
+     DP_KB_PACKAGE / DP_KB_SYNC / DP_TRAINING_PACKAGE
+  4. V10.0_004_dp_feedback_governance.sql 反馈与治理域（4 表）
+     DP_FEEDBACK_CLUSTER / DP_FEEDBACK / DP_LINEAGE_EDGE / DP_AUDIT_LOG
+  5. V10.0_005_dp_workforce_settlement.sql 人员与结算域（5 表）
+     DP_MEMBER / DP_POINT_ACCOUNT / DP_POINT_LOG / DP_SETTLEMENT / DP_SETTLEMENT_ITEM
+
+  幂等：所有对象经 ddl() 包装，已存在（ORA-00955/02260/02275/01408）静默跳过，可整份重跑。
+
+二、默认种子（LCQD，可选，联调用）
+  6. V10.0_006_dp_seed_registry.sql      默认 BBOX 标签集 / 模板 / 规范（按编码判重，不重复插入）
+
+三、V1 存量迁移（LCQD，可选；仅当内网已有 V1 数据且要切到 V2 时执行）
+  7. V10.0_007_dp_legacy_migration.sql
+     AN_DATASET -> DP_DATASET（LEGACY_ID 幂等）
+     AN_DATASET_ITEM -> DP_ITEM + DP_ITEM_VERSION + 冻结版本 v1 + 版本条目
+     AN_TEMPLATE -> DP_TEMPLATE（按 TEMPLATE_CODE 幂等）
+     AN_GUIDELINE -> DP_GUIDELINE（按 TEMPLATE_ID + VERSION_NO 幂等）
+     不迁移：AN_TASK / AN_TASK_ITEM / AN_ANNOTATION 等过程数据，保留在 AN_* 只读归档
+     幂等：重复执行不产生重复数据
+
+四、门户菜单（★ 必须用 CPS5ALL 执行）
+  8. 11-portal-menu-dp.sql               新增一级菜单「标注协作 V2」(cps-an2，TREE_SORT=11)
+                                         1 一级 + 4 分组 + 14 叶子 = 19 行
+                                         分组：工作台 / 数据生产 / 数据产品 / 运营治理
+                                         叶子 COMPONENT=project/pages/avicit/form/dataproduct/index/DataProductIndex
+                                         幂等：先 DELETE cps-an2% 再插入
+  9. 12-portal-menu-switch.sql           切换菜单：隐藏旧「标注协作」(cps-an)、显示 V2(cps-an2)，
+                                         并把叶子 COMPONENT 修正为 avicit/form/dataproduct 路径
+                                         前置：已执行 11-portal-menu-dp.sql 与 V10.0_007
+                                         幂等：重复执行结果一致；回滚语句见文件头
+
+执行后应为：39 张 DP_* 表、1 个 SEQ_DP_ID 序列、19 行 cps-an2% 菜单；
+           若不执行 12，则旧 cps-an 与 V2 同时显示。
+后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_DP_ID，由 V10.0_001 创建）
+注意：V1 的 06-数据标注平台 脚本仍保留交付，V1/V2 共用 LCQD 库，互不覆盖表前缀（AN_* / DP_*）。

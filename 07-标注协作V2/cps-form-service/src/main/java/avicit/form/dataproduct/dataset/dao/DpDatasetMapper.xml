@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 数据标注平台 V2：数据集 / 版本 / 样本 -->
+<mapper namespace="avicit.form.dataproduct.dataset.dao.DpDatasetDao">
+
+    <sql id="Dataset_Columns">
+        ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, BIZ_TYPE, BIZ_REF, DESCRIPTION,
+        OWNER_ID, OWNER_NAME, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
+        CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+    </sql>
+
+    <sql id="Dataset_Where">
+        <where>
+            <if test="dataType != null and dataType != ''">
+                AND DATA_TYPE = #{dataType}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (DATASET_NAME LIKE '%' || #{keyword} || '%'
+                     OR DATASET_CODE LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectDatasetPage" resultType="avicit.form.dataproduct.dataset.domain.DpDataset">
+        SELECT <include refid="Dataset_Columns"/>
+          FROM DP_DATASET
+        <include refid="Dataset_Where"/>
+         ORDER BY CREATE_TIME DESC, ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countDataset" resultType="long">
+        SELECT COUNT(1) FROM DP_DATASET
+        <include refid="Dataset_Where"/>
+    </select>
+
+    <select id="selectDatasetById" resultType="avicit.form.dataproduct.dataset.domain.DpDataset">
+        SELECT <include refid="Dataset_Columns"/>
+          FROM DP_DATASET
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countDatasetCode" resultType="int">
+        SELECT COUNT(1) FROM DP_DATASET
+         WHERE DATASET_CODE = #{code}
+        <if test="excludeId != null">
+           AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insertDataset" parameterType="avicit.form.dataproduct.dataset.domain.DpDataset">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_DATASET (
+            ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, BIZ_TYPE, BIZ_REF, DESCRIPTION,
+            OWNER_ID, OWNER_NAME, STATUS, CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{datasetCode}, #{datasetName}, #{dataType}, #{bizType,jdbcType=VARCHAR},
+            #{bizRef,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR},
+            #{ownerId,jdbcType=VARCHAR}, #{ownerName,jdbcType=VARCHAR}, #{status},
+            #{createBy,jdbcType=VARCHAR}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateDataset" parameterType="avicit.form.dataproduct.dataset.domain.DpDataset">
+        UPDATE DP_DATASET
+           SET DATASET_NAME = #{datasetName},
+               BIZ_TYPE = #{bizType,jdbcType=VARCHAR},
+               BIZ_REF = #{bizRef,jdbcType=VARCHAR},
+               DESCRIPTION = #{description,jdbcType=VARCHAR},
+               STATUS = #{status},
+               UPDATE_BY = #{updateBy,jdbcType=VARCHAR},
+               UPDATE_TIME = SYSDATE,
+               REMARK = #{remark,jdbcType=VARCHAR}
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateDatasetCurrentVersion">
+        UPDATE DP_DATASET
+           SET CURRENT_VERSION_ID = #{versionId},
+               UPDATE_BY = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{datasetId}
+    </update>
+
+    <select id="selectMaxVersionNo" resultType="int">
+        SELECT NVL(MAX(VERSION_NO), 0) FROM DP_DATASET_VERSION WHERE DATASET_ID = #{datasetId}
+    </select>
+
+    <insert id="insertVersion" parameterType="avicit.form.dataproduct.dataset.domain.DpDatasetVersion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_DATASET_VERSION (
+            ID, DATASET_ID, VERSION_NO, VERSION_NAME, STATUS, ITEM_COUNT, CONTENT_HASH,
+            CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{datasetId}, #{versionNo}, #{versionName,jdbcType=VARCHAR}, #{status},
+            #{itemCount}, #{contentHash,jdbcType=VARCHAR}, #{createBy,jdbcType=VARCHAR},
+            SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <select id="selectVersionById" resultType="avicit.form.dataproduct.dataset.domain.DpDatasetVersion">
+        SELECT ID, DATASET_ID, VERSION_NO, VERSION_NAME, STATUS, ITEM_COUNT, CONTENT_HASH,
+               CREATE_BY, CREATE_TIME, FROZEN_BY, FROZEN_TIME, REMARK
+          FROM DP_DATASET_VERSION
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectVersions" resultType="avicit.form.dataproduct.dataset.domain.DpDatasetVersion">
+        SELECT ID, DATASET_ID, VERSION_NO, VERSION_NAME, STATUS, ITEM_COUNT, CONTENT_HASH,
+               CREATE_BY, CREATE_TIME, FROZEN_BY, FROZEN_TIME, REMARK
+          FROM DP_DATASET_VERSION
+         WHERE DATASET_ID = #{datasetId}
+         ORDER BY VERSION_NO DESC
+    </select>
+
+    <update id="freezeVersion">
+        UPDATE DP_DATASET_VERSION
+           SET STATUS = 'FROZEN',
+               ITEM_COUNT = (SELECT COUNT(1) FROM DP_DATASET_VERSION_ITEM WHERE DATASET_VERSION_ID = #{id}),
+               FROZEN_BY = #{operator},
+               FROZEN_TIME = SYSDATE
+         WHERE ID = #{id}
+           AND STATUS = 'DRAFT'
+    </update>
+
+    <update id="updateVersionHash">
+        UPDATE DP_DATASET_VERSION
+           SET CONTENT_HASH = #{contentHash}
+         WHERE ID = #{id}
+    </update>
+
+    <insert id="insertVersionItem" parameterType="avicit.form.dataproduct.dataset.domain.DpDatasetVersionItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_DATASET_VERSION_ITEM (
+            ID, DATASET_VERSION_ID, ITEM_ID, ITEM_VERSION_ID, ITEM_NO
+        ) VALUES (
+            #{id}, #{datasetVersionId}, #{itemId}, #{itemVersionId}, #{itemNo}
+        )
+    </insert>
+
+    <select id="countVersionItems" resultType="long">
+        SELECT COUNT(1) FROM DP_DATASET_VERSION_ITEM WHERE DATASET_VERSION_ID = #{versionId}
+    </select>
+
+    <select id="selectVersionItemsPage" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
+        SELECT VI.ITEM_NO, VI.ITEM_ID, VI.ITEM_VERSION_ID, I.ITEM_KEY,
+               V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
+               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+          FROM DP_DATASET_VERSION_ITEM VI
+          JOIN DP_ITEM I ON I.ID = VI.ITEM_ID
+          JOIN DP_ITEM_VERSION V ON V.ID = VI.ITEM_VERSION_ID
+         WHERE VI.DATASET_VERSION_ID = #{versionId}
+         ORDER BY VI.ITEM_NO
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="selectVersionItems" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
+        SELECT VI.ITEM_NO, VI.ITEM_ID, VI.ITEM_VERSION_ID, I.ITEM_KEY,
+               V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
+               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+          FROM DP_DATASET_VERSION_ITEM VI
+          JOIN DP_ITEM I ON I.ID = VI.ITEM_ID
+          JOIN DP_ITEM_VERSION V ON V.ID = VI.ITEM_VERSION_ID
+         WHERE VI.DATASET_VERSION_ID = #{versionId}
+         ORDER BY VI.ITEM_NO
+    </select>
+
+    <insert id="insertItem" parameterType="avicit.form.dataproduct.dataset.domain.DpItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_ITEM (
+            ID, DATASET_ID, ITEM_KEY, DATA_TYPE, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{datasetId}, #{itemKey}, #{dataType}, #{status},
+            #{createBy,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateItemCurrentVersion">
+        UPDATE DP_ITEM
+           SET CURRENT_VERSION_ID = #{versionId},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{itemId}
+    </update>
+
+    <select id="selectItemById" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
+        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
+               CREATE_BY, CREATE_TIME, UPDATE_TIME
+          FROM DP_ITEM
+         WHERE ID = #{itemId}
+    </select>
+
+    <select id="selectActiveItems" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
+        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
+               CREATE_BY, CREATE_TIME, UPDATE_TIME
+          FROM DP_ITEM
+         WHERE DATASET_ID = #{datasetId}
+           AND STATUS = 'ACTIVE'
+         ORDER BY ID
+    </select>
+
+    <select id="selectItemsByIds" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
+        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
+               CREATE_BY, CREATE_TIME, UPDATE_TIME
+          FROM DP_ITEM
+         WHERE STATUS = 'ACTIVE'
+           AND ID IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+         ORDER BY ID
+    </select>
+
+    <update id="updateItemStatus">
+        UPDATE DP_ITEM
+           SET STATUS = #{status},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{itemId}
+    </update>
+
+    <select id="countVersionRefs" resultType="long">
+        SELECT COUNT(1) FROM DP_DATASET_VERSION_ITEM WHERE ITEM_ID = #{itemId}
+    </select>
+
+    <insert id="insertItemVersion" parameterType="avicit.form.dataproduct.dataset.domain.DpItemVersion">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_ITEM_VERSION (
+            ID, ITEM_ID, VERSION_NO, CONTENT, FILE_NAME, FILE_PATH, FILE_URL, MIME_TYPE,
+            FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, CONTENT_HASH, PII_FLAGS,
+            CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{itemId}, #{versionNo}, #{content,jdbcType=CLOB}, #{fileName,jdbcType=VARCHAR},
+            #{filePath,jdbcType=VARCHAR}, #{fileUrl,jdbcType=VARCHAR}, #{mimeType,jdbcType=VARCHAR},
+            #{fileSize,jdbcType=NUMERIC}, #{width,jdbcType=NUMERIC}, #{height,jdbcType=NUMERIC},
+            #{durationMs,jdbcType=NUMERIC}, #{metaJson,jdbcType=CLOB}, #{contentHash,jdbcType=VARCHAR},
+            #{piiFlags,jdbcType=VARCHAR}, #{createBy,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectItemVersionById" resultType="avicit.form.dataproduct.dataset.domain.DpItemVersion">
+        SELECT ID, ITEM_ID, VERSION_NO, CONTENT, FILE_NAME, FILE_PATH, FILE_URL, MIME_TYPE,
+               FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, CONTENT_HASH, PII_FLAGS,
+               CREATE_BY, CREATE_TIME
+          FROM DP_ITEM_VERSION
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countItems" resultType="long">
+        SELECT COUNT(1)
+          FROM DP_ITEM I
+         WHERE I.DATASET_ID = #{datasetId}
+           AND I.STATUS = 'ACTIVE'
+        <if test="keyword != null and keyword != ''">
+           AND (I.ITEM_KEY LIKE '%' || #{keyword} || '%'
+                OR EXISTS (
+                    SELECT 1 FROM DP_ITEM_VERSION V
+                     WHERE V.ID = I.CURRENT_VERSION_ID
+                       AND (V.FILE_NAME LIKE '%' || #{keyword} || '%'
+                            OR DBMS_LOB.INSTR(V.CONTENT, #{keyword}) > 0)
+                ))
+        </if>
+    </select>
+
+    <select id="selectItemsPage" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
+        SELECT CAST(NULL AS NUMBER(10)) AS ITEM_NO, I.ID AS ITEM_ID, I.CURRENT_VERSION_ID AS ITEM_VERSION_ID,
+               I.ITEM_KEY, V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
+               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+          FROM DP_ITEM I
+          LEFT JOIN DP_ITEM_VERSION V ON V.ID = I.CURRENT_VERSION_ID
+         WHERE I.DATASET_ID = #{datasetId}
+           AND I.STATUS = 'ACTIVE'
+        <if test="keyword != null and keyword != ''">
+           AND (I.ITEM_KEY LIKE '%' || #{keyword} || '%'
+                OR V.FILE_NAME LIKE '%' || #{keyword} || '%'
+                OR DBMS_LOB.INSTR(V.CONTENT, #{keyword}) > 0)
+        </if>
+         ORDER BY I.ID
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+</mapper>

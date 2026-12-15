@@ -1,0 +1,65 @@
+数据治理平台 · 数据库脚本执行顺序（★ 严格按序，勿跳号）
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+
+一、建表与种子（LCQD）
+0. DG_full_ddl.sql                         全量建表 140 张（DG_*，不含 DG_AGENT_*）
+1. 30-post-restore-scope.sql               治理边界（CPS5ALL / CPS_MDS）
+2. 40-post-restore-modeling-seed.sql       建模三层种子（概念/逻辑/物理 + 业务标签字典）
+3. 50-post-restore-standard-seed.sql       数据标准种子（目录/条目/绑定/术语/数据元/参考字典）
+4. 51-post-restore-quality-seed.sql        数据质量种子   ★ 必须在 50 之后
+5. 52-post-restore-governance-calendar.sql 补建 GOVERNANCE_CALENDAR（裸 SQL 访问，无 Mapper）
+6. （可选）可选-补充字段中文注释.sql        表/字段注释覆盖为中文（133 表 / 1943 字段）
+
+二、版本增量（LCQD，按版本号顺序）
+增量\V5.0_001 ~ V5.5_001                    历史增量（18 个，全新环境用全量 DDL 即可）
+增量\V5.7_001_table_meta_responsibility.sql 表元数据加权责字段
+增量\V5.7_002_business_domain_responsibility.sql 业务域加权责字段
+增量\V5.7_003_table_meta_unique_index.sql   DG_TABLE_BUSINESS_META.TABLE_NAME 唯一索引
+增量\V5.7_004_business_object_owner_name.sql 业务对象加负责人姓名冗余列
+增量\V5.7_005_table_meta_asset_level.sql    表元数据加 ASSET_LEVEL（分级打标·表级）
+增量\V5.8_001_unified_standard_binding.sql  标准锚点统一绑定（M1）：加列 + 索引 + 回填
+增量\V5.9_001_quality_rule_source.sql       DG_QUALITY_CHECK_RULE 加规则来源 + 索引
+增量\V5.9_002_system_schedule_and_jobs.sql  ★ 建 SYSTEM_SCHEDULE + 序列，登记 7 个定时任务
+增量\V5.9_003_normalize_element_format.sql  规范化 5 个数据元 DATA_FORMAT（数据修正）
+增量\V5.9_004_meta_missing_columns.sql      ★ 补 DG_TABLE_BUSINESS_META 缺失 9 列
+增量\V5.9_005_domain_missing_columns.sql    ★ 补 DG_BUSINESS_DOMAIN 缺失 8 列（修复新增根域无节点）
+增量\V5.9_006_backfill_table_alias.sql      资产目录：用表注释回填表中文名（只补空值）
+增量\V5.9_007_asset_sync_job.sql            登记「每日资产同步」任务（需 SYSTEM_SCHEDULE 已存在）
+增量\V5.9_008_align_asset_level.sql         对齐表元数据/业务对象资产等级（只处理 NULL）
+增量\V5.9_009_asset_domain_assign.sql       建 DG_ASSET_DOMAIN_RULE + 序列，按表名前缀批量归域
+增量\V5.9_010_auto_asset_level.sql          按可解释规则批量预分级（确定性映射）
+增量\V5.9_011_sync_asset_domain.sql         修复资产总览业务域不联动（只处理不一致行）
+增量\V5.9_013_mdm_redesign_p0.sql          ★ 主数据 P0：字段/采集/记录/分发加列（17 列）+ 域/记录标签 2 表
+                                          + 2 序列 + 4 索引（幂等，过程自动清理）
+增量\V5.9_014_mdm_menu.sql                 ★ 主数据 4 个二级菜单（驾驶舱/记录/采集/分发）——CPS5ALL 执行
+增量\V5.9_015_lineage_standard_menu.sql     ★ 血缘与关系 / 数据标准 两组补 5 个子菜单——CPS5ALL 执行
+
+增量\V5.9_016_mdm_mapping_version.sql       ★ 主数据映射版本链：DG_MDM_MAPPING_VERSION + 唯一索引 + 序列，
+                                            DG_MDM_SOURCE_VIEW / _RECORD / _RECORD_VERSION 加 MAPPING_VERSION
+增量\V5.9_017_mdm_mapping_v1_backfill.sql     ★ 为存量采集视图补录 V1 映射版本（修「只看到 V2/V3」）
+
+★ V5.7_006（6 个任务登记）假定 SYSTEM_SCHEDULE 已存在；全新环境由 V5.9_002 建表并登记 7 个，
+  V5.7_006 可跳过（若执行也按 JOB_NAME 幂等）。
+★ V5.9_006~011 均为幂等数据完善脚本，建议全执行；006/008/010/011 只处理空值或差异行。
+
+三、门户菜单（LCQD 与 CPS5ALL 混用，★ 注意执行身份）
+7. 60-post-restore-portal-menu.sql          菜单基线「数据治理」（12 分组 / 32 栏目）
+8. 64-post-restore-dg-menu-add-20261107.sql 菜单增量：+10 栏目、开放 2 分组（SQL*Plus 形态）
+   64b-post-restore-dg-menu-add-plain.sql   同内容纯 SQL 形态（DBeaver/Navicat 直接执行）；二选一
+9. 66-add-missing-4-menus.sql               补齐基线缺失 4 栏目（核对无缺失可跳过）
+10. 65-check-dg-menu.sql                    只读核对脚本（不修改数据）
+
+四、可选
+可选-批量导入\V5.9_012_domain_bulk_import.sql
+  数据架构（DG_BUSINESS_DOMAIN）批量导入模板：建临时表 TMP_DOMAIN_IMPORT，按模板粘贴节点后一次性入库。
+  含示例行，执行前需替换为实际数据；一次性维护用，日常不执行。
+
+五、收尾
+后置：00-公共\数据库\ALL_SEQUENCES.sql（全部序列，已存在则跳过）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 1 / 5 / 7 节）
+
+说明：
+- 全量 DDL 由 DBMS_METADATA 导出，表名带 "LCQD". 限定；schema 不同请先批量替换。
+- 全量 DDL 不含序列，也不含 V5.7/V5.8/V5.9 新增的列/索引/表/菜单，必须补跑。
+- 缺 30/40/50/51/52 任一脚本，治理各页面会「全空」。

@@ -1,0 +1,56 @@
+智能问数平台（ChatBI） · 数据库脚本执行顺序
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+业务表落：LCQD schema（本平台不新增数据源）
+
+============================ A. 必执行（21 个：结构 + 基线 + 菜单） ============================
+1.  V1.0_001_chatbi_core.sql        （LCQD）7 张核心表 + 4 序列 + 索引/约束
+2.  V1.0_002_chatbi_seed.sql        （LCQD）3 指标 + 1 指标 API 目录 + 4 条预设问法
+3.  V1.0_003_chatbi_menu.sql        （★ CPS5ALL）一级 cps-cb（SORT=8）+ 2 分组 + 7 叶子
+4.  V1.0_005_chatbi_conversation.sql（LCQD）会话 / 消息 / 反馈 3 表 + 3 序列
+5.  V1.0_006_chatbi_governance.sql  （LCQD）指标版本、LLM 用量、告警规则/事件 4 表 + 4 序列
+6.  V1.0_008_chatbi_sql_source.sql  （LCQD）指标表加 DATASOURCE 列 + 单位清单示例
+7.  V1.0_009_chatbi_badcase.sql     （LCQD + CPS5ALL）反馈处理状态 + CHATBI_GOLDEN_CASE + 菜单 badcases
+8.  V1.0_010_chatbi_badcase_pro.sql （LCQD + CPS5ALL）归因/分派/SLA + 金句期望列 + 菜单 goldencases
+9.  V1.0_011_chatbi_golden_import.sql（LCQD）金句加 SOURCE / SETUP_QUESTIONS + 导入基线金句
+10. V1.0_012_chatbi_candidate_menu.sql（CPS5ALL）菜单 cps-cb.candidates（点赞候选）
+11. V1.0_013_chatbi_golden_run.sql   （LCQD）跑批结果列 + CHATBI_GOLDEN_RUN + 序列
+12. V1.0_019_chatbi_metric_card.sql  （LCQD）指标卡片与语义层 7 表 + 7 序列 + 索引 + 回填
+13. V1.0_022_chatbi_dialogue_state.sql（LCQD）对话状态 CHATBI_DIALOGUE_STATE + 索引
+14. V1.0_025_chatbi_metric_permission.sql（LCQD）指标级权限 CHATBI_METRIC_PERMISSION + 序列
+15. V1.0_028_chatbi_llm_ops.sql      （LCQD）CHATBI_LLM_USAGE 加 PROMPT_VERSION 列
+16. V1.0_030_chatbi_share.sql        （LCQD）只读分享快照 CHATBI_SHARE + 序列
+17. V1.0_031_chatbi_ops_alert_state.sql（LCQD）告警确认/静默 CHATBI_OPS_ALERT_STATE
+18. V1.0_032_chatbi_subscription.sql （LCQD）问数订阅 CHATBI_SUBSCRIPTION + 序列
+19. V1.0_033_chatbi_board_share.sql  （LCQD）看板分享 CHATBI_BOARD_SHARE + 序列
+20. V1.0_034_chatbi_metric_quality.sql（LCQD）指标质量 CHATBI_METRIC_QUALITY + 序列
+21. V1.0_035_chatbi_source_contract.sql（LCQD）数据源契约 CHATBI_SOURCE_CONTRACT + 序列
+22. V1.0_036_chatbi_api_snapshot.sql   （LCQD）API 契约测试快照 CHATBI_API_SNAPSHOT + 序列
+23. V1.0_038_chatbi_benchmark.sql      （LCQD）Benchmark 用例/运行 2 表 + 2 序列
+
+★ 智能问数 Next（V1.0_040~043，含 CHATBI_NEXT_* 7 表与 cps-cn 菜单）已拆到
+  `05-智能问数Next\数据库\`，不要在本平台执行；两平台共库但表前缀不同。
+
+执行后应有 34 张 CHATBI_* 表、28 个序列（SEQ_CHATBI_* 全部 + 036/038 的 3 个）。
+菜单合计：1 一级 + 2 分组 + 10 叶子（chat / board / overview / audit / metrics / suggestions /
+          setting / badcases / goldencases / candidates）。
+
+============================ B. 可选-演示（生产不执行） ============================
+可选-演示\V1.0_004_chatbi_plan_balance_demo.sql   计划均衡宽表演示 + 55 条明细 + PLAN_BALANCE 指标
+可选-演示\V1.0_007_chatbi_metric_data.sql          依赖 004：重命名演示表，建 2 张指标数据表并落 4 个内置指标
+★ 仅在启用内置演示指标（默认种子指向 /chatbi-mock）时执行 004 → 007。
+
+============================ C. 可选-金句数据 ============================
+可选-金句数据\V1.0_014 / V1.0_015 / V1.0_017       P1-4 新算子 / bucket / 月份人名计数 回归金句
+
+============================ D. 可选-数据修正 / 核对 ============================
+可选-数据修正\V1.0_016   账号内部 ID → 门户登录账号映射（仅该账号存在的现场执行）
+可选-数据修正\V1.0_037   修复 MFG_ISSUE_TREND 契约字段（问题数 → 完成率）
+可选-核对\V1.0_018 / 020 / 021 / 023 / 024 / 026 / 027 / 029
+                         只读盘点与验收（029 为质量周报，只读）
+
+============================ 其它 ============================
+后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_CHATBI_*，由本平台脚本创建）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 12 节）
+说明：A 组脚本均「不存在才建 / 先查再加列」，可重复执行；
+      009/010/012 的菜单部分使用 CPS5ALL.APP_MENU 全限定，需有 CPS5ALL 权限的账号执行。

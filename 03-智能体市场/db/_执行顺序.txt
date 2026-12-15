@@ -1,0 +1,49 @@
+智能体中心 · 数据库脚本执行顺序（★ 005~012 必执行）
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+
+0. AGENT_full_ddl.sql                    全量建表 4 张（DG_AGENT / _FAVORITE / _REVIEW / _TAG）
+   —— 或 V5.6_001 ~ V5.6_004 逐张建表（二选一，勿重复建表）
+1. V5.6_005_agent_review_reply.sql       ★ 评论回复：PARENT_ID / REPLY_TO / REPLY_TO_USER_NAME 三列
+                                         + 索引 IDX_DG_AGENT_REVIEW_PARENT（幂等）
+2. V5.6_006_agent_invoke_log.sql         ★ 建 DG_AGENT_INVOKE_LOG + SEQ_DG_AGENT_INVOKE_LOG + 3 索引
+3. V5.6_007_agent_conversation.sql       ★ 建 DG_AGENT_CONVERSATION / DG_AGENT_MESSAGE
+                                         + SEQ_DG_AGENT_CONVERSATION / SEQ_DG_AGENT_MESSAGE + 3 索引 + 注释
+4. V5.6_008_agent_invoke_dim.sql         ★ DG_AGENT_INVOKE_LOG 加 5 列
+                                         DEPT_ID / DEPT_NAME / UNIT_CODE / CONVERSATION_ID / TTFT_MS
+                                         + 索引 IDX_DG_AGENT_LOG_DEPT；历史单位回填（无权限自动跳过）
+5. V5.6_009_agent_event_stat.sql         ★ 建 DG_AGENT_EVENT（行为事件）与 DG_AGENT_STAT_DAILY（日汇总）
+                                         + SEQ_DG_AGENT_EVENT + 事件索引与日汇总唯一键
+6. V5.6_010_agent_access_mode.sql        ★ DG_AGENT 加应用模式相关列（平台对话 / 新窗口 / 混合）
+7. V5.6_011_publisher_name_backfill.sql  数据修复：发布人 ID → 姓名回填（幂等，只补空值）
+8. V5.6_012_agent_attachment.sql      ★ 对话附件：DG_AGENT 加 ALLOW_ATTACHMENT(默认 N)、DG_AGENT_MESSAGE 加 ATTACHMENTS
+                                         依赖 CPS5ALL.SYS_USER 可读
+9. 62-post-restore-agent-menu.sql        门户菜单「智能体中心」（cps-ac，TREE_SORT=7，2 个叶子）
+
+二、智能体超市（智能体超市\ 子目录，必须在 0~9 全部完成之后执行）
+ 01-扩展智能体目录.sql           LCQD    DG_AGENT 加 MARKET_CLIENT_ID VARCHAR2(128)、MARKET_PROFILE VARCHAR2(4000)
+ 02-迁移预置应用.sql             LCQD    插入 10 条 ACCESS_MODE='MARKET_TOOL' 超市应用
+                                        ★ 已存在的同编码超市应用保留现值；同编码非超市应用会拒绝整批
+ 03-核对统一目录.sql             LCQD    只读核对：超市应用清单 / 状态分布 / 重复编码
+ 04-登记首页智能体超市.sql       CPS5ALL 在 SYS_MENU_PORTLET 登记 AgentQuickEntry 小页（以 QuickAccess 为锚）
+ 05-继承智能体市场小页授权.sql   CPS5ALL 把已有智能体市场（/acagentmarket）授权的员工组继承到该小页
+ 06-补全公共默认首页.sql         CPS5ALL 把默认布局 ID 写入公共主题 APP_CUSTOMED_DEFAULT 的 G_PORTAL_DESIGN
+                                ★ 前置：SYS_THEMES_SKINS_PORTLET 已有应用 1 的公共默认布局
+                                  （APP_ID='1' AND UI_TYPE='1' AND RESOURCE_TYPE='0' AND ISDEFAULT='1'）
+                                  未配置时报 ORA-01403，01~05 的结果不受影响
+
+后置：00-公共\数据库\ALL_SEQUENCES.sql（含 SEQ_DG_AGENT_* 基线；不含 006/007/009 新建的 4 个序列）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 2 / 3 / 4 / 11 节）
+
+为什么 005~012 必执行：
+- AGENT_full_ddl.sql 只有 4 张表、无索引，且不含 006/007/009 新建的表；
+- 不执行 005 → 「回复」报 ORA-00904；不执行 006 → 用量看板 ORA-00942；
+- 不执行 007 → 打开对话 ORA-00942；不执行 008 → 看板缺单位/首字延迟维度 ORA-00904；
+- 不执行 009 → 漏斗/留存/趋势/预测/告警报 ORA-00942；不执行 010 → 应用模式不生效；
+- 不执行 012 → 智能体市场列表与附件上传报 ORA-00904（ALLOW_ATTACHMENT 不存在）。
+全部脚本幂等，可安全重复执行。
+
+执行完成后应有 9 张 DG_AGENT_* 表：
+  DG_AGENT / DG_AGENT_FAVORITE / DG_AGENT_REVIEW / DG_AGENT_TAG
+  DG_AGENT_INVOKE_LOG / DG_AGENT_CONVERSATION / DG_AGENT_MESSAGE
+  DG_AGENT_EVENT / DG_AGENT_STAT_DAILY

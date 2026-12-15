@@ -1,0 +1,49 @@
+成果共享平台 · 数据库脚本执行顺序（建表三选一；增量全部必执行）
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+
+一、建表 + 种子 + 菜单（三选一，勿重复建表；LCQD）
+路线 A（推荐 · 全量）
+  0. RS_full_ddl.sql                  全量建表 9 张（RS_*，含表/列注释）
+  1. 04-portal-menu.sql               门户菜单「科研成果」（1 一级 + 2 分组 + 8 叶子）
+路线 B（分步）
+  0. 02-ddl-tables.sql                建表 + 序列 + 约束 + 索引 + 注释
+  1. 03-seed-catalog.sql              种类树 13 / 字段定义 21
+  2. 04-portal-menu.sql               门户菜单「科研成果」（1 一级 + 2 分组 + 8 叶子）
+路线 C（三合一）
+  0. 61-post-restore-result-share.sql 02 + 03 + 04 合并（菜单已写则不必再跑 04）
+
+二、版本增量（★ 全部必执行，与上面路线无关；LCQD，幂等）
+  增量\V1.1_001_result_sync.sql
+    - 新表 3 张：RS_SYNC_CONFIG / RS_SYNC_MAPPING / RS_SYNC_LOG
+    - 新序列 3 个：SEQ_RS_SYNC_CONFIG / _MAPPING / _LOG
+    - 存量表加列：RS_FIELD_DEF(+SOURCE_TYPE, +SYNC_CONFIG_ID)
+                  RS_RECORD(+EXTERNAL_ID, +EXTERNAL_HASH, +SYNC_TIME)
+    - 索引：UQ_RS_REC_SYNC（函数式唯一，仅约束同步数据）等 4 个
+  增量\V1.2_001_result_cockpit.sql
+    - 新表：RS_STAT_SNAPSHOT；新序列：SEQ_RS_STAT_SNAPSHOT
+    - 索引：IDX_RS_STAT_SNAP / IDX_RS_RECORD_PUB / IDX_RS_RECORD_UPD
+  增量\V1.3_001_result_sync_schedule.sql
+    - RS_SYNC_CONFIG 加 SYNC_INTERVAL_MIN / FULL_CHECK_INTERVAL_MIN / LAST_FULL_CHECK_TIME
+    ★ 对账仅当源 SQL 返回全量数据时开启（0=不做）
+  增量\V1.4_001_result_sync_truncate.sql
+    - RS_SYNC_LOG 加 TRUNCATED_CNT（本批被截断字段数）
+  增量\V1.0_001_result_share_core.sql   历史：核心表首次建库脚本
+  增量\V1.6_001_result_field_default_sort.sql
+    - RS_FIELD_DEF 加 IS_DEFAULT_SORT（CHAR(1) 默认 0）/ DEFAULT_SORT_DIR（默认 ASC）并回填
+    - 新环境全量 DDL 或 61 三合一已含这两列，全新部署可跳过
+
+三、门户菜单补充（★ 执行身份不同！用 CPS5ALL）
+  增量\V1.5_001_result_portal_menu.sql
+    - 补「驾驶舱」cps-rs.admin-cockpit（/rsadmincockpit）与「操作日志」cps-rs.admin-log（/rsadminlog）
+    - 以 cps-rs.admin-category 整行克隆；在 LCQD 执行无效
+
+四、兼容旧口径（新环境无需执行）
+  兼容-旧口径\01-schema.sql                  独立 RESULT_SHARE 用户/表空间
+  兼容-旧口径\11-init-users-result-share.sql 同上
+
+后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_RS_SYNC_* / SEQ_RS_STAT_SNAPSHOT，由增量脚本创建）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 6 / 9 / 10 节）
+
+说明：全量 DDL 为 DBMS_METADATA 导出，表名带 "LCQD". 限定；schema 不同请先批量替换，
+      且不含增量新增的表/列/索引（V1.1~V1.4 必须补跑）。

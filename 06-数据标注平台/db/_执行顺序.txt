@@ -1,0 +1,81 @@
+数据标注平台（标注协作 cps-an） · 数据库脚本执行顺序
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+业务表落：LCQD（与 DG_AGENT / CHATBI_* 同库）；数据源 dg
+
+一、基础建表（LCQD）
+1. 01-ddl.sql
+   13 张表（前缀 AN_）+ 13 个序列（SEQ_AN_*）+ 11 个索引/唯一约束：
+     AN_TEMPLATE            模板（SCHEMA_JSON 存标签/字段/规则）
+     AN_DATASET             数据集
+     AN_DATASET_ITEM        数据集条目（图片/文本/音频/视频）
+     AN_TASK                任务（发布、配额、单价/积分、状态）
+     AN_TASK_ITEM           任务包（UK: TASK_ID + DATASET_ITEM_ID）
+     AN_ANNOTATION          标注结果（按版本）
+     AN_QC_RECORD           质检记录
+     AN_MEMBER              标注员
+     AN_POINT_ACCOUNT       积分账户
+     AN_POINT_LOG           积分流水
+     AN_SETTLEMENT          结算单（按人汇总）
+     AN_SETTLEMENT_ITEM     结算明细
+     AN_OPERATION_LOG       操作日志
+   幂等：所有对象经 ddl()/cmt() 包装，已存在（ORA-00955/02260/02275/01408）静默跳过。
+
+二、发布 / 评测 / 反馈建表（LCQD，须在 01 之后按序执行）
+3. 04-release-ddl.sql   6 张表 + 6 序列 + 索引：
+     AN_DATASET_RELEASE     数据集发布物
+     AN_RELEASE_ITEM        发布物明细（发布物 ↔ 数据集条目）
+     AN_GUIDELINE           标注规范（按数据集，含版本）
+     AN_EXPORT_JOB          导出任务（格式/状态/产出路径）
+     AN_EVAL_SET            评测集
+     AN_EVAL_CASE           评测用例
+4. 05-eval-run-ddl.sql  2 张表 + 2 序列：
+     AN_EVAL_RUN            评测运行（批次/模型/时间）
+     AN_EVAL_RESULT         用例结果（通过/失败/得分）
+   ★ 依赖 04 的 AN_EVAL_SET / AN_EVAL_CASE，不可跳过 04 单独执行。
+5. 06-feedback-ddl.sql  1 张表 + 1 序列：
+     AN_FEEDBACK            反馈（来源 / 严重级 / 状态 / 处理人）
+   ★ 反馈可关联 04 的发布物或样本，建议在 04 之后执行。
+
+三、门户菜单（★ 必须用 CPS5ALL 执行）
+2. 03-portal-menu.sql
+   root_portal 下新增一级「标注协作」cps-an（LEVEL=2，TREE_SORT=10），与 cps-dg / cps-rs / cps-ac / cps-cb 同级：
+     cps-an                  标注协作
+     ├─ cps-an.business      任务协作
+     │   ├─ cps-an.task-market   任务广场      SORT=10
+     │   ├─ cps-an.my-tasks      我的任务      SORT=20
+     │   ├─ cps-an.workspace     标注工作台    SORT=30
+     │   └─ cps-an.wallet        我的积分      SORT=40
+     ├─ cps-an.task-ops      任务运营
+     │   ├─ cps-an.dashboard     运营看板      SORT=10
+     │   ├─ cps-an.task-manage   任务管理      SORT=20
+     │   ├─ cps-an.template      模板管理      SORT=30
+     │   ├─ cps-an.dataset       数据集管理    SORT=40
+     │   ├─ cps-an.release       数据集发布    SORT=45
+     │   └─ cps-an.catalog       资产目录      SORT=48
+     └─ cps-an.quality       质量与结算
+         ├─ cps-an.qc            质检中心      SORT=10
+         ├─ cps-an.eval-set      评测集        SORT=20
+         ├─ cps-an.feedback      反馈中心      SORT=30
+         └─ cps-an.settlement    结算中心      SORT=40
+   共 18 行（1 一级 + 3 分组 + 14 叶子）。
+   统一：COMPONENT=project/pages/avicit/form/annotation/index/AnnotationIndex，
+         OFF_SITE_REDIRECT=NULL，CPS_MENU_OPEN_MODE=mainframe，APP_ID=1。
+   幂等：执行前无条件 DELETE FROM APP_MENU WHERE MENU_CODE LIKE 'cps-an%'，再插入。
+   回滚：DELETE FROM APP_MENU WHERE MENU_CODE LIKE 'cps-an%'; COMMIT;
+   ★ 03 只写菜单，不依赖 04~06 的建表；若要严格按编号执行，顺序即为 01 → 03 → 04 → 05 → 06。
+
+四、可选-演示（生产不执行）
+可选-演示\02-seed.sql             4 模板 / 2 数据集 / 3 任务 / 2 标注员 + 积分账户与流水 + 质检记录 + 结果版本
+可选-演示\07-manual-test-seed.sql 手工验证数据：MT 任务包 / RAG 评测集（3 用例）/ 3 条反馈（OPEN/TRIAGED/FIXED），可重复执行
+可选-演示\99-reset-demo.sql       清理演示数据（固定 ID 段 900xxx 与业务编码），不影响真实数据
+
+五、收尾
+后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_AN_*，由 01/04/05/06 各脚本自行创建，共 22 个）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 14 节）
+
+执行后应为：22 张 AN_* 表、22 个 SEQ_AN_* 序列、18 行 cps-an% 菜单（脚本内置自检查询）。
+
+说明：
+- 01-ddl 不依赖其它平台表；菜单脚本依赖 root_portal 已存在（即 01 的 60 或 02 的 61 已执行过门户基线）。
+- 附件不落库：文件存 `annotation.file-dir`（默认 ./data/annotation-files），表中只存相对路径/URL，部署时记得挂卷。

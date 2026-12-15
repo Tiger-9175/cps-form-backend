@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 模板 DP_TEMPLATE / 标签集 DP_LABEL_SET / 标签 DP_LABEL / 规范 DP_GUIDELINE -->
+<mapper namespace="avicit.form.dataproduct.spec.dao.DpSpecDao">
+
+    <!-- ======================= 标签集 ======================= -->
+    <sql id="LabelSet_Where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (ls.LABEL_SET_CODE LIKE '%' || #{keyword} || '%'
+                     OR ls.LABEL_SET_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="dataType != null and dataType != ''">
+                AND ls.DATA_TYPE = #{dataType}
+            </if>
+            <if test="status != null and status != ''">
+                AND ls.STATUS = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectLabelSetPage" resultType="avicit.form.dataproduct.spec.domain.DpLabelSet">
+        SELECT ls.ID, ls.LABEL_SET_CODE, ls.LABEL_SET_NAME, ls.DATA_TYPE, ls.VERSION_NO,
+               ls.STATUS, ls.CREATE_BY, ls.CREATE_TIME, ls.REMARK,
+               (SELECT COUNT(1) FROM DP_LABEL l WHERE l.LABEL_SET_ID = ls.ID) AS LABEL_COUNT
+          FROM DP_LABEL_SET ls
+        <include refid="LabelSet_Where"/>
+         ORDER BY ls.CREATE_TIME DESC, ls.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countLabelSet" resultType="long">
+        SELECT COUNT(1)
+          FROM DP_LABEL_SET ls
+        <include refid="LabelSet_Where"/>
+    </select>
+
+    <select id="selectLabelSetById" resultType="avicit.form.dataproduct.spec.domain.DpLabelSet">
+        SELECT ls.ID, ls.LABEL_SET_CODE, ls.LABEL_SET_NAME, ls.DATA_TYPE, ls.VERSION_NO,
+               ls.STATUS, ls.CREATE_BY, ls.CREATE_TIME, ls.REMARK,
+               (SELECT COUNT(1) FROM DP_LABEL l WHERE l.LABEL_SET_ID = ls.ID) AS LABEL_COUNT
+          FROM DP_LABEL_SET ls
+         WHERE ls.ID = #{id}
+    </select>
+
+    <select id="countLabelSetCode" resultType="int">
+        SELECT COUNT(1) FROM DP_LABEL_SET
+         WHERE LABEL_SET_CODE = #{code}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insertLabelSet" parameterType="avicit.form.dataproduct.spec.domain.DpLabelSet">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_LABEL_SET (
+            ID, LABEL_SET_CODE, LABEL_SET_NAME, DATA_TYPE, VERSION_NO, STATUS,
+            CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{labelSetCode}, #{labelSetName}, #{dataType}, 1, #{status},
+            #{createBy}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateLabelSet" parameterType="avicit.form.dataproduct.spec.domain.DpLabelSet">
+        UPDATE DP_LABEL_SET
+           SET LABEL_SET_NAME = #{labelSetName},
+               REMARK         = #{remark,jdbcType=VARCHAR},
+               VERSION_NO     = NVL(VERSION_NO, 1) + 1
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateLabelSetStatus">
+        UPDATE DP_LABEL_SET
+           SET STATUS = #{status}
+         WHERE ID = #{id}
+    </update>
+
+    <select id="selectLabels" resultType="avicit.form.dataproduct.spec.domain.DpLabel">
+        SELECT ID, LABEL_SET_ID, LABEL_KEY, LABEL_NAME, COLOR, PARENT_KEY, SORT_NO, META_JSON
+          FROM DP_LABEL
+         WHERE LABEL_SET_ID = #{labelSetId}
+         ORDER BY SORT_NO, ID
+    </select>
+
+    <select id="selectLabelById" resultType="avicit.form.dataproduct.spec.domain.DpLabel">
+        SELECT ID, LABEL_SET_ID, LABEL_KEY, LABEL_NAME, COLOR, PARENT_KEY, SORT_NO, META_JSON
+          FROM DP_LABEL
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countLabelKey" resultType="int">
+        SELECT COUNT(1) FROM DP_LABEL
+         WHERE LABEL_SET_ID = #{labelSetId}
+           AND LABEL_KEY = #{labelKey}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insertLabel" parameterType="avicit.form.dataproduct.spec.domain.DpLabel">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_LABEL (
+            ID, LABEL_SET_ID, LABEL_KEY, LABEL_NAME, COLOR, PARENT_KEY, SORT_NO, META_JSON
+        ) VALUES (
+            #{id}, #{labelSetId}, #{labelKey}, #{labelName}, #{color,jdbcType=VARCHAR},
+            #{parentKey,jdbcType=VARCHAR}, NVL(#{sortNo,jdbcType=NUMERIC}, 0),
+            #{metaJson,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateLabel" parameterType="avicit.form.dataproduct.spec.domain.DpLabel">
+        UPDATE DP_LABEL
+           SET LABEL_NAME = #{labelName},
+               COLOR      = #{color,jdbcType=VARCHAR},
+               PARENT_KEY = #{parentKey,jdbcType=VARCHAR},
+               SORT_NO    = NVL(#{sortNo,jdbcType=NUMERIC}, SORT_NO),
+               META_JSON  = #{metaJson,jdbcType=VARCHAR}
+         WHERE ID = #{id}
+    </update>
+
+    <delete id="deleteLabel">
+        DELETE FROM DP_LABEL WHERE ID = #{id}
+    </delete>
+
+    <!-- ======================= 模板 ======================= -->
+    <sql id="Template_Where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (t.TEMPLATE_CODE LIKE '%' || #{keyword} || '%'
+                     OR t.TEMPLATE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="dataType != null and dataType != ''">
+                AND t.DATA_TYPE = #{dataType}
+            </if>
+            <if test="taskType != null and taskType != ''">
+                AND t.TASK_TYPE = #{taskType}
+            </if>
+            <if test="status != null and status != ''">
+                AND t.STATUS = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectTemplatePage" resultType="avicit.form.dataproduct.spec.domain.DpTemplate">
+        SELECT t.ID, t.TEMPLATE_CODE, t.TEMPLATE_NAME, t.DATA_TYPE, t.TASK_TYPE,
+               t.LABEL_SET_ID, t.SCHEMA_JSON, t.VERSION_NO, t.STATUS, t.DESCRIPTION,
+               t.CREATE_BY, t.CREATE_TIME, t.UPDATE_BY, t.UPDATE_TIME,
+               ls.LABEL_SET_NAME AS LABEL_SET_NAME
+          FROM DP_TEMPLATE t
+          LEFT JOIN DP_LABEL_SET ls ON ls.ID = t.LABEL_SET_ID
+        <include refid="Template_Where"/>
+         ORDER BY t.CREATE_TIME DESC, t.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countTemplate" resultType="long">
+        SELECT COUNT(1)
+          FROM DP_TEMPLATE t
+        <include refid="Template_Where"/>
+    </select>
+
+    <select id="selectTemplateById" resultType="avicit.form.dataproduct.spec.domain.DpTemplate">
+        SELECT t.ID, t.TEMPLATE_CODE, t.TEMPLATE_NAME, t.DATA_TYPE, t.TASK_TYPE,
+               t.LABEL_SET_ID, t.SCHEMA_JSON, t.VERSION_NO, t.STATUS, t.DESCRIPTION,
+               t.CREATE_BY, t.CREATE_TIME, t.UPDATE_BY, t.UPDATE_TIME,
+               ls.LABEL_SET_NAME AS LABEL_SET_NAME
+          FROM DP_TEMPLATE t
+          LEFT JOIN DP_LABEL_SET ls ON ls.ID = t.LABEL_SET_ID
+         WHERE t.ID = #{id}
+    </select>
+
+    <select id="countTemplateCode" resultType="int">
+        SELECT COUNT(1) FROM DP_TEMPLATE
+         WHERE TEMPLATE_CODE = #{code}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insertTemplate" parameterType="avicit.form.dataproduct.spec.domain.DpTemplate">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_TEMPLATE (
+            ID, TEMPLATE_CODE, TEMPLATE_NAME, DATA_TYPE, TASK_TYPE, LABEL_SET_ID,
+            SCHEMA_JSON, VERSION_NO, STATUS, DESCRIPTION, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{templateCode}, #{templateName}, #{dataType}, #{taskType},
+            #{labelSetId,jdbcType=NUMERIC}, #{schemaJson,jdbcType=CLOB}, 1, #{status},
+            #{description,jdbcType=VARCHAR}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateTemplate" parameterType="avicit.form.dataproduct.spec.domain.DpTemplate">
+        UPDATE DP_TEMPLATE
+           SET TEMPLATE_NAME = #{templateName},
+               DATA_TYPE     = #{dataType},
+               TASK_TYPE     = #{taskType},
+               LABEL_SET_ID  = #{labelSetId,jdbcType=NUMERIC},
+               SCHEMA_JSON   = #{schemaJson,jdbcType=CLOB},
+               DESCRIPTION   = #{description,jdbcType=VARCHAR},
+               VERSION_NO    = NVL(VERSION_NO, 1) + 1,
+               UPDATE_BY     = #{updateBy},
+               UPDATE_TIME   = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateTemplateStatus">
+        UPDATE DP_TEMPLATE
+           SET STATUS      = #{status},
+               UPDATE_BY   = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <!-- ======================= 规范 ======================= -->
+    <select id="selectGuidelines" resultType="avicit.form.dataproduct.spec.domain.DpGuideline">
+        SELECT ID, TEMPLATE_ID, VERSION_NO, TITLE, CONTENT, EXAMPLES_JSON,
+               STATUS, EFFECTIVE_TIME, CREATE_BY, CREATE_TIME
+          FROM DP_GUIDELINE
+         WHERE TEMPLATE_ID = #{templateId}
+         ORDER BY CREATE_TIME DESC, ID DESC
+    </select>
+
+    <select id="selectGuidelineById" resultType="avicit.form.dataproduct.spec.domain.DpGuideline">
+        SELECT ID, TEMPLATE_ID, VERSION_NO, TITLE, CONTENT, EXAMPLES_JSON,
+               STATUS, EFFECTIVE_TIME, CREATE_BY, CREATE_TIME
+          FROM DP_GUIDELINE
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countGuidelineVersion" resultType="int">
+        SELECT COUNT(1) FROM DP_GUIDELINE
+         WHERE TEMPLATE_ID = #{templateId}
+           AND VERSION_NO = #{versionNo}
+        <if test="excludeId != null">
+            AND ID &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insertGuideline" parameterType="avicit.form.dataproduct.spec.domain.DpGuideline">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_GUIDELINE (
+            ID, TEMPLATE_ID, VERSION_NO, TITLE, CONTENT, EXAMPLES_JSON,
+            STATUS, EFFECTIVE_TIME, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{templateId}, #{versionNo}, #{title}, #{content,jdbcType=CLOB},
+            #{examplesJson,jdbcType=CLOB}, #{status}, #{effectiveTime,jdbcType=DATE},
+            #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateGuideline" parameterType="avicit.form.dataproduct.spec.domain.DpGuideline">
+        UPDATE DP_GUIDELINE
+           SET TITLE         = #{title},
+               CONTENT       = #{content,jdbcType=CLOB},
+               EXAMPLES_JSON = #{examplesJson,jdbcType=CLOB}
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateGuidelineStatus">
+        UPDATE DP_GUIDELINE
+           SET STATUS = #{status},
+               EFFECTIVE_TIME = CASE WHEN #{status} = 'PUBLISHED' THEN SYSDATE ELSE EFFECTIVE_TIME END
+         WHERE ID = #{id}
+    </update>
+</mapper>

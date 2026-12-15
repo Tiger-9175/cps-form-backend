@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 反馈 DP_FEEDBACK / 聚类 DP_FEEDBACK_CLUSTER / 血缘 DP_LINEAGE_EDGE / 审计 DP_AUDIT_LOG -->
+<mapper namespace="avicit.form.dataproduct.governance.dao.DpGovernanceDao">
+
+    <sql id="Feedback_Where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (f.TITLE LIKE '%' || #{keyword} || '%'
+                     OR f.CONTENT LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND f.STATUS = #{status}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND f.SOURCE_TYPE = #{sourceType}
+            </if>
+            <if test="severity != null and severity != ''">
+                AND f.SEVERITY = #{severity}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectFeedbackPage" resultType="avicit.form.dataproduct.governance.domain.DpFeedback">
+        SELECT f.ID, f.RELEASE_ID, f.DATASET_ID, f.WORK_ITEM_ID, f.EVAL_CASE_ID,
+               f.SOURCE_TYPE, f.SOURCE_REF, f.TITLE, f.CONTENT, f.SEVERITY,
+               f.ROOT_CAUSE, f.STATUS, f.CLUSTER_ID, f.LINKED_TASK_ID,
+               f.CREATE_BY, f.CREATE_TIME, f.UPDATE_BY, f.UPDATE_TIME,
+               c.TITLE AS CLUSTER_TITLE
+          FROM DP_FEEDBACK f
+          LEFT JOIN DP_FEEDBACK_CLUSTER c ON c.ID = f.CLUSTER_ID
+        <include refid="Feedback_Where"/>
+         ORDER BY f.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countFeedback" resultType="long">
+        SELECT COUNT(1) FROM DP_FEEDBACK f
+        <include refid="Feedback_Where"/>
+    </select>
+
+    <select id="selectFeedbackById" resultType="avicit.form.dataproduct.governance.domain.DpFeedback">
+        SELECT f.ID, f.RELEASE_ID, f.DATASET_ID, f.WORK_ITEM_ID, f.EVAL_CASE_ID,
+               f.SOURCE_TYPE, f.SOURCE_REF, f.TITLE, f.CONTENT, f.SEVERITY,
+               f.ROOT_CAUSE, f.STATUS, f.CLUSTER_ID, f.LINKED_TASK_ID,
+               f.CREATE_BY, f.CREATE_TIME, f.UPDATE_BY, f.UPDATE_TIME,
+               c.TITLE AS CLUSTER_TITLE
+          FROM DP_FEEDBACK f
+          LEFT JOIN DP_FEEDBACK_CLUSTER c ON c.ID = f.CLUSTER_ID
+         WHERE f.ID = #{id}
+    </select>
+
+    <insert id="insertFeedback" parameterType="avicit.form.dataproduct.governance.domain.DpFeedback">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_FEEDBACK (
+            ID, RELEASE_ID, DATASET_ID, WORK_ITEM_ID, EVAL_CASE_ID,
+            SOURCE_TYPE, SOURCE_REF, TITLE, CONTENT, SEVERITY,
+            STATUS, CLUSTER_ID, LINKED_TASK_ID, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{releaseId,jdbcType=NUMERIC}, #{datasetId,jdbcType=NUMERIC},
+            #{workItemId,jdbcType=NUMERIC}, #{evalCaseId,jdbcType=NUMERIC},
+            #{sourceType}, #{sourceRef,jdbcType=VARCHAR}, #{title}, #{content,jdbcType=CLOB},
+            #{severity}, #{status}, #{clusterId,jdbcType=NUMERIC},
+            #{linkedTaskId,jdbcType=NUMERIC}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateFeedback" parameterType="avicit.form.dataproduct.governance.domain.DpFeedback">
+        UPDATE DP_FEEDBACK
+           SET TITLE        = #{title},
+               CONTENT      = #{content,jdbcType=CLOB},
+               SEVERITY     = #{severity},
+               ROOT_CAUSE   = #{rootCause,jdbcType=VARCHAR},
+               STATUS       = #{status},
+               CLUSTER_ID   = #{clusterId,jdbcType=NUMERIC},
+               LINKED_TASK_ID = #{linkedTaskId,jdbcType=NUMERIC},
+               UPDATE_BY    = #{updateBy},
+               UPDATE_TIME  = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="updateFeedbackStatus">
+        UPDATE DP_FEEDBACK
+           SET STATUS = #{status},
+               UPDATE_BY = #{operator},
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="refreshClusterSize">
+        UPDATE DP_FEEDBACK_CLUSTER
+           SET CLUSTER_SIZE = (SELECT COUNT(1) FROM DP_FEEDBACK f WHERE f.CLUSTER_ID = #{clusterId})
+         WHERE ID = #{clusterId}
+    </update>
+
+    <select id="selectClusters" resultType="avicit.form.dataproduct.governance.domain.DpFeedbackCluster">
+        SELECT ID, CLUSTER_CODE, TITLE, ROOT_CAUSE, CLUSTER_SIZE, STATUS, CREATE_TIME
+          FROM DP_FEEDBACK_CLUSTER
+         ORDER BY ID DESC
+    </select>
+
+    <select id="selectClusterById" resultType="avicit.form.dataproduct.governance.domain.DpFeedbackCluster">
+        SELECT ID, CLUSTER_CODE, TITLE, ROOT_CAUSE, CLUSTER_SIZE, STATUS, CREATE_TIME
+          FROM DP_FEEDBACK_CLUSTER
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countClusterCode" resultType="int">
+        SELECT COUNT(1) FROM DP_FEEDBACK_CLUSTER WHERE CLUSTER_CODE = #{code}
+    </select>
+
+    <insert id="insertCluster" parameterType="avicit.form.dataproduct.governance.domain.DpFeedbackCluster">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_FEEDBACK_CLUSTER (
+            ID, CLUSTER_CODE, TITLE, ROOT_CAUSE, CLUSTER_SIZE, STATUS, CREATE_TIME
+        ) VALUES (
+            #{id}, #{clusterCode}, #{title}, #{rootCause,jdbcType=VARCHAR}, 0, 'OPEN', SYSDATE
+        )
+    </insert>
+
+    <!-- ======================= 血缘 ======================= -->
+    <insert id="insertLineage">
+        INSERT INTO DP_LINEAGE_EDGE (ID, SRC_TYPE, SRC_ID, DST_TYPE, DST_ID, RELATION, CREATE_TIME)
+        VALUES (SEQ_DP_ID.NEXTVAL, #{srcType}, #{srcId}, #{dstType}, #{dstId}, #{relation}, SYSDATE)
+    </insert>
+
+    <sql id="Lineage_Where">
+        <where>
+            <if test="srcType != null and srcType != ''">
+                AND SRC_TYPE = #{srcType}
+            </if>
+            <if test="srcId != null and srcId != ''">
+                AND SRC_ID = #{srcId}
+            </if>
+            <if test="dstType != null and dstType != ''">
+                AND DST_TYPE = #{dstType}
+            </if>
+            <if test="dstId != null and dstId != ''">
+                AND DST_ID = #{dstId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectLineagePage" resultType="java.util.Map">
+        SELECT ID AS "id", SRC_TYPE AS "srcType", SRC_ID AS "srcId",
+               DST_TYPE AS "dstType", DST_ID AS "dstId", RELATION AS "relation",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+          FROM DP_LINEAGE_EDGE
+        <include refid="Lineage_Where"/>
+         ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countLineage" resultType="long">
+        SELECT COUNT(1) FROM DP_LINEAGE_EDGE
+        <include refid="Lineage_Where"/>
+    </select>
+
+    <!-- ======================= 审计 ======================= -->
+    <insert id="insertAudit">
+        INSERT INTO DP_AUDIT_LOG (
+            ID, USER_ID, USER_NAME, MODULE, ACTION, BIZ_TYPE, BIZ_ID, DETAIL, IP, CREATE_TIME
+        ) VALUES (
+            SEQ_DP_ID.NEXTVAL, #{userId,jdbcType=VARCHAR}, #{userName,jdbcType=VARCHAR},
+            #{module,jdbcType=VARCHAR}, #{action,jdbcType=VARCHAR}, #{bizType,jdbcType=VARCHAR},
+            #{bizId,jdbcType=VARCHAR}, #{detail,jdbcType=CLOB}, #{ip,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectAuditPage" resultType="java.util.Map">
+        SELECT ID AS "id", USER_ID AS "userId", USER_NAME AS "userName",
+               MODULE AS "module", ACTION AS "action", BIZ_TYPE AS "bizType",
+               BIZ_ID AS "bizId", DETAIL AS "detail", IP AS "ip",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+          FROM DP_AUDIT_LOG
+        <where>
+            <if test="module != null and module != ''">
+                AND MODULE = #{module}
+            </if>
+            <if test="action != null and action != ''">
+                AND ACTION = #{action}
+            </if>
+        </where>
+         ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countAudit" resultType="long">
+        SELECT COUNT(1) FROM DP_AUDIT_LOG
+        <where>
+            <if test="module != null and module != ''">
+                AND MODULE = #{module}
+            </if>
+            <if test="action != null and action != ''">
+                AND ACTION = #{action}
+            </if>
+        </where>
+    </select>
+</mapper>

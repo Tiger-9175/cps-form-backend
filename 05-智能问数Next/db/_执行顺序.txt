@@ -1,0 +1,46 @@
+智能问数 Next（cps-cn） · 数据库脚本执行顺序（★ 041 → 042 → 043 必执行）
+
+前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
+业务表落：LCQD（与 04 旧问数同库）；本平台不新增数据源，随 cps-form-boot 启动（:11004）
+
+一、结构（LCQD，按序）
+1. V1.0_041_chatbi_next_semantic_store.sql
+   语义模型主存储：CHATBI_NEXT_SEMANTIC_MODEL（单文档快照；外部 data/semantic-model.json 仅首次启动兜底）
+2. V1.0_042_chatbi_next_semantic_normalized.sql
+   规范化 5 表 + 序列：
+     CHATBI_NEXT_SEM_DATASET / _SEM_COLUMN / _SEM_RELATION / _SEM_VERSION / _AUDIT_LOG
+     SEQ_NEXT_SEM_VERSION
+   兼容已有主存储：从 041 的单文档拆分为关系表（幂等，已有数据则跳过）
+3. V1.0_043_chatbi_next_draft_auth_diff_audit.sql
+   草稿工作区 + 审批字段 + 字段级审计：
+     CHATBI_NEXT_SEM_DATASET / _COLUMN / _RELATION 各加 WORKSPACE（默认 PUBLISHED）
+     CHATBI_NEXT_SEM_VERSION 加 APPROVED_BY / APPROVED_AT
+     新建 CHATBI_NEXT_AUDIT_FIELD（字段级审计）
+     回填 WORKSPACE = 'PUBLISHED'（幂等）
+
+二、门户菜单（★ 必须用 CPS5ALL 执行）
+4. V1.0_040_chatbi_next_menu.sql
+   一级「智能问数 Next」cps-cn + 工作台分组 cps-cn.workspace + 4 个叶子：
+     cps-cn.chat        /nextchat         智能问答
+     cps-cn.datasets    /nextdatasets     语义数据集
+     cps-cn.benchmark   /nextbenchmark    评测中心
+     cps-cn.diagnostics /nextdiagnostics  SQL 诊断
+   组件：project/pages/avicit/form/chatbi-next/index/ChatBiNextIndex
+   访问组：CHATBI_NEXT_G（系统管理员 / 平台管理员）
+   在 LCQD 执行无效；菜单权限组不同步会导致「菜单在但点不开」。
+
+执行完成后应有：
+  7 张 CHATBI_NEXT_* 表
+    CHATBI_NEXT_SEMANTIC_MODEL
+    CHATBI_NEXT_SEM_DATASET / _SEM_COLUMN / _SEM_RELATION / _SEM_VERSION
+    CHATBI_NEXT_AUDIT_LOG / _AUDIT_FIELD
+  1 个序列 SEQ_NEXT_SEM_VERSION
+  6 条 cps-cn% 菜单 + 1 个访问组
+
+三、其它
+后置：00-公共\数据库\ALL_SEQUENCES.sql（不含 SEQ_NEXT_SEM_VERSION，由 042 创建）
+验收：00-公共\参考文档\部署验收核查SQL.sql（第 13 节）
+说明：
+- 041/042/043 均幂等（建表捕 ORA-00955、加列查 ALL_TAB_COLUMNS、回填只处理 NULL）。
+- 与 04 旧问数共用 LCQD，但表前缀区分（CHATBI_* vs CHATBI_NEXT_*），互不影响。
+- 不要重复执行 04 的 V1.0_040~043（已拆分到本目录，04 目录下已无这 4 个脚本）。

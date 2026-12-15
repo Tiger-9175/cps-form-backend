@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 积分 DP_POINT_ACCOUNT/DP_POINT_LOG，结算 DP_SETTLEMENT/DP_SETTLEMENT_ITEM -->
+<mapper namespace="avicit.form.dataproduct.settlement.dao.DpSettlementDao">
+
+    <select id="selectAccount" resultType="avicit.form.dataproduct.settlement.domain.DpPointAccount">
+        SELECT ID, USER_ID, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, UPDATE_TIME
+          FROM DP_POINT_ACCOUNT
+         WHERE USER_ID = #{userId}
+    </select>
+
+    <insert id="insertAccount">
+        INSERT INTO DP_POINT_ACCOUNT (ID, USER_ID, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, UPDATE_TIME)
+        VALUES (SEQ_DP_ID.NEXTVAL, #{userId}, 0, 0, 0, 0, SYSDATE)
+    </insert>
+
+    <update id="addPoints">
+        UPDATE DP_POINT_ACCOUNT
+           SET BALANCE = BALANCE + #{amount},
+               TOTAL_EARNED = TOTAL_EARNED + #{amount},
+               UPDATE_TIME = SYSDATE
+         WHERE USER_ID = #{userId}
+    </update>
+
+    <insert id="insertPointLog">
+        INSERT INTO DP_POINT_LOG (
+            ID, USER_ID, CHANGE_TYPE, AMOUNT, BALANCE_AFTER, BIZ_TYPE, BIZ_ID, REMARK, CREATE_TIME
+        ) VALUES (
+            SEQ_DP_ID.NEXTVAL, #{userId}, #{changeType}, #{amount}, #{balanceAfter},
+            #{bizType,jdbcType=VARCHAR}, #{bizId,jdbcType=VARCHAR}, #{remark,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectPointLogs" resultType="avicit.form.dataproduct.settlement.domain.DpPointLog">
+        SELECT ID, USER_ID, CHANGE_TYPE, AMOUNT, BALANCE_AFTER, BIZ_TYPE, BIZ_ID, REMARK, CREATE_TIME
+          FROM DP_POINT_LOG
+         WHERE USER_ID = #{userId}
+         ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countPointLogs" resultType="long">
+        SELECT COUNT(1) FROM DP_POINT_LOG WHERE USER_ID = #{userId}
+    </select>
+
+    <select id="selectUnsettledUsers" resultType="java.util.Map">
+        SELECT wi.ASSIGNEE_ID AS "userId", MAX(wi.ASSIGNEE_NAME) AS "userName",
+               COUNT(1) AS "itemCount",
+               NVL(SUM(wi.PRICE_AMOUNT), 0) AS "amount",
+               NVL(SUM(wi.POINT_AMOUNT), 0) AS "pointAmount"
+          FROM DP_WORK_ITEM wi
+         WHERE wi.STATUS = 'ACCEPTED'
+           AND wi.ASSIGNEE_ID IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM DP_SETTLEMENT_ITEM si WHERE si.WORK_ITEM_ID = wi.ID)
+        <if test="periodStart != null and periodStart != ''">
+            AND wi.ACCEPT_TIME &gt;= TO_DATE(#{periodStart}, 'YYYY-MM-DD')
+        </if>
+        <if test="periodEnd != null and periodEnd != ''">
+            AND wi.ACCEPT_TIME &lt; TO_DATE(#{periodEnd}, 'YYYY-MM-DD') + 1
+        </if>
+         GROUP BY wi.ASSIGNEE_ID
+    </select>
+
+    <select id="selectUnsettledItems" resultType="java.util.Map">
+        SELECT wi.ID AS "workItemId", wi.TASK_ID AS "taskId",
+               NVL(wi.PRICE_AMOUNT, 0) AS "amount", NVL(wi.POINT_AMOUNT, 0) AS "pointAmount"
+          FROM DP_WORK_ITEM wi
+         WHERE wi.STATUS = 'ACCEPTED'
+           AND wi.ASSIGNEE_ID = #{userId}
+           AND NOT EXISTS (SELECT 1 FROM DP_SETTLEMENT_ITEM si WHERE si.WORK_ITEM_ID = wi.ID)
+        <if test="periodStart != null and periodStart != ''">
+            AND wi.ACCEPT_TIME &gt;= TO_DATE(#{periodStart}, 'YYYY-MM-DD')
+        </if>
+        <if test="periodEnd != null and periodEnd != ''">
+            AND wi.ACCEPT_TIME &lt; TO_DATE(#{periodEnd}, 'YYYY-MM-DD') + 1
+        </if>
+         ORDER BY wi.ID
+    </select>
+
+    <insert id="insertSettlement" parameterType="avicit.form.dataproduct.settlement.domain.DpSettlement">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_SETTLEMENT (
+            ID, SETTLE_CODE, USER_ID, PERIOD_START, PERIOD_END, ITEM_COUNT,
+            AMOUNT, POINT_AMOUNT, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{settleCode}, #{userId}, #{periodStart,jdbcType=DATE}, #{periodEnd,jdbcType=DATE},
+            #{itemCount}, #{amount}, #{pointAmount}, #{status}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectSettlementById" resultType="avicit.form.dataproduct.settlement.domain.DpSettlement">
+        SELECT ID, SETTLE_CODE, USER_ID, PERIOD_START, PERIOD_END, ITEM_COUNT,
+               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, CREATE_BY, CREATE_TIME
+          FROM DP_SETTLEMENT
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectSettlementPage" resultType="avicit.form.dataproduct.settlement.domain.DpSettlement">
+        SELECT ID, SETTLE_CODE, USER_ID, PERIOD_START, PERIOD_END, ITEM_COUNT,
+               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, CREATE_BY, CREATE_TIME
+          FROM DP_SETTLEMENT
+        <where>
+            <if test="userId != null and userId != ''">
+                AND USER_ID = #{userId}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+         ORDER BY ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countSettlement" resultType="long">
+        SELECT COUNT(1) FROM DP_SETTLEMENT
+        <where>
+            <if test="userId != null and userId != ''">
+                AND USER_ID = #{userId}
+            </if>
+            <if test="status != null and status != ''">
+                AND STATUS = #{status}
+            </if>
+        </where>
+    </select>
+
+    <update id="paySettlement">
+        UPDATE DP_SETTLEMENT
+           SET STATUS = 'PAID', PAY_TIME = SYSDATE
+         WHERE ID = #{id} AND STATUS = 'PENDING'
+    </update>
+
+    <select id="countSettleCode" resultType="int">
+        SELECT COUNT(1) FROM DP_SETTLEMENT WHERE SETTLE_CODE = #{code}
+    </select>
+
+    <insert id="insertSettlementItem">
+        INSERT INTO DP_SETTLEMENT_ITEM (
+            ID, SETTLEMENT_ID, TASK_ID, WORK_ITEM_ID, AMOUNT, POINT_AMOUNT, CREATE_TIME
+        ) VALUES (
+            SEQ_DP_ID.NEXTVAL, #{settlementId}, #{taskId}, #{workItemId}, #{amount}, #{pointAmount}, SYSDATE
+        )
+    </insert>
+
+    <select id="selectSettlementItems" resultType="java.util.Map">
+        SELECT si.ID AS "id", si.TASK_ID AS "taskId", t.TASK_NAME AS "taskName",
+               si.WORK_ITEM_ID AS "workItemId", si.AMOUNT AS "amount", si.POINT_AMOUNT AS "pointAmount"
+          FROM DP_SETTLEMENT_ITEM si
+          LEFT JOIN DP_TASK t ON t.ID = si.TASK_ID
+         WHERE si.SETTLEMENT_ID = #{settlementId}
+         ORDER BY si.ID
+    </select>
+</mapper>

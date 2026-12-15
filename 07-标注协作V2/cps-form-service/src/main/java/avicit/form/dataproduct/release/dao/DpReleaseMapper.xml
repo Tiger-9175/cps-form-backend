@@ -1,0 +1,464 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 发布物 DP_RELEASE / 条目 / 导出 / 评测集 / 知识包 / 训练包 -->
+<mapper namespace="avicit.form.dataproduct.release.dao.DpReleaseDao">
+
+    <sql id="Release_Where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (r.RELEASE_CODE LIKE '%' || #{keyword} || '%'
+                     OR r.RELEASE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="releaseType != null and releaseType != ''">
+                AND r.RELEASE_TYPE = #{releaseType}
+            </if>
+            <if test="status != null and status != ''">
+                AND r.STATUS = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectReleasePage" resultType="avicit.form.dataproduct.release.domain.DpRelease">
+        SELECT r.*, d.DATASET_NAME AS DATASET_NAME
+          FROM DP_RELEASE r
+          LEFT JOIN DP_DATASET d ON d.ID = r.DATASET_ID
+        <include refid="Release_Where"/>
+         ORDER BY r.CREATE_TIME DESC, r.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countRelease" resultType="long">
+        SELECT COUNT(1) FROM DP_RELEASE r
+        <include refid="Release_Where"/>
+    </select>
+
+    <select id="selectReleaseById" resultType="avicit.form.dataproduct.release.domain.DpRelease">
+        SELECT r.*, d.DATASET_NAME AS DATASET_NAME
+          FROM DP_RELEASE r
+          LEFT JOIN DP_DATASET d ON d.ID = r.DATASET_ID
+         WHERE r.ID = #{id}
+    </select>
+
+    <select id="countReleaseCode" resultType="int">
+        SELECT COUNT(1) FROM DP_RELEASE WHERE RELEASE_CODE = #{code}
+    </select>
+
+    <insert id="insertRelease" parameterType="avicit.form.dataproduct.release.domain.DpRelease">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_RELEASE (
+            ID, RELEASE_CODE, DATASET_ID, DATASET_VERSION_ID, RELEASE_TYPE, RELEASE_NAME,
+            TEMPLATE_ID, GUIDELINE_ID, SCHEMA_SNAPSHOT, LABEL_MAP, ITEM_COUNT,
+            SPLIT_JSON, MANIFEST_JSON, STATUS, BUILT_TIME, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{releaseCode}, #{datasetId}, #{datasetVersionId}, #{releaseType}, #{releaseName},
+            #{templateId,jdbcType=NUMERIC}, #{guidelineId,jdbcType=NUMERIC},
+            #{schemaSnapshot,jdbcType=CLOB}, #{labelMap,jdbcType=CLOB}, 0,
+            #{splitJson,jdbcType=CLOB}, #{manifestJson,jdbcType=CLOB}, #{status}, SYSDATE,
+            #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateReleaseBuild">
+        UPDATE DP_RELEASE
+           SET ITEM_COUNT    = #{itemCount},
+               CONTENT_HASH  = #{contentHash},
+               MANIFEST_JSON = #{manifestJson,jdbcType=CLOB},
+               STATUS        = 'BUILT',
+               BUILT_TIME    = SYSDATE,
+               UPDATE_TIME   = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="publishRelease">
+        UPDATE DP_RELEASE
+           SET STATUS = 'PUBLISHED',
+               PUBLISHED_BY = #{operator},
+               PUBLISHED_TIME = SYSDATE,
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <update id="deprecateRelease">
+        UPDATE DP_RELEASE
+           SET STATUS = 'DEPRECATED',
+               UPDATE_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <insert id="insertReleaseItem" parameterType="avicit.form.dataproduct.release.domain.DpReleaseItem">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_RELEASE_ITEM (
+            ID, RELEASE_ID, ITEM_ID, ITEM_VERSION_ID, SUBMISSION_ID,
+            ITEM_NO, SPLIT, CONTENT_HASH, QC_STATUS
+        ) VALUES (
+            #{id}, #{releaseId}, #{itemId}, #{itemVersionId}, #{submissionId,jdbcType=NUMERIC},
+            #{itemNo}, #{split,jdbcType=VARCHAR}, #{contentHash}, #{qcStatus}
+        )
+    </insert>
+
+    <sql id="ReleaseItem_Columns">
+        ri.ID, ri.RELEASE_ID, ri.ITEM_ID, ri.ITEM_VERSION_ID, ri.SUBMISSION_ID,
+        ri.ITEM_NO, ri.SPLIT, ri.QC_STATUS,
+        i.ITEM_KEY AS ITEM_KEY, i.DATA_TYPE AS DATA_TYPE,
+        iv.CONTENT AS CONTENT, iv.FILE_NAME AS FILE_NAME, iv.FILE_URL AS FILE_URL,
+        iv.MIME_TYPE AS MIME_TYPE, s.RESULT_JSON AS RESULT_JSON
+    </sql>
+
+    <select id="selectReleaseItemsPage" resultType="avicit.form.dataproduct.release.dto.DpReleaseItemView">
+        SELECT <include refid="ReleaseItem_Columns"/>
+          FROM DP_RELEASE_ITEM ri
+          JOIN DP_ITEM i ON i.ID = ri.ITEM_ID
+          LEFT JOIN DP_ITEM_VERSION iv ON iv.ID = ri.ITEM_VERSION_ID
+          LEFT JOIN DP_SUBMISSION s ON s.ID = ri.SUBMISSION_ID
+         WHERE ri.RELEASE_ID = #{releaseId}
+        <if test="split != null and split != ''">
+            AND ri.SPLIT = #{split}
+        </if>
+         ORDER BY ri.ITEM_NO
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countReleaseItems" resultType="long">
+        SELECT COUNT(1) FROM DP_RELEASE_ITEM ri
+         WHERE ri.RELEASE_ID = #{releaseId}
+        <if test="split != null and split != ''">
+            AND ri.SPLIT = #{split}
+        </if>
+    </select>
+
+    <select id="selectReleaseItemsAll" resultType="avicit.form.dataproduct.release.dto.DpReleaseItemView">
+        SELECT <include refid="ReleaseItem_Columns"/>
+          FROM DP_RELEASE_ITEM ri
+          JOIN DP_ITEM i ON i.ID = ri.ITEM_ID
+          LEFT JOIN DP_ITEM_VERSION iv ON iv.ID = ri.ITEM_VERSION_ID
+          LEFT JOIN DP_SUBMISSION s ON s.ID = ri.SUBMISSION_ID
+         WHERE ri.RELEASE_ID = #{releaseId}
+         ORDER BY ri.ITEM_NO
+    </select>
+
+    <insert id="insertExportJob" parameterType="avicit.form.dataproduct.release.domain.DpExportJob">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_EXPORT_JOB (
+            ID, RELEASE_ID, FORMAT, FILE_PATH, FILE_SIZE, CHECKSUM,
+            TOKEN_ESTIMATE, SAMPLE_COUNT, STATUS, MESSAGE, CREATE_BY, CREATE_TIME, FINISH_TIME
+        ) VALUES (
+            #{id}, #{releaseId}, #{format}, #{filePath,jdbcType=VARCHAR}, #{fileSize,jdbcType=NUMERIC},
+            #{checksum,jdbcType=VARCHAR}, #{tokenEstimate,jdbcType=NUMERIC}, #{sampleCount,jdbcType=NUMERIC},
+            #{status}, #{message,jdbcType=VARCHAR}, #{createBy}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <select id="selectExportJobs" resultType="avicit.form.dataproduct.release.domain.DpExportJob">
+        SELECT ID, RELEASE_ID, FORMAT, FILE_PATH, FILE_SIZE, CHECKSUM, TOKEN_ESTIMATE,
+               SAMPLE_COUNT, STATUS, MESSAGE, CREATE_BY, CREATE_TIME, FINISH_TIME
+          FROM DP_EXPORT_JOB
+         WHERE RELEASE_ID = #{releaseId}
+         ORDER BY ID DESC
+    </select>
+
+    <!-- ======================= 评测集 ======================= -->
+    <sql id="EvalSet_Where">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (e.EVAL_CODE LIKE '%' || #{keyword} || '%'
+                     OR e.EVAL_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+            <if test="evalType != null and evalType != ''">
+                AND e.EVAL_TYPE = #{evalType}
+            </if>
+            <if test="status != null and status != ''">
+                AND e.STATUS = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectEvalSetPage" resultType="avicit.form.dataproduct.release.domain.DpEvalSet">
+        SELECT e.ID, e.RELEASE_ID, e.EVAL_CODE, e.EVAL_NAME, e.EVAL_TYPE, e.METRIC_JSON,
+               e.VERSION_NO, e.STATUS, e.CREATE_BY, e.CREATE_TIME, e.REMARK,
+               (SELECT COUNT(1) FROM DP_EVAL_CASE c WHERE c.EVAL_SET_ID = e.ID) AS CASE_COUNT
+          FROM DP_EVAL_SET e
+        <include refid="EvalSet_Where"/>
+         ORDER BY e.CREATE_TIME DESC, e.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countEvalSet" resultType="long">
+        SELECT COUNT(1) FROM DP_EVAL_SET e
+        <include refid="EvalSet_Where"/>
+    </select>
+
+    <select id="selectEvalSetById" resultType="avicit.form.dataproduct.release.domain.DpEvalSet">
+        SELECT e.ID, e.RELEASE_ID, e.EVAL_CODE, e.EVAL_NAME, e.EVAL_TYPE, e.METRIC_JSON,
+               e.VERSION_NO, e.STATUS, e.CREATE_BY, e.CREATE_TIME, e.REMARK,
+               (SELECT COUNT(1) FROM DP_EVAL_CASE c WHERE c.EVAL_SET_ID = e.ID) AS CASE_COUNT
+          FROM DP_EVAL_SET e
+         WHERE e.ID = #{id}
+    </select>
+
+    <select id="countEvalCode" resultType="int">
+        SELECT COUNT(1) FROM DP_EVAL_SET WHERE EVAL_CODE = #{code}
+    </select>
+
+    <insert id="insertEvalSet" parameterType="avicit.form.dataproduct.release.domain.DpEvalSet">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_EVAL_SET (
+            ID, RELEASE_ID, EVAL_CODE, EVAL_NAME, EVAL_TYPE, METRIC_JSON,
+            VERSION_NO, STATUS, CREATE_BY, CREATE_TIME, REMARK
+        ) VALUES (
+            #{id}, #{releaseId,jdbcType=NUMERIC}, #{evalCode}, #{evalName}, #{evalType},
+            #{metricJson,jdbcType=CLOB}, 1, #{status}, #{createBy}, SYSDATE, #{remark,jdbcType=VARCHAR}
+        )
+    </insert>
+
+    <update id="updateEvalSetStatus">
+        UPDATE DP_EVAL_SET SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+
+    <select id="selectEvalCases" resultType="avicit.form.dataproduct.release.domain.DpEvalCase">
+        SELECT ID, EVAL_SET_ID, CASE_TYPE, DATASET_ITEM_ID, QUESTION, GROUND_TRUTH,
+               REFERENCE_ANSWER, RUBRIC_JSON, TAGS, DIFFICULTY
+          FROM DP_EVAL_CASE
+         WHERE EVAL_SET_ID = #{evalSetId}
+         ORDER BY ID
+    </select>
+
+    <select id="countEvalCases" resultType="long">
+        SELECT COUNT(1) FROM DP_EVAL_CASE WHERE EVAL_SET_ID = #{evalSetId}
+    </select>
+
+    <insert id="insertEvalCase" parameterType="avicit.form.dataproduct.release.domain.DpEvalCase">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_EVAL_CASE (
+            ID, EVAL_SET_ID, CASE_TYPE, DATASET_ITEM_ID, QUESTION, GROUND_TRUTH,
+            REFERENCE_ANSWER, RUBRIC_JSON, TAGS, DIFFICULTY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{evalSetId}, #{caseType,jdbcType=VARCHAR}, #{datasetItemId,jdbcType=NUMERIC},
+            #{question,jdbcType=CLOB}, #{groundTruth,jdbcType=CLOB},
+            #{referenceAnswer,jdbcType=CLOB}, #{rubricJson,jdbcType=CLOB},
+            #{tags,jdbcType=VARCHAR}, #{difficulty,jdbcType=VARCHAR}, SYSDATE
+        )
+    </insert>
+
+    <!-- ======================= 知识包 ======================= -->
+    <select id="selectKbPackagePage" resultType="avicit.form.dataproduct.release.domain.DpKbPackage">
+        SELECT p.ID, p.RELEASE_ID, p.PACKAGE_CODE, p.CHUNK_COUNT, p.MANIFEST_JSON,
+               p.STATUS, p.CREATE_BY, p.CREATE_TIME, r.RELEASE_NAME AS RELEASE_NAME
+          FROM DP_KB_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (p.PACKAGE_CODE LIKE '%' || #{keyword} || '%'
+                     OR r.RELEASE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY p.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countKbPackage" resultType="long">
+        SELECT COUNT(1)
+          FROM DP_KB_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (p.PACKAGE_CODE LIKE '%' || #{keyword} || '%'
+                     OR r.RELEASE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectKbPackageById" resultType="avicit.form.dataproduct.release.domain.DpKbPackage">
+        SELECT p.ID, p.RELEASE_ID, p.PACKAGE_CODE, p.CHUNK_COUNT, p.MANIFEST_JSON,
+               p.STATUS, p.CREATE_BY, p.CREATE_TIME, r.RELEASE_NAME AS RELEASE_NAME
+          FROM DP_KB_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+         WHERE p.ID = #{id}
+    </select>
+
+    <select id="countKbCode" resultType="int">
+        SELECT COUNT(1) FROM DP_KB_PACKAGE WHERE PACKAGE_CODE = #{code}
+    </select>
+
+    <insert id="insertKbPackage" parameterType="avicit.form.dataproduct.release.domain.DpKbPackage">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_KB_PACKAGE (
+            ID, RELEASE_ID, PACKAGE_CODE, CHUNK_COUNT, MANIFEST_JSON,
+            STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{releaseId}, #{packageCode}, #{chunkCount}, #{manifestJson,jdbcType=CLOB},
+            #{status}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <!-- ======================= 训练包 ======================= -->
+    <select id="selectTrainingPackagePage" resultType="avicit.form.dataproduct.release.domain.DpTrainingPackage">
+        SELECT p.ID, p.RELEASE_ID, p.PACKAGE_CODE, p.FORMAT, p.SAMPLE_COUNT,
+               p.TOKEN_ESTIMATE, p.FILE_PATH, p.CHECKSUM, p.STATUS,
+               p.CREATE_BY, p.CREATE_TIME, r.RELEASE_NAME AS RELEASE_NAME
+          FROM DP_TRAINING_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (p.PACKAGE_CODE LIKE '%' || #{keyword} || '%'
+                     OR r.RELEASE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+         ORDER BY p.ID DESC
+        OFFSET #{offset} ROWS FETCH NEXT #{pageSize} ROWS ONLY
+    </select>
+
+    <select id="countTrainingPackage" resultType="long">
+        SELECT COUNT(1)
+          FROM DP_TRAINING_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (p.PACKAGE_CODE LIKE '%' || #{keyword} || '%'
+                     OR r.RELEASE_NAME LIKE '%' || #{keyword} || '%')
+            </if>
+        </where>
+    </select>
+
+    <select id="selectTrainingPackageById" resultType="avicit.form.dataproduct.release.domain.DpTrainingPackage">
+        SELECT p.ID, p.RELEASE_ID, p.PACKAGE_CODE, p.FORMAT, p.SAMPLE_COUNT,
+               p.TOKEN_ESTIMATE, p.FILE_PATH, p.CHECKSUM, p.STATUS,
+               p.CREATE_BY, p.CREATE_TIME, r.RELEASE_NAME AS RELEASE_NAME
+          FROM DP_TRAINING_PACKAGE p
+          LEFT JOIN DP_RELEASE r ON r.ID = p.RELEASE_ID
+         WHERE p.ID = #{id}
+    </select>
+
+    <select id="countTrainingCode" resultType="int">
+        SELECT COUNT(1) FROM DP_TRAINING_PACKAGE WHERE PACKAGE_CODE = #{code}
+    </select>
+
+    <!-- ======================= 评测目标 / 运行 / 结果 ======================= -->
+    <select id="selectEvalTargets" resultType="avicit.form.dataproduct.release.domain.DpEvalTarget">
+        SELECT ID, TARGET_CODE, TARGET_NAME, TARGET_TYPE, ENDPOINT, RESPONSE_PATH, STATUS, CREATE_TIME
+          FROM DP_EVAL_TARGET
+         ORDER BY ID DESC
+    </select>
+
+    <select id="selectEvalTargetById" resultType="avicit.form.dataproduct.release.domain.DpEvalTarget">
+        SELECT ID, TARGET_CODE, TARGET_NAME, TARGET_TYPE, ENDPOINT, RESPONSE_PATH, STATUS, CREATE_TIME
+          FROM DP_EVAL_TARGET
+         WHERE ID = #{id}
+    </select>
+
+    <select id="countEvalTargetCode" resultType="int">
+        SELECT COUNT(1) FROM DP_EVAL_TARGET WHERE TARGET_CODE = #{code}
+    </select>
+
+    <insert id="insertEvalTarget" parameterType="avicit.form.dataproduct.release.domain.DpEvalTarget">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_EVAL_TARGET (
+            ID, TARGET_CODE, TARGET_NAME, TARGET_TYPE, ENDPOINT, RESPONSE_PATH,
+            STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{targetCode}, #{targetName}, #{targetType}, #{endpoint,jdbcType=VARCHAR},
+            #{responsePath,jdbcType=VARCHAR}, #{status}, #{createTime,jdbcType=DATE}, SYSDATE
+        )
+    </insert>
+
+    <select id="countEvalRunCode" resultType="int">
+        SELECT COUNT(1) FROM DP_EVAL_RUN WHERE RUN_CODE = #{code}
+    </select>
+
+    <insert id="insertEvalRun" parameterType="avicit.form.dataproduct.release.domain.DpEvalRun">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_EVAL_RUN (
+            ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, TARGET_ID, MODEL_NAME, MODEL_VERSION,
+            TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE, STATUS, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{evalSetId}, #{runCode}, #{runName,jdbcType=VARCHAR}, #{targetId,jdbcType=NUMERIC},
+            #{modelName,jdbcType=VARCHAR}, #{modelVersion,jdbcType=VARCHAR},
+            #{totalCases}, 0, 0, 0, #{status}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <update id="updateEvalRun" parameterType="avicit.form.dataproduct.release.domain.DpEvalRun">
+        UPDATE DP_EVAL_RUN
+           SET PASSED_CASES = #{passedCases},
+               PASS_RATE = #{passRate},
+               AVG_SCORE = #{avgScore},
+               STATUS = #{status},
+               DETAIL_JSON = #{detailJson,jdbcType=CLOB},
+               FINISH_TIME = SYSDATE
+         WHERE ID = #{id}
+    </update>
+
+    <select id="selectEvalRunById" resultType="avicit.form.dataproduct.release.domain.DpEvalRun">
+        SELECT ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, TARGET_ID, MODEL_NAME, MODEL_VERSION,
+               TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE, STATUS, DETAIL_JSON,
+               CREATE_BY, CREATE_TIME, FINISH_TIME
+          FROM DP_EVAL_RUN
+         WHERE ID = #{id}
+    </select>
+
+    <select id="selectEvalRuns" resultType="avicit.form.dataproduct.release.domain.DpEvalRun">
+        SELECT ID, EVAL_SET_ID, RUN_CODE, RUN_NAME, TARGET_ID, MODEL_NAME, MODEL_VERSION,
+               TOTAL_CASES, PASSED_CASES, PASS_RATE, AVG_SCORE, STATUS,
+               CREATE_BY, CREATE_TIME, FINISH_TIME
+          FROM DP_EVAL_RUN
+         WHERE EVAL_SET_ID = #{evalSetId}
+         ORDER BY ID DESC
+    </select>
+
+    <insert id="insertEvalResult">
+        INSERT INTO DP_EVAL_RESULT (
+            ID, RUN_ID, EVAL_SET_ID, CASE_ID, PASSED, SCORE, PREDICTION, DETAIL_JSON, REMARK, CREATE_TIME
+        ) VALUES (
+            SEQ_DP_ID.NEXTVAL, #{runId}, #{evalSetId}, #{caseId}, #{passed}, #{score},
+            #{prediction,jdbcType=CLOB}, #{detailJson,jdbcType=CLOB}, NULL, SYSDATE
+        )
+    </insert>
+
+    <select id="selectEvalResults" resultType="java.util.Map">
+        SELECT r.ID AS "id", r.CASE_ID AS "caseId", c.QUESTION AS "question",
+               c.GROUND_TRUTH AS "groundTruth", r.PASSED AS "passed", r.SCORE AS "score",
+               r.PREDICTION AS "prediction"
+          FROM DP_EVAL_RESULT r
+          LEFT JOIN DP_EVAL_CASE c ON c.ID = r.CASE_ID
+         WHERE r.RUN_ID = #{runId}
+         ORDER BY r.ID
+    </select>
+
+    <!-- ======================= 知识库同步 ======================= -->
+    <insert id="insertKbSync">
+        INSERT INTO DP_KB_SYNC (
+            ID, PACKAGE_ID, TARGET_TYPE, TARGET_REF, SYNC_STATUS, MESSAGE, CREATE_TIME, FINISH_TIME
+        ) VALUES (
+            SEQ_DP_ID.NEXTVAL, #{packageId}, #{targetType}, #{targetRef,jdbcType=VARCHAR},
+            #{status}, #{message,jdbcType=VARCHAR}, SYSDATE, SYSDATE
+        )
+    </insert>
+
+    <select id="selectKbSyncs" resultType="java.util.Map">
+        SELECT ID AS "id", PACKAGE_ID AS "packageId", TARGET_TYPE AS "targetType",
+               TARGET_REF AS "targetRef", SYNC_STATUS AS "syncStatus", MESSAGE AS "message",
+               TO_CHAR(CREATE_TIME, 'YYYY-MM-DD HH24:MI:SS') AS "createTime"
+          FROM DP_KB_SYNC
+         WHERE PACKAGE_ID = #{packageId}
+         ORDER BY ID DESC
+    </select>
+
+    <update id="updateKbPackageStatus">
+        UPDATE DP_KB_PACKAGE SET STATUS = #{status} WHERE ID = #{id}
+    </update>
+</mapper>

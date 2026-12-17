@@ -14,9 +14,13 @@ public interface ChatBiMetricVersionDao {
 
     ChatBiMetricVersion findById(@Param("id") Long id);
 
+    List<ChatBiMetricVersion> findPending();
+
     int insert(ChatBiMetricVersion version);
 
     int nextVersionNo(@Param("metricName") String metricName);
+
+    int updatePending(ChatBiMetricVersion version);
 
     int updateStatus(@Param("id") Long id,
                      @Param("status") String status,

@@ -65,7 +65,6 @@ public class ChatBiMetricService {
         ChatBiMetricVersion version = new ChatBiMetricVersion();
         version.setMetricName(normalized.getMetricName());
         version.setMetricCode(normalized.getMetricCode());
-        version.setVersionNo(versionDao.nextVersionNo(normalized.getMetricName()));
         version.setStatus("PENDING");
         try {
             version.setSnapshotJson(objectMapper.writeValueAsString(normalized));
@@ -75,11 +74,38 @@ public class ChatBiMetricService {
         version.setChangeSummary(cut(trimToNull(m.getChangeSummary()), 500, "变更说明"));
         version.setApplicantId(user == null ? null : user.getUserId());
         version.setApplicantName(user == null ? null : user.getUserName());
+
+        // 同指标名已有待审批草稿时直接覆盖该草稿，避免产生多条过期 PENDING 版本
+        ChatBiMetricVersion pending = findPendingByName(normalized.getMetricName());
+        if (pending != null) {
+            version.setId(pending.getId());
+            version.setVersionNo(pending.getVersionNo());
+            versionDao.updatePending(version);
+            log.info("ChatBI metric pending draft updated: {} v{} by {}",
+                    version.getMetricName(), version.getVersionNo(),
+                    user == null ? "-" : user.getUserId());
+            return version;
+        }
+
+        version.setVersionNo(versionDao.nextVersionNo(normalized.getMetricName()));
         versionDao.insert(version);
         log.info("ChatBI metric draft submitted: {} v{} by {}",
                 version.getMetricName(), version.getVersionNo(),
                 user == null ? "-" : user.getUserId());
         return version;
+    }
+
+    private ChatBiMetricVersion findPendingByName(String metricName) {
+        for (ChatBiMetricVersion v : versionDao.findByMetricName(metricName)) {
+            if ("PENDING".equals(v.getStatus())) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    public List<ChatBiMetricVersion> listPending() {
+        return versionDao.findPending();
     }
 
     public List<ChatBiMetricVersion> listVersions(String metricName) {
@@ -209,6 +235,12 @@ public class ChatBiMetricService {
                 if (code.equalsIgnoreCase(exist.getMetricCode())
                         && !name.equalsIgnoreCase(exist.getMetricName())) {
                     throw new IllegalArgumentException("指标编码已被「" + exist.getMetricName() + "」占用: " + code);
+                }
+            }
+            for (ChatBiMetricVersion pending : versionDao.findPending()) {
+                if (code.equalsIgnoreCase(pending.getMetricCode())
+                        && !name.equalsIgnoreCase(pending.getMetricName())) {
+                    throw new IllegalArgumentException("指标编码已被待审批指标「" + pending.getMetricName() + "」占用: " + code);
                 }
             }
         }

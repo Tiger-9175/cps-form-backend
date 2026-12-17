@@ -362,13 +362,35 @@ public class DpDatasetService {
         } else if ("VIDEO".equals(dataType)) {
             ok = name.endsWith(".mp4") || name.endsWith(".webm") || name.endsWith(".mov");
         } else if ("DOC".equals(dataType)) {
-            ok = name.endsWith(".xlsx") || name.endsWith(".xls") || name.endsWith(".pdf");
+            ok = name.endsWith(".pdf") || name.endsWith(".xls") || name.endsWith(".xlsx")
+                    || name.endsWith(".doc") || name.endsWith(".docx")
+                    || name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".csv");
         } else {
             ok = true;
         }
         if (!ok) {
-            throw new DpBizException("DP-400-023", "文件类型与数据集不匹配：" + fileName);
+            throw new DpBizException("DP-400-023",
+                    "文件类型与数据集不匹配：" + fileName + "（" + formatHint(dataType) + "）");
         }
+    }
+
+    private String formatHint(String dataType) {
+        if ("IMAGE".equals(dataType)) {
+            return "图片支持 JPG/JPEG/PNG/WEBP/BMP/TIF/TIFF/SVG";
+        }
+        if ("AUDIO".equals(dataType)) {
+            return "音频支持 MP3/WAV/M4A/OGG";
+        }
+        if ("VIDEO".equals(dataType)) {
+            return "视频支持 MP4/WEBM/MOV";
+        }
+        if ("DOC".equals(dataType)) {
+            return "文档支持 PDF/XLS/XLSX/DOC/DOCX/TXT/MD/CSV";
+        }
+        if ("TEXT".equals(dataType)) {
+            return "文本数据集请使用批量文本录入";
+        }
+        return "请检查文件类型";
     }
 
     private String join(List<String> values) {

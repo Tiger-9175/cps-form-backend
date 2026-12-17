@@ -1,9 +1,11 @@
 package avicit.form.chatbi.service;
 
+import avicit.form.chatbi.config.ChatBiProperties;
 import avicit.form.chatbi.entity.ChatBiSemMetric;
 import com.baomidou.dynamic.datasource.toolkit.DynamicDataSourceContextHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -15,6 +17,7 @@ import java.math.BigDecimal;
 import java.sql.Clob;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLTimeoutException;
 import java.sql.Timestamp;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -37,14 +40,17 @@ public class ChatBiSqlExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(ChatBiSqlExecutor.class);
     private static final int MAX_ROWS = 500;
-    private static final int QUERY_TIMEOUT_SECONDS = 10;
+    private static final int DEFAULT_QUERY_TIMEOUT_SECONDS = 10;
+    private static final int DEFAULT_PREVIEW_TIMEOUT_SECONDS = 60;
     private static final Set<String> ALLOWED_DATASOURCES =
             new HashSet<>(Arrays.asList("lcqd", "dg", "rs"));
 
     private final JdbcTemplate jdbcTemplate;
+    private final ChatBiProperties props;
 
-    public ChatBiSqlExecutor(JdbcTemplate jdbcTemplate) {
+    public ChatBiSqlExecutor(JdbcTemplate jdbcTemplate, ChatBiProperties props) {
         this.jdbcTemplate = jdbcTemplate;
+        this.props = props;
     }
 
     public ChatBiApiExecutor.ApiOutcome execute(ChatBiSemMetric metric) {
@@ -56,6 +62,7 @@ public class ChatBiSqlExecutor {
         String datasource = normalizeDatasource(metric.getDatasource());
         String month = YearMonth.now().toString();
         MapSqlParameterSource params = buildParams(metric, month, extra);
+        int timeoutSeconds = queryTimeoutSeconds();
 
         DynamicDataSourceContextHolder.push(datasource);
         try {
@@ -65,7 +72,7 @@ public class ChatBiSqlExecutor {
             }
             JdbcTemplate jdbc = new JdbcTemplate(ds);
             jdbc.setMaxRows(MAX_ROWS);
-            jdbc.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+            jdbc.setQueryTimeout(timeoutSeconds);
             NamedParameterJdbcTemplate np = new NamedParameterJdbcTemplate(jdbc);
             long start = System.currentTimeMillis();
             ResultSetExtractor<ChatBiApiExecutor.ApiOutcome> extractor = rs -> read(rs, month);
@@ -78,9 +85,13 @@ public class ChatBiSqlExecutor {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("ChatBI SQL execute failed: metric={}, datasource={}, error={}",
-                    metric.getMetricName(), datasource, e.getMessage());
-            throw new IllegalStateException("数仓SQL执行失败: " + safeMessage(e), e);
+            log.warn("ChatBI SQL execute failed: metric={}, datasource={}, timeout={}s, error={}",
+                    metric.getMetricName(), datasource, timeoutSeconds, e.getMessage());
+            if (isTimeout(e)) {
+                throw new IllegalStateException("数仓SQL执行超时（超过 " + timeoutSeconds
+                        + " 秒），请优化SQL或缩小查询范围后重试", e);
+            }
+            throw new IllegalStateException("数仓SQL执行失败: " + briefMessage(e), e);
         } finally {
             DynamicDataSourceContextHolder.poll();
         }
@@ -93,6 +104,7 @@ public class ChatBiSqlExecutor {
         String month = YearMonth.now().toString();
         ChatBiSemMetric temp = new ChatBiSemMetric();
         MapSqlParameterSource params = buildParams(temp, month, java.util.Collections.emptyMap());
+        int timeoutSeconds = previewTimeoutSeconds();
         DynamicDataSourceContextHolder.push(ds);
         try {
             DataSource source = jdbcTemplate.getDataSource();
@@ -101,17 +113,80 @@ public class ChatBiSqlExecutor {
             }
             JdbcTemplate jdbc = new JdbcTemplate(source);
             jdbc.setMaxRows(20);
-            jdbc.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+            jdbc.setQueryTimeout(timeoutSeconds);
             NamedParameterJdbcTemplate np = new NamedParameterJdbcTemplate(jdbc);
             ResultSetExtractor<ChatBiApiExecutor.ApiOutcome> extractor = rs -> read(rs, month, 20);
             return np.query(safe, params, extractor);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("SQL试运行失败: " + safeMessage(e), e);
+            log.warn("ChatBI SQL preview failed: datasource={}, timeout={}s, error={}",
+                    ds, timeoutSeconds, e.getMessage());
+            if (isTimeout(e)) {
+                throw new IllegalStateException("SQL试运行超时（超过 " + timeoutSeconds
+                        + " 秒），请优化SQL（合并扫描、增加过滤条件或索引）后重试", e);
+            }
+            throw new IllegalStateException("SQL试运行失败: " + briefMessage(e), e);
         } finally {
             DynamicDataSourceContextHolder.poll();
         }
+    }
+
+    private int queryTimeoutSeconds() {
+        ChatBiProperties.Sql cfg = props == null ? null : props.getSql();
+        int value = cfg == null ? 0 : cfg.getQueryTimeoutSeconds();
+        return value > 0 ? value : DEFAULT_QUERY_TIMEOUT_SECONDS;
+    }
+
+    private int previewTimeoutSeconds() {
+        ChatBiProperties.Sql cfg = props == null ? null : props.getSql();
+        int value = cfg == null ? 0 : cfg.getPreviewTimeoutSeconds();
+        return value > 0 ? value : DEFAULT_PREVIEW_TIMEOUT_SECONDS;
+    }
+
+    private static boolean isTimeout(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof SQLTimeoutException || t instanceof QueryTimeoutException) {
+                return true;
+            }
+            String msg = t.getMessage();
+            if (msg != null && (msg.contains("ORA-01013")
+                    || msg.toLowerCase(Locale.ROOT).contains("timeout"))) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** 去掉 Spring 外层 PreparedStatementCallback 与整段 SQL，只保留数据库错误信息。 */
+    private static String briefMessage(Throwable e) {
+        String msg = e.getMessage();
+        if (msg == null || msg.trim().isEmpty()) {
+            return e.getClass().getSimpleName();
+        }
+        int sqlStart = msg.indexOf("SQL [");
+        if (sqlStart >= 0) {
+            int sqlEnd = msg.indexOf("]; ", sqlStart);
+            if (sqlEnd > 0) {
+                msg = msg.substring(sqlEnd + 3);
+            }
+        }
+        int ora = msg.indexOf("ORA-");
+        if (ora > 0) {
+            msg = msg.substring(ora);
+        }
+        int nl = msg.indexOf('\n');
+        if (nl > 0) {
+            msg = msg.substring(0, nl);
+        }
+        msg = msg.trim();
+        if (msg.length() > 300) {
+            msg = msg.substring(0, 300) + "…";
+        }
+        return msg.isEmpty() ? e.getClass().getSimpleName() : msg;
     }
 
     private static ChatBiApiExecutor.ApiOutcome read(ResultSet rs, String month) throws java.sql.SQLException {
@@ -220,10 +295,5 @@ public class ChatBiSqlExecutor {
             return "(binary)";
         }
         return value;
-    }
-
-    private static String safeMessage(Exception e) {
-        String m = e.getMessage();
-        return m == null || m.trim().isEmpty() ? e.getClass().getSimpleName() : m;
     }
 }

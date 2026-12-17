@@ -15,6 +15,10 @@ public class ChatBiProperties {
     private Llm llm = new Llm();
     private Admin admin = new Admin();
     private Governance governance = new Governance();
+    private Sql sql = new Sql();
+
+    public Sql getSql() { return sql; }
+    public void setSql(Sql sql) { this.sql = sql; }
 
     public Admin getAdmin() { return admin; }
     public void setAdmin(Admin admin) { this.admin = admin; }
@@ -86,6 +90,20 @@ public class ChatBiProperties {
 
         public boolean isRequireOwner() { return requireOwner; }
         public void setRequireOwner(boolean requireOwner) { this.requireOwner = requireOwner; }
+    }
+
+    /** SQL 模板执行 / 配置页试运行配置。 */
+    public static class Sql {
+        /** 问数执行 SQL 超时（秒）。 */
+        private int queryTimeoutSeconds = 10;
+        /** 指标配置页 SQL 试运行超时（秒）；大表聚合试运行可能超过 10 秒。 */
+        private int previewTimeoutSeconds = 60;
+
+        public int getQueryTimeoutSeconds() { return queryTimeoutSeconds; }
+        public void setQueryTimeoutSeconds(int queryTimeoutSeconds) { this.queryTimeoutSeconds = queryTimeoutSeconds; }
+
+        public int getPreviewTimeoutSeconds() { return previewTimeoutSeconds; }
+        public void setPreviewTimeoutSeconds(int previewTimeoutSeconds) { this.previewTimeoutSeconds = previewTimeoutSeconds; }
     }
 
     public static class Page {

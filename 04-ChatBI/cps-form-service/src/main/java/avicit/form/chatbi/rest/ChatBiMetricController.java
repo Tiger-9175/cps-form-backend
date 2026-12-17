@@ -84,6 +84,16 @@ public class ChatBiMetricController {
         }
     }
 
+    @GetMapping("/pending")
+    public ApiResponse<List<ChatBiMetricVersion>> pending(HttpServletRequest http) {
+        try {
+            ChatBiUserContext.require(http);
+            return ApiResponse.success(metricService.listPending());
+        } catch (Exception e) {
+            return ApiResponse.fail(safeMessage(e));
+        }
+    }
+
     @GetMapping("/versions")
     public ApiResponse<List<ChatBiMetricVersion>> versions(
             @RequestParam("metricName") String metricName, HttpServletRequest http) {

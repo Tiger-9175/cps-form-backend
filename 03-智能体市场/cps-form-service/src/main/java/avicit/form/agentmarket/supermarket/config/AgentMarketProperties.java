@@ -252,8 +252,6 @@ public class AgentMarketProperties {
 
         /** 参与采集的模型指标源。 */
         private List<ModelMetric> models = new ArrayList<>(Arrays.asList(
-                new ModelMetric("DeepSeekV41-Flash", "http://168.168.9.1:18001/metrics",
-                        "http://168.168.9.1:18001/health"),
                 new ModelMetric("Qwen3-Embedding-8B", "http://168.168.9.3:18003/metrics"),
                 new ModelMetric("Qwen3-Reranker-8B", "http://168.168.9.3:18004/metrics"),
                 new ModelMetric("PaddleOCR-VL-1.6", "http://168.168.9.3:18005/metrics"),
@@ -350,6 +348,13 @@ public class AgentMarketProperties {
             this.blockOffline = blockOffline;
         }
 
+        /** 旧目录仍可能引用未提供负载指标的 DeepSeek。仅排除该模型，保留同卡的其他监控项。 */
+        public static List<String> monitoredModels(List<String> names) {
+            List<String> result = names == null ? new ArrayList<>() : new ArrayList<>(names);
+            result.removeIf("DeepSeekV41-Flash"::equals);
+            return result;
+        }
+
         public List<ModelMetric> getModels() {
             return models;
         }
@@ -365,7 +370,7 @@ public class AgentMarketProperties {
         /** 必须与卡片 capacity-models 里引用的名字一致。 */
         private String name;
 
-        /** 例如 http://168.168.9.1:18001/metrics。 */
+        /** 模型服务实际提供的指标地址。 */
         private String metricsUrl;
 
         /** 指标缺失时确认服务连通性，只用于说明，不能代替并发样本。 */
@@ -589,7 +594,7 @@ public class AgentMarketProperties {
         }
 
         public void setCapacityModels(List<String> capacityModels) {
-            this.capacityModels = capacityModels == null ? new ArrayList<String>() : capacityModels;
+            this.capacityModels = Capacity.monitoredModels(capacityModels);
         }
 
         public String getProbeUrl() {

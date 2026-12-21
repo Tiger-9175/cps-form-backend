@@ -17,20 +17,19 @@
 6. V5.6_010_agent_access_mode.sql        ★ DG_AGENT 加应用模式相关列（平台对话 / 新窗口 / 混合）
 7. V5.6_011_publisher_name_backfill.sql  数据修复：发布人 ID → 姓名回填（幂等，只补空值）
 8. V5.6_012_agent_attachment.sql      ★ 对话附件：DG_AGENT 加 ALLOW_ATTACHMENT(默认 N)、DG_AGENT_MESSAGE 加 ATTACHMENTS
-                                         依赖 CPS5ALL.SYS_USER 可读
 9. 62-post-restore-agent-menu.sql        门户菜单「智能体中心」（cps-ac，TREE_SORT=7，2 个叶子）
 
-二、智能体超市（智能体超市\ 子目录，必须在 0~9 全部完成之后执行）
- 01-扩展智能体目录.sql           LCQD    DG_AGENT 加 MARKET_CLIENT_ID VARCHAR2(128)、MARKET_PROFILE VARCHAR2(4000)
- 02-迁移预置应用.sql             LCQD    插入 10 条 ACCESS_MODE='MARKET_TOOL' 超市应用
-                                        ★ 已存在的同编码超市应用保留现值；同编码非超市应用会拒绝整批
- 03-核对统一目录.sql             LCQD    只读核对：超市应用清单 / 状态分布 / 重复编码
- 04-登记首页智能体超市.sql       CPS5ALL 在 SYS_MENU_PORTLET 登记 AgentQuickEntry 小页（以 QuickAccess 为锚）
- 05-继承智能体市场小页授权.sql   CPS5ALL 把已有智能体市场（/acagentmarket）授权的员工组继承到该小页
- 06-补全公共默认首页.sql         CPS5ALL 把默认布局 ID 写入公共主题 APP_CUSTOMED_DEFAULT 的 G_PORTAL_DESIGN
-                                ★ 前置：SYS_THEMES_SKINS_PORTLET 已有应用 1 的公共默认布局
-                                  （APP_ID='1' AND UI_TYPE='1' AND RESOURCE_TYPE='0' AND ISDEFAULT='1'）
-                                  未配置时报 ORA-01403，01~05 的结果不受影响
+二、智能体超市（智能体超市子目录，依赖上述市场基础表及两个 CPS 菜单）
+ 用 SQL 窗口逐条执行，先查询再选择需要的语句。已部署时按差异补齐即可。
+ 00-核对菜单小页和公共布局.sql   CPS5ALL 只读检查菜单、小页与布局。先确认应用 1 和组织 ORG_ROOT。
+ 01-扩展智能体目录.sql           LCQD    先确认已有 ACCESS_MODE，按缺失情况添加 MARKET_CLIENT_ID 和 MARKET_PROFILE。
+ 02-迁移预置应用.sql             LCQD    导入前核对编码冲突。每条 INSERT 都跳过已有编码，已存在的配置不会被覆盖。
+ 03-核对统一目录.sql             LCQD    在同一连接核对 10 条预置应用及重复编码，确认后手动提交。
+ 04-登记首页智能体超市.sql       CPS5ALL 按 QuickAccess 所在组织登记 AgentQuickEntry，插入与修正二选一。
+ 05-按首页小页授权.sql           CPS5ALL 仅在目标范围为快捷菜单或保密业务系统待办的权限组并集时采用。
+                                        先预览全部待增组，核对“更多”所需市场菜单权限。范围不同请从权限组维护逐组授权。
+ 06-补全公共默认首页.sql         CPS5ALL 可选。仅限单组织、单一公共默认首页且缺少首页选择的环境。
+                                        先备份 G_USER_CFG。正常替换小页时跳过，布局内容由多栏目配置维护。
 
 后置：00-公共\数据库\ALL_SEQUENCES.sql（含 SEQ_DG_AGENT_* 基线；不含 006/007/009 新建的 4 个序列）
 验收：00-公共\参考文档\部署验收核查SQL.sql（第 2 / 3 / 4 / 11 节）
@@ -41,7 +40,7 @@
 - 不执行 007 → 打开对话 ORA-00942；不执行 008 → 看板缺单位/首字延迟维度 ORA-00904；
 - 不执行 009 → 漏斗/留存/趋势/预测/告警报 ORA-00942；不执行 010 → 应用模式不生效；
 - 不执行 012 → 智能体市场列表与附件上传报 ORA-00904（ALLOW_ATTACHMENT 不存在）。
-全部脚本幂等，可安全重复执行。
+V5.6_012 和超市字段扩展脚本需先检查已有列，已有列跳过对应 ALTER。DDL 会自动提交。
 
 执行完成后应有 9 张 DG_AGENT_* 表：
   DG_AGENT / DG_AGENT_FAVORITE / DG_AGENT_REVIEW / DG_AGENT_TAG

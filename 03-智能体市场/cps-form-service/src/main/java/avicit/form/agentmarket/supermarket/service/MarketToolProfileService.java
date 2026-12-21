@@ -2,6 +2,7 @@ package avicit.form.agentmarket.supermarket.service;
 
 import avicit.form.agentmarket.dto.MarketToolSettings;
 import avicit.form.agentmarket.supermarket.config.AgentMarketProperties;
+import avicit.form.agentmarket.supermarket.config.AgentMarketProperties.Capacity;
 import avicit.platform6.core.exception.BusinessException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,9 +29,10 @@ public class MarketToolProfileService {
     }
 
     public List<String> availableModels() {
-        return properties.getCapacity().getModels().stream()
+        List<String> names = properties.getCapacity().getModels().stream()
                 .map(AgentMarketProperties.ModelMetric::getName)
                 .collect(Collectors.toList());
+        return Capacity.monitoredModels(names);
     }
 
     public MarketToolSettings read(String existing) {
@@ -84,7 +86,7 @@ public class MarketToolProfileService {
                 models.add(item.asText());
             }
         }
-        return models;
+        return Capacity.monitoredModels(models);
     }
 
     private ObjectNode profile(String value) {

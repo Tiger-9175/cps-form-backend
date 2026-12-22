@@ -17,7 +17,7 @@
 --    · root_portal 下 TREE_SORT 已占用 2/4/5/6/30/80/80/90/100 → 7 空闲
 --    · 分组节点：MENU_URL / COMPONENT 均 NULL、TREE_LEAF='N'
 --    · 叶子承载（直连，同 DG/RS）：
---        COMPONENT='project/pages/avicit/form/agentMarket/index/AgentMarketIndex'
+--        COMPONENT='project/pages/agentCenter/index/AgentMarketIndex'
 --        + OFF_SITE_REDIRECT=NULL + MENU_URL='/ac<去连字符path>'（/acagentmarket、/acmyagents）
 --      （path 与前端 agentMarket/config/menuConfig.js 的 adminMenuGroups/businessMenuGroups 一一对应）
 --    · APP_ID 必须 = 门户 appid 1
@@ -105,7 +105,7 @@ BEGIN
          SYSDATE, '1', SYSDATE, '1', '127.0.0.1',
          1, 'cps-ac.' || x.ITEM_PATH, 'acG' || LPAD(x.GRP_SORT, 29, '0'),
          '/ac' || REPLACE(x.ITEM_PATH, '-', ''),
-         'project/pages/avicit/form/agentMarket/index/AgentMarketIndex',
+         'project/pages/agentCenter/index/AgentMarketIndex',
          NULL, '1',
          x.ITEM_TITLE, '1', 'file',
          NULL,
@@ -171,7 +171,7 @@ SELECT MENU_CODE, MENU_NAME, MENU_URL, COMPONENT, APP_ID, CPS_MENU_OPEN_MODE, MI
    AND (MENU_URL IS NULL OR COMPONENT IS NULL OR APP_ID <> '1'
         OR CPS_MENU_OPEN_MODE <> 'mainframe' OR MICRO_APP_ID IS NOT NULL
         OR OFF_SITE_REDIRECT IS NOT NULL
-        OR COMPONENT <> 'project/pages/avicit/form/agentMarket/index/AgentMarketIndex');
+        OR COMPONENT <> 'project/pages/agentCenter/index/AgentMarketIndex');
 
 PROMPT
 PROMPT ============================================================

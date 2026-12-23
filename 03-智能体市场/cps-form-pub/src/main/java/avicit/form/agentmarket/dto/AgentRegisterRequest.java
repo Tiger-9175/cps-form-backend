@@ -41,7 +41,8 @@ public class AgentRegisterRequest {
 
     /**
      * 应用模式：
-     * EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / EMBED_CHAT 平台内窗体对话。
+     * EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / PORTAL_TAB 门户内页卡 /
+     * EMBED_CHAT 平台内窗体对话。
      * <p>为空时按历史逻辑兜底（有密钥→平台内对话，否则按地址打开）。</p>
      */
     private String accessMode;

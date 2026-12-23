@@ -2,10 +2,11 @@
 -- 智能体市场 - 应用模式（V5.6_010）
 --
 -- 背景：
---   同一个「智能体」在平台里有三种使用形态，原表无法区分：
+--   同一个「智能体」在平台里有多种使用形态，原表无法区分：
 --     1) EXTERNAL_BROWSER 打开系统浏览器（新窗口），配置访问地址
 --     2) NEW_TAB          当前浏览器新页签，配置访问地址
---     3) EMBED_CHAT       平台内窗体对话，配置 Dify 密钥 + 服务地址
+--     3) PORTAL_TAB       门户顶部页签栏页卡（类似智能体市场页面），配置访问地址
+--     4) EMBED_CHAT       平台内窗体对话，配置 Dify 密钥 + 服务地址
 --
 -- 设计：
 --   · 只加一列 ACCESS_MODE，其它配置项复用已有 DIFY_APP_KEY / DIFY_BASE_URL / AGENT_URL；
@@ -51,4 +52,4 @@ BEGIN
 END;
 /
 
-COMMENT ON COLUMN DG_AGENT.ACCESS_MODE IS '应用模式：EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / EMBED_CHAT 平台内对话';
+COMMENT ON COLUMN DG_AGENT.ACCESS_MODE IS '应用模式：EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / PORTAL_TAB 门户内页卡 / EMBED_CHAT 平台内对话';

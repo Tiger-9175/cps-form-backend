@@ -323,7 +323,7 @@ public class AgentMarketService {
     }
 
     /**
-     * 规范化应用模式：只接受三种取值，空值默认平台内对话。
+     * 规范化应用模式：只接受约定取值，空值默认平台内对话。
      */
     private String resolveAccessMode(String accessMode) {
         if (accessMode == null || accessMode.trim().isEmpty()) {
@@ -332,6 +332,7 @@ public class AgentMarketService {
         String mode = accessMode.trim().toUpperCase();
         if (DataAgent.MODE_EXTERNAL_BROWSER.equals(mode)
                 || DataAgent.MODE_NEW_TAB.equals(mode)
+                || DataAgent.MODE_PORTAL_TAB.equals(mode)
                 || DataAgent.MODE_MARKET_TOOL.equals(mode)
                 || DataAgent.MODE_EMBED_CHAT.equals(mode)) {
             return mode;

@@ -46,6 +46,8 @@ public class DataAgent extends BaseEntity {
 
     /** 应用模式：当前浏览器新页签 */
     public static final String MODE_NEW_TAB = "NEW_TAB";
+    /** 应用模式：门户内页卡（类似智能体市场页面，在门户顶部页签栏打开 iframe 页卡） */
+    public static final String MODE_PORTAL_TAB = "PORTAL_TAB";
     public static final String MODE_MARKET_TOOL = "MARKET_TOOL";
 
     /** 应用模式：平台内窗体对话（Dify API Key） */
@@ -55,7 +57,7 @@ public class DataAgent extends BaseEntity {
     private String modelProvider;
 
     /**
-     * 应用模式：EXTERNAL_BROWSER / NEW_TAB / EMBED_CHAT。
+     * 应用模式：EXTERNAL_BROWSER / NEW_TAB / PORTAL_TAB / EMBED_CHAT。
      * <p>为空表示历史数据，前端按「有密钥→平台内对话，否则打开地址」兜底。</p>
      */
     private String accessMode;

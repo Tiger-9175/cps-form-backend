@@ -1,3 +1,9 @@
+公司已部署统一维护版的环境升级到 2026-12-23 版
+直接合并 Form 和门户源码，包含 AgentMarketDao.xml。排序复用 DG_AGENT.MARKET_PROFILE.sortNo，无新增字段。
+先用 LCQD 验证下列只读 SQL 返回 10，若不支持请暂缓升级。
+SELECT JSON_VALUE('{"sortNo":10}', '$.sortNo' RETURNING NUMBER NULL ON ERROR) AS SORT_NO FROM DUAL;
+不要重跑初始化脚本。62-post-restore-agent-menu.sql 会清理 cps-ac% 菜单，已有菜单时跳过。首次建库按实际对象授权。
+
 智能体中心 · 数据库脚本执行顺序（★ 005~012 必执行）
 
 前置：00-公共\数据库\10-init-users.sql（建 LCQD 用户/表空间 + GRANT SELECT ANY TABLE）
@@ -14,7 +20,7 @@
                                          + 索引 IDX_DG_AGENT_LOG_DEPT；历史单位回填（无权限自动跳过）
 5. V5.6_009_agent_event_stat.sql         ★ 建 DG_AGENT_EVENT（行为事件）与 DG_AGENT_STAT_DAILY（日汇总）
                                          + SEQ_DG_AGENT_EVENT + 事件索引与日汇总唯一键
-6. V5.6_010_agent_access_mode.sql        ★ DG_AGENT 加应用模式相关列（平台对话 / 新窗口 / 混合）
+6. V5.6_010_agent_access_mode.sql        ★ DG_AGENT 加应用模式相关列（含门户页卡、超市应用等五种模式）
 7. V5.6_011_publisher_name_backfill.sql  数据修复：发布人 ID → 姓名回填（幂等，只补空值）
 8. V5.6_012_agent_attachment.sql      ★ 对话附件：DG_AGENT 加 ALLOW_ATTACHMENT(默认 N)、DG_AGENT_MESSAGE 加 ATTACHMENTS
 9. 62-post-restore-agent-menu.sql        门户菜单「智能体中心」（cps-ac，TREE_SORT=7，2 个叶子）

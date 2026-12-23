@@ -483,7 +483,7 @@ public class AgentMarketProperties {
         public boolean isNoticeEnabled() { return noticeEnabled; }
         public void setNoticeEnabled(boolean noticeEnabled) { this.noticeEnabled = noticeEnabled; }
 
-        private int sortNo;
+        private Integer sortNo;
 
         public String getCode() {
             return code;
@@ -581,11 +581,11 @@ public class AgentMarketProperties {
             this.ssoLoginUrl = ssoLoginUrl;
         }
 
-        public int getSortNo() {
+        public Integer getSortNo() {
             return sortNo;
         }
 
-        public void setSortNo(int sortNo) {
+        public void setSortNo(Integer sortNo) {
             this.sortNo = sortNo;
         }
 

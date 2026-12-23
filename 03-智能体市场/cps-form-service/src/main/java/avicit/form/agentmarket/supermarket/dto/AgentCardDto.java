@@ -5,17 +5,37 @@ package avicit.form.agentmarket.supermarket.dto;
  */
 public class AgentCardDto {
 
+    /** 与原生目录共用 DG_AGENT.ID，启动仍只按 code 查找已发布应用。 */
+    private Long id;
+    private long useCount;
+    private double rating;
+    private long ratingCount;
+    private long reviewCount;
+    private boolean monitorEnabled;
     private String code;
     private String name;
     private String category;
     private String description;
     private String icon;
-    private int sortNo;
+    private Integer sortNo;
 
     /** 展示模式：direct=直接打开，login=普通登录，sso=免密登录。 */
     private String mode;
 
     private boolean noticeEnabled = true;
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public long getUseCount() { return useCount; }
+    public void setUseCount(long useCount) { this.useCount = useCount; }
+    public double getRating() { return rating; }
+    public void setRating(double rating) { this.rating = rating; }
+    public long getRatingCount() { return ratingCount; }
+    public void setRatingCount(long ratingCount) { this.ratingCount = ratingCount; }
+    public long getReviewCount() { return reviewCount; }
+    public void setReviewCount(long reviewCount) { this.reviewCount = reviewCount; }
+    public boolean isMonitorEnabled() { return monitorEnabled; }
+    public void setMonitorEnabled(boolean monitorEnabled) { this.monitorEnabled = monitorEnabled; }
 
     public boolean isNoticeEnabled() { return noticeEnabled; }
     public void setNoticeEnabled(boolean noticeEnabled) { this.noticeEnabled = noticeEnabled; }
@@ -60,11 +80,11 @@ public class AgentCardDto {
         this.icon = icon;
     }
 
-    public int getSortNo() {
+    public Integer getSortNo() {
         return sortNo;
     }
 
-    public void setSortNo(int sortNo) {
+    public void setSortNo(Integer sortNo) {
         this.sortNo = sortNo;
     }
 

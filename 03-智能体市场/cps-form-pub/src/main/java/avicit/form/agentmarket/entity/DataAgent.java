@@ -46,7 +46,7 @@ public class DataAgent extends BaseEntity {
 
     /** 应用模式：当前浏览器新页签 */
     public static final String MODE_NEW_TAB = "NEW_TAB";
-    /** 应用模式：门户内页卡（类似智能体市场页面，在门户顶部页签栏打开 iframe 页卡） */
+    /** 按门户已有菜单路径跳转。 */
     public static final String MODE_PORTAL_TAB = "PORTAL_TAB";
     public static final String MODE_MARKET_TOOL = "MARKET_TOOL";
 
@@ -57,7 +57,7 @@ public class DataAgent extends BaseEntity {
     private String modelProvider;
 
     /**
-     * 应用模式：EXTERNAL_BROWSER / NEW_TAB / PORTAL_TAB / EMBED_CHAT。
+     * 应用模式：EXTERNAL_BROWSER / NEW_TAB / PORTAL_TAB / EMBED_CHAT / MARKET_TOOL。
      * <p>为空表示历史数据，前端按「有密钥→平台内对话，否则打开地址」兜底。</p>
      */
     private String accessMode;
@@ -68,7 +68,7 @@ public class DataAgent extends BaseEntity {
     /** Dify 已发布应用的 API Key(app-xxx) */
     private String difyAppKey;
 
-    /** 智能体访问地址（管理员提供，如 Dify 分享链接 http://host/workflow/xxx） */
+    /** 门户页卡存菜单路径（如 /caidan），外部应用存访问地址 */
     private String agentUrl;
 
     /** 系统提示词 */
@@ -143,6 +143,12 @@ public class DataAgent extends BaseEntity {
 
     public String getModelProvider() { return modelProvider; }
     public void setModelProvider(String modelProvider) { this.modelProvider = modelProvider; }
+
+    /** 目录展示顺序，未设置排在最后。 */
+    private Integer sortNo;
+
+    public Integer getSortNo() { return sortNo; }
+    public void setSortNo(Integer sortNo) { this.sortNo = sortNo; }
 
     private String marketClientId;
 

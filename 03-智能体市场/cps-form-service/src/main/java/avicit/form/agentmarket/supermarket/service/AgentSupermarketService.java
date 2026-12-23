@@ -18,7 +18,6 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -107,11 +106,7 @@ public class AgentSupermarketService {
      * 目录：只返回上架卡片，并按当前配置计算展示模式。
      */
     public List<AgentCardDto> listCards() {
-        List<AgentCardDto> result = new ArrayList<>();
-        for (MarketItem item : catalog.listPublished()) {
-            if (!item.isEnabled()) {
-                continue;
-            }
+        List<AgentCardDto> result = catalog.listCards(item -> {
             AgentCardDto dto = new AgentCardDto();
             dto.setCode(item.getCode());
             dto.setName(item.getName());
@@ -121,9 +116,11 @@ public class AgentSupermarketService {
             dto.setSortNo(item.getSortNo());
             dto.setMode(modeOf(item));
             dto.setNoticeEnabled(item.isNoticeEnabled());
-            result.add(dto);
-        }
-        result.sort(Comparator.comparingInt(AgentCardDto::getSortNo));
+            dto.setMonitorEnabled(item.isMonitorEnabled());
+            return dto;
+        });
+        result.sort(Comparator.comparing(AgentCardDto::getSortNo, Comparator.nullsLast(Integer::compareTo))
+                .thenComparing(AgentCardDto::getId));
         return result;
     }
 

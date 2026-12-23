@@ -83,6 +83,7 @@
     <sql id="agentIdentityColumns">
         a.ID AS "id",
         a.AGENT_CODE AS "agentCode",
+        JSON_VALUE(a.MARKET_PROFILE, '$.sortNo' RETURNING NUMBER NULL ON ERROR) AS "sortNo",
         a.AGENT_NAME AS "agentName",
         a.AVATAR_URL AS "avatarUrl",
         a.CATEGORY AS "category",
@@ -172,6 +173,8 @@
                 </if>
                 ORDER BY
                 <choose>
+                    <!-- 分页前按数值排序，保证首页首批包含排在最前面的智能体。 -->
+                    <when test="orderBy == 'sortNo'">"sortNo" ASC NULLS LAST, a.ID ASC</when>
                     <when test="orderBy == 'useCount'">a.USE_COUNT DESC</when>
                     <when test="orderBy == 'rating'">a.RATING DESC</when>
                     <otherwise>a.CREATE_TIME DESC</otherwise>

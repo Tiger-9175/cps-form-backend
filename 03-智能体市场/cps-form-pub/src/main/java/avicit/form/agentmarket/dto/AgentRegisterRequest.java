@@ -18,6 +18,17 @@ public class AgentRegisterRequest {
     @NotNull
     private String agentName;
 
+    /** 五种应用共用排序。未传时保留旧值，显式传 null 清空。 */
+    private Integer sortNo;
+    private boolean sortNoProvided;
+
+    public Integer getSortNo() { return sortNo; }
+    public void setSortNo(Integer sortNo) {
+        this.sortNo = sortNo;
+        this.sortNoProvided = true;
+    }
+    public boolean hasSortNo() { return sortNoProvided; }
+
     /** 分类 */
     private String category;
 
@@ -41,8 +52,7 @@ public class AgentRegisterRequest {
 
     /**
      * 应用模式：
-     * EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / PORTAL_TAB 门户内页卡 /
-     * EMBED_CHAT 平台内窗体对话。
+     * EXTERNAL_BROWSER 系统浏览器新窗口 / NEW_TAB 当前浏览器新页签 / PORTAL_TAB 门户页卡 / EMBED_CHAT 平台内窗体对话 / MARKET_TOOL 超市应用。
      * <p>为空时按历史逻辑兜底（有密钥→平台内对话，否则按地址打开）。</p>
      */
     private String accessMode;
@@ -53,7 +63,7 @@ public class AgentRegisterRequest {
     /** Dify 已发布应用的 API Key(app-xxx)：平台内对话模式使用，可空 */
     private String difyAppKey;
 
-    /** 智能体访问地址（外部浏览器/新页签模式使用，可空） */
+    /** 门户页卡填写菜单路径（如 /caidan），外部应用填写访问地址 */
     private String agentUrl;
 
     /**

@@ -2,6 +2,7 @@ package avicit.form.agentmarket.supermarket.service;
 
 import avicit.form.agentmarket.dto.MarketToolSettings;
 import avicit.form.agentmarket.supermarket.config.AgentMarketProperties;
+import avicit.form.agentmarket.supermarket.config.AgentMarketProperties.Capacity;
 import avicit.platform6.core.exception.BusinessException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,9 +29,10 @@ public class MarketToolProfileService {
     }
 
     public List<String> availableModels() {
-        return properties.getCapacity().getModels().stream()
+        List<String> names = properties.getCapacity().getModels().stream()
                 .map(AgentMarketProperties.ModelMetric::getName)
                 .collect(Collectors.toList());
+        return Capacity.monitoredModels(names);
     }
 
     public MarketToolSettings read(String existing) {
@@ -43,11 +45,33 @@ public class MarketToolProfileService {
         return result;
     }
 
-    public String merge(String existing, MarketToolSettings changes) {
-        if (changes == null) {
+    /** 合并目录排序和可选的运行参数，不覆盖未提交的探测、图标等配置。 */
+    public String merge(String existing, MarketToolSettings changes, boolean updateSort, Integer sortNo) {
+        if (changes == null && !updateSort) {
             return null;
         }
         ObjectNode profile = profile(existing);
+        if (updateSort) {
+            if (sortNo == null) {
+                profile.remove("sortNo");
+            } else {
+                if (sortNo < 0 || sortNo > 999999999) {
+                    throw new BusinessException("排序须为 0 至 999999999 的整数");
+                }
+                profile.put("sortNo", sortNo);
+            }
+        }
+        if (changes != null) {
+            applySettings(profile, changes);
+        }
+        String serialized = profile.toString();
+        if (serialized.getBytes(StandardCharsets.UTF_8).length > 4000) {
+            throw new BusinessException("智能体的运行配置过长");
+        }
+        return serialized;
+    }
+
+    private void applySettings(ObjectNode profile, MarketToolSettings changes) {
         if (changes.getMonitorEnabled() != null) {
             profile.put("monitorEnabled", changes.getMonitorEnabled());
         }
@@ -70,11 +94,6 @@ public class MarketToolProfileService {
             }
             profile.set("capacityModels", json.valueToTree(selected));
         }
-        String serialized = profile.toString();
-        if (serialized.getBytes(StandardCharsets.UTF_8).length > 4000) {
-            throw new BusinessException("超市应用的运行配置过长");
-        }
-        return serialized;
     }
 
     private List<String> modelNames(ObjectNode profile) {
@@ -84,7 +103,7 @@ public class MarketToolProfileService {
                 models.add(item.asText());
             }
         }
-        return models;
+        return Capacity.monitoredModels(models);
     }
 
     private ObjectNode profile(String value) {

@@ -119,10 +119,13 @@ public class AgentMarketService {
         if (DataAgent.MODE_MARKET_TOOL.equals(agent.getAccessMode())) {
             agent.setAgentUrl(marketUrl(request.getAgentUrl()));
             agent.setMarketClientId(marketClientId(request.getMarketClientId()));
-            agent.setMarketProfile(marketToolProfiles.merge(null, request.getMarketSettings()));
         } else {
-            agent.setAgentUrl(normalizeAgentUrl(request.getAgentUrl()));
+            agent.setAgentUrl(DataAgent.MODE_PORTAL_TAB.equals(agent.getAccessMode())
+                    ? portalPath(request.getAgentUrl()) : normalizeAgentUrl(request.getAgentUrl()));
         }
+        agent.setMarketProfile(marketToolProfiles.merge(null,
+                DataAgent.MODE_MARKET_TOOL.equals(agent.getAccessMode()) ? request.getMarketSettings() : null,
+                request.hasSortNo(), request.getSortNo()));
         // 附件开关：由管理员按 Dify 应用能力人工配置，缺省关闭（不改变历史智能体的形态）
         agent.setAllowAttachment(Boolean.TRUE.equals(request.getAllowAttachment()));
         agent.setSystemPrompt(request.getSystemPrompt());
@@ -323,7 +326,7 @@ public class AgentMarketService {
     }
 
     /**
-     * 规范化应用模式：只接受约定取值，空值默认平台内对话。
+     * 规范化应用模式：只接受已支持的取值，空值默认平台内对话。
      */
     private String resolveAccessMode(String accessMode) {
         if (accessMode == null || accessMode.trim().isEmpty()) {
@@ -385,6 +388,22 @@ public class AgentMarketService {
         return client;
     }
 
+    /** 门户菜单直接使用 Vue Router 路径，保留路径尾斜杠、查询参数和锚点。 */
+    private String portalPath(String value) {
+        String path = value == null ? "" : value.trim();
+        if (path.startsWith("/") && !path.startsWith("//") && path.length() <= 500) {
+            try {
+                java.net.URI uri = java.net.URI.create(path);
+                if (uri.getRawPath().length() > 1) {
+                    return path;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 统一提示菜单路径的填写方式。
+            }
+        }
+        throw new IllegalArgumentException("请填写门户菜单路径，例如 /caidan");
+    }
+
     /** 保存可由浏览器访问的应用入口，保留调用方填写的路径、查询参数和尾斜杠。 */
     private String marketUrl(String value) {
         String url = value == null ? "" : value.trim();
@@ -398,7 +417,7 @@ public class AgentMarketService {
         } catch (IllegalArgumentException ignored) {
             // 统一返回表单错误。
         }
-        throw new IllegalArgumentException("超市应用须填写有效的 HTTP 或 HTTPS 访问地址");
+        throw new IllegalArgumentException("请填写有效的 HTTP 或 HTTPS 访问地址");
     }
 
     /**
@@ -457,9 +476,9 @@ public class AgentMarketService {
         if (DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode()) && request.getMarketClientId() != null) {
             existing.setMarketClientId(marketClientId(request.getMarketClientId()));
         }
-        existing.setMarketProfile(DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode())
-                ? marketToolProfiles.merge(existing.getMarketProfile(), request.getMarketSettings())
-                : null);
+        existing.setMarketProfile(marketToolProfiles.merge(existing.getMarketProfile(),
+                DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode()) ? request.getMarketSettings() : null,
+                request.hasSortNo(), request.getSortNo()));
         // Dify 服务地址沿用注册时的规范化规则，留空时保留原值。
         String normalizedBaseUrl = normalizeBaseUrl(request.getDifyBaseUrl());
         if (normalizedBaseUrl != null) {
@@ -470,8 +489,10 @@ public class AgentMarketService {
             // 走同一套校验：拦截脱敏串、错误前缀等无效密钥
             existing.setDifyAppKey(requireValidAppKey(request.getDifyAppKey()));
         }
-        // 智能体地址：留空表示不修改
-        if (request.getAgentUrl() != null && !request.getAgentUrl().trim().isEmpty()) {
+        // 切换到门户页卡时同样检查最终保存的地址。未传地址时沿用原值。
+        if (DataAgent.MODE_PORTAL_TAB.equals(existing.getAccessMode())) {
+            existing.setAgentUrl(portalPath(request.getAgentUrl() == null ? existing.getAgentUrl() : request.getAgentUrl()));
+        } else if (request.getAgentUrl() != null && !request.getAgentUrl().trim().isEmpty()) {
             existing.setAgentUrl(DataAgent.MODE_MARKET_TOOL.equals(existing.getAccessMode())
                     ? marketUrl(request.getAgentUrl()) : normalizeAgentUrl(request.getAgentUrl()));
         }

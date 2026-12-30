@@ -4,7 +4,9 @@
 <mapper namespace="avicit.form.dataproduct.settlement.dao.DpSettlementDao">
 
     <select id="selectAccount" resultType="avicit.form.dataproduct.settlement.domain.DpPointAccount">
-        SELECT ID, USER_ID, BALANCE, TOTAL_EARNED, TOTAL_PAID, FROZEN, UPDATE_TIME
+        SELECT ID AS "id", USER_ID AS "userId", BALANCE AS "balance",
+               TOTAL_EARNED AS "totalEarned", TOTAL_PAID AS "totalPaid",
+               FROZEN AS "frozen", UPDATE_TIME AS "updateTime"
           FROM DP_POINT_ACCOUNT
          WHERE USER_ID = #{userId}
     </select>
@@ -32,7 +34,10 @@
     </insert>
 
     <select id="selectPointLogs" resultType="avicit.form.dataproduct.settlement.domain.DpPointLog">
-        SELECT ID, USER_ID, CHANGE_TYPE, AMOUNT, BALANCE_AFTER, BIZ_TYPE, BIZ_ID, REMARK, CREATE_TIME
+        SELECT ID AS "id", USER_ID AS "userId", CHANGE_TYPE AS "changeType",
+               AMOUNT AS "amount", BALANCE_AFTER AS "balanceAfter",
+               BIZ_TYPE AS "bizType", BIZ_ID AS "bizId", REMARK AS "remark",
+               CREATE_TIME AS "createTime"
           FROM DP_POINT_LOG
          WHERE USER_ID = #{userId}
          ORDER BY ID DESC
@@ -90,16 +95,22 @@
         )
     </insert>
 
+    <sql id="Settlement_Columns">
+        ID AS "id", SETTLE_CODE AS "settleCode", USER_ID AS "userId",
+        PERIOD_START AS "periodStart", PERIOD_END AS "periodEnd",
+        ITEM_COUNT AS "itemCount", AMOUNT AS "amount", POINT_AMOUNT AS "pointAmount",
+        STATUS AS "status", PAY_TIME AS "payTime", CREATE_BY AS "createBy",
+        CREATE_TIME AS "createTime"
+    </sql>
+
     <select id="selectSettlementById" resultType="avicit.form.dataproduct.settlement.domain.DpSettlement">
-        SELECT ID, SETTLE_CODE, USER_ID, PERIOD_START, PERIOD_END, ITEM_COUNT,
-               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, CREATE_BY, CREATE_TIME
+        SELECT <include refid="Settlement_Columns"/>
           FROM DP_SETTLEMENT
          WHERE ID = #{id}
     </select>
 
     <select id="selectSettlementPage" resultType="avicit.form.dataproduct.settlement.domain.DpSettlement">
-        SELECT ID, SETTLE_CODE, USER_ID, PERIOD_START, PERIOD_END, ITEM_COUNT,
-               AMOUNT, POINT_AMOUNT, STATUS, PAY_TIME, CREATE_BY, CREATE_TIME
+        SELECT <include refid="Settlement_Columns"/>
           FROM DP_SETTLEMENT
         <where>
             <if test="userId != null and userId != ''">

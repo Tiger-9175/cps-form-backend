@@ -57,6 +57,12 @@ public class DpConsumptionController {
         return DpApiResponse.success(releaseService.publishEvalSet(id), "评测集已发布");
     }
 
+    @PostMapping("/api/form/dp/eval-sets/{id}/generate")
+    public DpApiResponse<DpEvalSet> generateEvalSet(@PathVariable Long id) {
+        DpRequestContext.requireAdmin();
+        return DpApiResponse.success(releaseService.generateEvalSet(id), "评测集文件已生成");
+    }
+
     @GetMapping("/api/form/dp/eval-targets")
     public DpApiResponse<List<DpEvalTarget>> targets() {
         return DpApiResponse.success(releaseService.targets());
@@ -85,6 +91,13 @@ public class DpConsumptionController {
         return DpApiResponse.success(releaseService.runResults(id));
     }
 
+    @PostMapping("/api/form/dp/eval-runs/{id}/export")
+    public DpApiResponse<List<avicit.form.dataproduct.release.domain.DpArtifact>> exportRunReport(
+            @PathVariable Long id) {
+        DpRequestContext.requireAdmin();
+        return DpApiResponse.success(releaseService.exportEvalRun(id), "评测报告已生成");
+    }
+
     @GetMapping("/api/form/dp/packages/kb")
     public DpApiResponse<DpPageResult<DpKbPackage>> kbPage(
             @RequestParam(required = false) String keyword,
@@ -97,6 +110,13 @@ public class DpConsumptionController {
     public DpApiResponse<DpKbPackage> createKb(@RequestBody DpPackageRequest request) {
         DpRequestContext.requireAdmin();
         return DpApiResponse.success(releaseService.createKbPackage(request), "知识包已生成");
+    }
+
+    @PostMapping("/api/form/dp/packages/kb/{id}/generate")
+    public DpApiResponse<DpKbPackage> generateKb(@PathVariable Long id,
+                                                 @RequestBody(required = false) DpPackageRequest request) {
+        DpRequestContext.requireAdmin();
+        return DpApiResponse.success(releaseService.generateKbPackage(id, request), "知识包制品已生成");
     }
 
     @PostMapping("/api/form/dp/packages/kb/{id}/sync")
@@ -125,5 +145,11 @@ public class DpConsumptionController {
     public DpApiResponse<DpTrainingPackage> createTraining(@RequestBody DpPackageRequest request) {
         DpRequestContext.requireAdmin();
         return DpApiResponse.success(releaseService.createTrainingPackage(request), "训练包已生成");
+    }
+
+    @PostMapping("/api/form/dp/packages/training/{id}/generate")
+    public DpApiResponse<DpTrainingPackage> generateTraining(@PathVariable Long id) {
+        DpRequestContext.requireAdmin();
+        return DpApiResponse.success(releaseService.generateTrainingPackage(id), "训练包制品已生成");
     }
 }

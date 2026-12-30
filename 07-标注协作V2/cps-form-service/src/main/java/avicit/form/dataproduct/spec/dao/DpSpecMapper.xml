@@ -19,10 +19,15 @@
         </where>
     </sql>
 
+    <sql id="LabelSet_Columns">
+        ls.ID AS "id", ls.LABEL_SET_CODE AS "labelSetCode", ls.LABEL_SET_NAME AS "labelSetName",
+        ls.DATA_TYPE AS "dataType", ls.VERSION_NO AS "versionNo", ls.STATUS AS "status",
+        ls.CREATE_BY AS "createBy", ls.CREATE_TIME AS "createTime", ls.REMARK AS "remark",
+        (SELECT COUNT(1) FROM DP_LABEL l WHERE l.LABEL_SET_ID = ls.ID) AS "labelCount"
+    </sql>
+
     <select id="selectLabelSetPage" resultType="avicit.form.dataproduct.spec.domain.DpLabelSet">
-        SELECT ls.ID, ls.LABEL_SET_CODE, ls.LABEL_SET_NAME, ls.DATA_TYPE, ls.VERSION_NO,
-               ls.STATUS, ls.CREATE_BY, ls.CREATE_TIME, ls.REMARK,
-               (SELECT COUNT(1) FROM DP_LABEL l WHERE l.LABEL_SET_ID = ls.ID) AS LABEL_COUNT
+        SELECT <include refid="LabelSet_Columns"/>
           FROM DP_LABEL_SET ls
         <include refid="LabelSet_Where"/>
          ORDER BY ls.CREATE_TIME DESC, ls.ID DESC
@@ -36,9 +41,7 @@
     </select>
 
     <select id="selectLabelSetById" resultType="avicit.form.dataproduct.spec.domain.DpLabelSet">
-        SELECT ls.ID, ls.LABEL_SET_CODE, ls.LABEL_SET_NAME, ls.DATA_TYPE, ls.VERSION_NO,
-               ls.STATUS, ls.CREATE_BY, ls.CREATE_TIME, ls.REMARK,
-               (SELECT COUNT(1) FROM DP_LABEL l WHERE l.LABEL_SET_ID = ls.ID) AS LABEL_COUNT
+        SELECT <include refid="LabelSet_Columns"/>
           FROM DP_LABEL_SET ls
          WHERE ls.ID = #{id}
     </select>
@@ -78,15 +81,21 @@
          WHERE ID = #{id}
     </update>
 
+    <sql id="Label_Columns">
+        ID AS "id", LABEL_SET_ID AS "labelSetId", LABEL_KEY AS "labelKey",
+        LABEL_NAME AS "labelName", COLOR AS "color", PARENT_KEY AS "parentKey",
+        SORT_NO AS "sortNo", META_JSON AS "metaJson"
+    </sql>
+
     <select id="selectLabels" resultType="avicit.form.dataproduct.spec.domain.DpLabel">
-        SELECT ID, LABEL_SET_ID, LABEL_KEY, LABEL_NAME, COLOR, PARENT_KEY, SORT_NO, META_JSON
+        SELECT <include refid="Label_Columns"/>
           FROM DP_LABEL
          WHERE LABEL_SET_ID = #{labelSetId}
          ORDER BY SORT_NO, ID
     </select>
 
     <select id="selectLabelById" resultType="avicit.form.dataproduct.spec.domain.DpLabel">
-        SELECT ID, LABEL_SET_ID, LABEL_KEY, LABEL_NAME, COLOR, PARENT_KEY, SORT_NO, META_JSON
+        SELECT <include refid="Label_Columns"/>
           FROM DP_LABEL
          WHERE ID = #{id}
     </select>
@@ -146,11 +155,17 @@
         </where>
     </sql>
 
+    <sql id="Template_Columns">
+        t.ID AS "id", t.TEMPLATE_CODE AS "templateCode", t.TEMPLATE_NAME AS "templateName",
+        t.DATA_TYPE AS "dataType", t.TASK_TYPE AS "taskType", t.LABEL_SET_ID AS "labelSetId",
+        t.SCHEMA_JSON AS "schemaJson", t.VERSION_NO AS "versionNo", t.STATUS AS "status",
+        t.DESCRIPTION AS "description", t.CREATE_BY AS "createBy", t.CREATE_TIME AS "createTime",
+        t.UPDATE_BY AS "updateBy", t.UPDATE_TIME AS "updateTime",
+        ls.LABEL_SET_NAME AS "labelSetName"
+    </sql>
+
     <select id="selectTemplatePage" resultType="avicit.form.dataproduct.spec.domain.DpTemplate">
-        SELECT t.ID, t.TEMPLATE_CODE, t.TEMPLATE_NAME, t.DATA_TYPE, t.TASK_TYPE,
-               t.LABEL_SET_ID, t.SCHEMA_JSON, t.VERSION_NO, t.STATUS, t.DESCRIPTION,
-               t.CREATE_BY, t.CREATE_TIME, t.UPDATE_BY, t.UPDATE_TIME,
-               ls.LABEL_SET_NAME AS LABEL_SET_NAME
+        SELECT <include refid="Template_Columns"/>
           FROM DP_TEMPLATE t
           LEFT JOIN DP_LABEL_SET ls ON ls.ID = t.LABEL_SET_ID
         <include refid="Template_Where"/>
@@ -165,10 +180,7 @@
     </select>
 
     <select id="selectTemplateById" resultType="avicit.form.dataproduct.spec.domain.DpTemplate">
-        SELECT t.ID, t.TEMPLATE_CODE, t.TEMPLATE_NAME, t.DATA_TYPE, t.TASK_TYPE,
-               t.LABEL_SET_ID, t.SCHEMA_JSON, t.VERSION_NO, t.STATUS, t.DESCRIPTION,
-               t.CREATE_BY, t.CREATE_TIME, t.UPDATE_BY, t.UPDATE_TIME,
-               ls.LABEL_SET_NAME AS LABEL_SET_NAME
+        SELECT <include refid="Template_Columns"/>
           FROM DP_TEMPLATE t
           LEFT JOIN DP_LABEL_SET ls ON ls.ID = t.LABEL_SET_ID
          WHERE t.ID = #{id}
@@ -219,17 +231,21 @@
     </update>
 
     <!-- ======================= 规范 ======================= -->
+    <sql id="Guideline_Columns">
+        ID AS "id", TEMPLATE_ID AS "templateId", VERSION_NO AS "versionNo", TITLE AS "title",
+        CONTENT AS "content", EXAMPLES_JSON AS "examplesJson", STATUS AS "status",
+        EFFECTIVE_TIME AS "effectiveTime", CREATE_BY AS "createBy", CREATE_TIME AS "createTime"
+    </sql>
+
     <select id="selectGuidelines" resultType="avicit.form.dataproduct.spec.domain.DpGuideline">
-        SELECT ID, TEMPLATE_ID, VERSION_NO, TITLE, CONTENT, EXAMPLES_JSON,
-               STATUS, EFFECTIVE_TIME, CREATE_BY, CREATE_TIME
+        SELECT <include refid="Guideline_Columns"/>
           FROM DP_GUIDELINE
          WHERE TEMPLATE_ID = #{templateId}
          ORDER BY CREATE_TIME DESC, ID DESC
     </select>
 
     <select id="selectGuidelineById" resultType="avicit.form.dataproduct.spec.domain.DpGuideline">
-        SELECT ID, TEMPLATE_ID, VERSION_NO, TITLE, CONTENT, EXAMPLES_JSON,
-               STATUS, EFFECTIVE_TIME, CREATE_BY, CREATE_TIME
+        SELECT <include refid="Guideline_Columns"/>
           FROM DP_GUIDELINE
          WHERE ID = #{id}
     </select>

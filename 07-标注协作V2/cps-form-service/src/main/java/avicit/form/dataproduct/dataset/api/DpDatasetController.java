@@ -8,6 +8,7 @@ import avicit.form.dataproduct.dataset.domain.DpDataset;
 import avicit.form.dataproduct.dataset.domain.DpDatasetVersion;
 import avicit.form.dataproduct.dataset.dto.DpDatasetRequest;
 import avicit.form.dataproduct.dataset.dto.DpDatasetVersionRequest;
+import avicit.form.dataproduct.dataset.dto.DpOssItemRequest;
 import avicit.form.dataproduct.dataset.dto.DpTextItemRequest;
 import avicit.form.dataproduct.dataset.dto.DpVersionItemView;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,6 +107,16 @@ public class DpDatasetController {
         return DpApiResponse.success(datasetService.items(id, keyword, pageNum, pageSize));
     }
 
+    @PostMapping("/{id}/items/oss")
+    public DpApiResponse<Map<String, Object>> addOssItem(@PathVariable Long id,
+                                                         @RequestBody DpOssItemRequest request) {
+        DpRequestContext.requireAdmin();
+        int added = datasetService.addOssItem(id, request);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("added", added);
+        return DpApiResponse.success(result, "已新增 " + added + " 个样本");
+    }
+
     @PostMapping("/{id}/items/text")
     public DpApiResponse<Map<String, Object>> addText(@PathVariable Long id,
                                                       @RequestBody DpTextItemRequest request) {
@@ -115,16 +125,6 @@ public class DpDatasetController {
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("added", added);
         return DpApiResponse.success(result, "已新增 " + added + " 条文本样本");
-    }
-
-    @PostMapping("/{id}/items/upload")
-    public DpApiResponse<Map<String, Object>> upload(@PathVariable Long id,
-                                                     @RequestParam("files") MultipartFile[] files) {
-        DpRequestContext.requireAdmin();
-        int added = datasetService.uploadItems(id, files);
-        Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("added", added);
-        return DpApiResponse.success(result, "已上传 " + added + " 个样本");
     }
 
     @DeleteMapping("/items/{itemId}")

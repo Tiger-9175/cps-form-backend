@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 数据标注平台 V2：统一产物制品 -->
+<mapper namespace="avicit.form.dataproduct.release.dao.DpArtifactDao">
+
+    <sql id="Artifact_Columns">
+        ID AS "id", BIZ_TYPE AS "bizType", BIZ_ID AS "bizId",
+        ARTIFACT_TYPE AS "artifactType", FILE_ID AS "fileId", FILE_NAME AS "fileName",
+        FILE_PATH AS "filePath", FILE_SIZE AS "fileSize", CHECKSUM AS "checksum",
+        STATUS AS "status", MESSAGE AS "message", CREATE_BY AS "createBy",
+        CREATE_TIME AS "createTime"
+    </sql>
+
+    <select id="selectArtifacts" resultType="avicit.form.dataproduct.release.domain.DpArtifact">
+        SELECT <include refid="Artifact_Columns"/>
+          FROM DP_ARTIFACT
+         WHERE BIZ_TYPE = #{bizType}
+           AND BIZ_ID = #{bizId}
+         ORDER BY ID
+    </select>
+
+    <select id="selectArtifactById" resultType="avicit.form.dataproduct.release.domain.DpArtifact">
+        SELECT <include refid="Artifact_Columns"/>
+          FROM DP_ARTIFACT
+         WHERE ID = #{id}
+    </select>
+
+    <insert id="insertArtifact" parameterType="avicit.form.dataproduct.release.domain.DpArtifact">
+        <selectKey keyProperty="id" resultType="long" order="BEFORE">
+            SELECT SEQ_DP_ID.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO DP_ARTIFACT (
+            ID, BIZ_TYPE, BIZ_ID, ARTIFACT_TYPE, FILE_ID, FILE_NAME,
+            FILE_PATH, FILE_SIZE, CHECKSUM, STATUS, MESSAGE, CREATE_BY, CREATE_TIME
+        ) VALUES (
+            #{id}, #{bizType}, #{bizId}, #{artifactType}, #{fileId,jdbcType=VARCHAR},
+            #{fileName,jdbcType=VARCHAR}, #{filePath,jdbcType=VARCHAR},
+            #{fileSize,jdbcType=NUMERIC}, #{checksum,jdbcType=VARCHAR}, #{status},
+            #{message,jdbcType=VARCHAR}, #{createBy}, SYSDATE
+        )
+    </insert>
+
+    <delete id="deleteArtifacts">
+        DELETE FROM DP_ARTIFACT
+         WHERE BIZ_TYPE = #{bizType}
+           AND BIZ_ID = #{bizId}
+    </delete>
+
+    <delete id="deleteArtifactsByType">
+        DELETE FROM DP_ARTIFACT
+         WHERE BIZ_TYPE = #{bizType}
+           AND BIZ_ID = #{bizId}
+           AND ARTIFACT_TYPE = #{artifactType}
+    </delete>
+
+</mapper>

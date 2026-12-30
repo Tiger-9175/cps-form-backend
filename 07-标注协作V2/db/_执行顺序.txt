@@ -87,3 +87,15 @@
     docker cp delivery/db/07-标注协作V2/V10.0_008_dp_delivery_seed.sql oracletrae:/tmp/dp008.sql
     docker exec -e NLS_LANG=AMERICAN_AMERICA.AL32UTF8 oracletrae \
       sqlplus -S -L LCQD/LCQD@//localhost:1521/XEPDB1 @/tmp/dp008.sql
+
+六、统一制品与知识分块（LCQD，必须执行；V10.0_001~008 之后）
+  12. V10.0_009_dp_artifact.sql
+      · 新建 DP_ARTIFACT（统一产物制品：发布物/训练包/知识包/评测集/评测运行的 OSS 文件登记）；
+      · 新建 DP_KB_CHUNK（知识包真实分块明细）；
+      · 扩展 DP_KB_PACKAGE 状态约束（新增 GENERATING/SYNCING）、DP_TRAINING_PACKAGE 状态约束（新增 GENERATING）；
+      · 幂等：表/索引/约束已存在时按 Oracle 错误码跳过，可重复执行。
+
+  执行：
+    docker cp delivery/db/07-标注协作V2/V10.0_009_dp_artifact.sql oracletrae:/tmp/dp009.sql
+    docker exec -e NLS_LANG=AMERICAN_AMERICA.AL32UTF8 oracletrae \
+      sqlplus -S -L LCQD/LCQD@//localhost:1521/XEPDB1 @/tmp/dp009.sql

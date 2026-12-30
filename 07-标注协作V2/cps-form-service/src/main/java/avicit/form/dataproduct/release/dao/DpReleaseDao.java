@@ -3,6 +3,7 @@ package avicit.form.dataproduct.release.dao;
 import avicit.form.dataproduct.release.domain.DpEvalCase;
 import avicit.form.dataproduct.release.domain.DpEvalSet;
 import avicit.form.dataproduct.release.domain.DpExportJob;
+import avicit.form.dataproduct.release.domain.DpKbChunk;
 import avicit.form.dataproduct.release.domain.DpKbPackage;
 import avicit.form.dataproduct.release.domain.DpRelease;
 import avicit.form.dataproduct.release.domain.DpReleaseItem;
@@ -92,6 +93,19 @@ public interface DpReleaseDao {
 
     int insertKbPackage(DpKbPackage pkg);
 
+    int updateKbPackageBuild(@Param("id") Long id,
+                             @Param("chunkCount") Long chunkCount,
+                             @Param("manifestJson") String manifestJson,
+                             @Param("status") String status);
+
+    int deleteKbChunks(@Param("packageId") Long packageId);
+
+    int insertKbChunk(DpKbChunk chunk);
+
+    List<DpKbChunk> selectKbChunks(@Param("packageId") Long packageId);
+
+    long countKbChunks(@Param("packageId") Long packageId);
+
     List<DpTrainingPackage> selectTrainingPackagePage(@Param("keyword") String keyword,
                                                       @Param("offset") int offset,
                                                       @Param("pageSize") int pageSize);
@@ -103,6 +117,13 @@ public interface DpReleaseDao {
     int countTrainingCode(@Param("code") String code);
 
     int insertTrainingPackage(DpTrainingPackage pkg);
+
+    int updateTrainingPackageBuild(@Param("id") Long id,
+                                   @Param("sampleCount") Long sampleCount,
+                                   @Param("tokenEstimate") Long tokenEstimate,
+                                   @Param("filePath") String filePath,
+                                   @Param("checksum") String checksum,
+                                   @Param("status") String status);
 
     List<avicit.form.dataproduct.release.domain.DpEvalTarget> selectEvalTargets();
 

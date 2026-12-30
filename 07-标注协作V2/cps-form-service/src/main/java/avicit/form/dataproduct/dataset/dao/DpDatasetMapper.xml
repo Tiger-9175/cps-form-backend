@@ -4,9 +4,12 @@
 <mapper namespace="avicit.form.dataproduct.dataset.dao.DpDatasetDao">
 
     <sql id="Dataset_Columns">
-        ID, DATASET_CODE, DATASET_NAME, DATA_TYPE, BIZ_TYPE, BIZ_REF, DESCRIPTION,
-        OWNER_ID, OWNER_NAME, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
-        CREATE_BY, CREATE_TIME, UPDATE_BY, UPDATE_TIME, REMARK
+        ID AS "id", DATASET_CODE AS "datasetCode", DATASET_NAME AS "datasetName",
+        DATA_TYPE AS "dataType", BIZ_TYPE AS "bizType", BIZ_REF AS "bizRef",
+        DESCRIPTION AS "description", OWNER_ID AS "ownerId", OWNER_NAME AS "ownerName",
+        CURRENT_VERSION_ID AS "currentVersionId", STATUS AS "status", LEGACY_ID AS "legacyId",
+        CREATE_BY AS "createBy", CREATE_TIME AS "createTime",
+        UPDATE_BY AS "updateBy", UPDATE_TIME AS "updateTime", REMARK AS "remark"
     </sql>
 
     <sql id="Dataset_Where">
@@ -105,16 +108,21 @@
         )
     </insert>
 
+    <sql id="Version_Columns">
+        ID AS "id", DATASET_ID AS "datasetId", VERSION_NO AS "versionNo",
+        VERSION_NAME AS "versionName", STATUS AS "status", ITEM_COUNT AS "itemCount",
+        CONTENT_HASH AS "contentHash", CREATE_BY AS "createBy", CREATE_TIME AS "createTime",
+        FROZEN_BY AS "frozenBy", FROZEN_TIME AS "frozenTime", REMARK AS "remark"
+    </sql>
+
     <select id="selectVersionById" resultType="avicit.form.dataproduct.dataset.domain.DpDatasetVersion">
-        SELECT ID, DATASET_ID, VERSION_NO, VERSION_NAME, STATUS, ITEM_COUNT, CONTENT_HASH,
-               CREATE_BY, CREATE_TIME, FROZEN_BY, FROZEN_TIME, REMARK
+        SELECT <include refid="Version_Columns"/>
           FROM DP_DATASET_VERSION
          WHERE ID = #{id}
     </select>
 
     <select id="selectVersions" resultType="avicit.form.dataproduct.dataset.domain.DpDatasetVersion">
-        SELECT ID, DATASET_ID, VERSION_NO, VERSION_NAME, STATUS, ITEM_COUNT, CONTENT_HASH,
-               CREATE_BY, CREATE_TIME, FROZEN_BY, FROZEN_TIME, REMARK
+        SELECT <include refid="Version_Columns"/>
           FROM DP_DATASET_VERSION
          WHERE DATASET_ID = #{datasetId}
          ORDER BY VERSION_NO DESC
@@ -151,10 +159,15 @@
         SELECT COUNT(1) FROM DP_DATASET_VERSION_ITEM WHERE DATASET_VERSION_ID = #{versionId}
     </select>
 
+    <sql id="VersionItem_Columns">
+        VI.ITEM_NO AS "itemNo", VI.ITEM_ID AS "itemId", VI.ITEM_VERSION_ID AS "itemVersionId",
+        I.ITEM_KEY AS "itemKey", V.CONTENT AS "content", V.FILE_NAME AS "fileName",
+        V.FILE_URL AS "fileUrl", V.MIME_TYPE AS "mimeType", V.FILE_SIZE AS "fileSize",
+        V.WIDTH AS "width", V.HEIGHT AS "height", V.CONTENT_HASH AS "contentHash"
+    </sql>
+
     <select id="selectVersionItemsPage" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
-        SELECT VI.ITEM_NO, VI.ITEM_ID, VI.ITEM_VERSION_ID, I.ITEM_KEY,
-               V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
-               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+        SELECT <include refid="VersionItem_Columns"/>
           FROM DP_DATASET_VERSION_ITEM VI
           JOIN DP_ITEM I ON I.ID = VI.ITEM_ID
           JOIN DP_ITEM_VERSION V ON V.ID = VI.ITEM_VERSION_ID
@@ -164,9 +177,7 @@
     </select>
 
     <select id="selectVersionItems" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
-        SELECT VI.ITEM_NO, VI.ITEM_ID, VI.ITEM_VERSION_ID, I.ITEM_KEY,
-               V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
-               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+        SELECT <include refid="VersionItem_Columns"/>
           FROM DP_DATASET_VERSION_ITEM VI
           JOIN DP_ITEM I ON I.ID = VI.ITEM_ID
           JOIN DP_ITEM_VERSION V ON V.ID = VI.ITEM_VERSION_ID
@@ -193,16 +204,20 @@
          WHERE ID = #{itemId}
     </update>
 
+    <sql id="Item_Columns">
+        ID AS "id", DATASET_ID AS "datasetId", ITEM_KEY AS "itemKey", DATA_TYPE AS "dataType",
+        CURRENT_VERSION_ID AS "currentVersionId", STATUS AS "status", LEGACY_ID AS "legacyId",
+        CREATE_BY AS "createBy", CREATE_TIME AS "createTime", UPDATE_TIME AS "updateTime"
+    </sql>
+
     <select id="selectItemById" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
-        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
-               CREATE_BY, CREATE_TIME, UPDATE_TIME
+        SELECT <include refid="Item_Columns"/>
           FROM DP_ITEM
          WHERE ID = #{itemId}
     </select>
 
     <select id="selectActiveItems" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
-        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
-               CREATE_BY, CREATE_TIME, UPDATE_TIME
+        SELECT <include refid="Item_Columns"/>
           FROM DP_ITEM
          WHERE DATASET_ID = #{datasetId}
            AND STATUS = 'ACTIVE'
@@ -210,8 +225,7 @@
     </select>
 
     <select id="selectItemsByIds" resultType="avicit.form.dataproduct.dataset.domain.DpItem">
-        SELECT ID, DATASET_ID, ITEM_KEY, DATA_TYPE, CURRENT_VERSION_ID, STATUS, LEGACY_ID,
-               CREATE_BY, CREATE_TIME, UPDATE_TIME
+        SELECT <include refid="Item_Columns"/>
           FROM DP_ITEM
          WHERE STATUS = 'ACTIVE'
            AND ID IN
@@ -250,9 +264,12 @@
     </insert>
 
     <select id="selectItemVersionById" resultType="avicit.form.dataproduct.dataset.domain.DpItemVersion">
-        SELECT ID, ITEM_ID, VERSION_NO, CONTENT, FILE_NAME, FILE_PATH, FILE_URL, MIME_TYPE,
-               FILE_SIZE, WIDTH, HEIGHT, DURATION_MS, META_JSON, CONTENT_HASH, PII_FLAGS,
-               CREATE_BY, CREATE_TIME
+        SELECT ID AS "id", ITEM_ID AS "itemId", VERSION_NO AS "versionNo",
+               CONTENT AS "content", FILE_NAME AS "fileName", FILE_PATH AS "filePath",
+               FILE_URL AS "fileUrl", MIME_TYPE AS "mimeType", FILE_SIZE AS "fileSize",
+               WIDTH AS "width", HEIGHT AS "height", DURATION_MS AS "durationMs",
+               META_JSON AS "metaJson", CONTENT_HASH AS "contentHash",
+               PII_FLAGS AS "piiFlags", CREATE_BY AS "createBy", CREATE_TIME AS "createTime"
           FROM DP_ITEM_VERSION
          WHERE ID = #{id}
     </select>
@@ -274,9 +291,11 @@
     </select>
 
     <select id="selectItemsPage" resultType="avicit.form.dataproduct.dataset.dto.DpVersionItemView">
-        SELECT CAST(NULL AS NUMBER(10)) AS ITEM_NO, I.ID AS ITEM_ID, I.CURRENT_VERSION_ID AS ITEM_VERSION_ID,
-               I.ITEM_KEY, V.CONTENT, V.FILE_NAME, V.FILE_URL, V.MIME_TYPE, V.FILE_SIZE,
-               V.WIDTH, V.HEIGHT, V.CONTENT_HASH
+        SELECT CAST(NULL AS NUMBER(10)) AS "itemNo", I.ID AS "itemId",
+               I.CURRENT_VERSION_ID AS "itemVersionId", I.ITEM_KEY AS "itemKey",
+               V.CONTENT AS "content", V.FILE_NAME AS "fileName", V.FILE_URL AS "fileUrl",
+               V.MIME_TYPE AS "mimeType", V.FILE_SIZE AS "fileSize",
+               V.WIDTH AS "width", V.HEIGHT AS "height", V.CONTENT_HASH AS "contentHash"
           FROM DP_ITEM I
           LEFT JOIN DP_ITEM_VERSION V ON V.ID = I.CURRENT_VERSION_ID
          WHERE I.DATASET_ID = #{datasetId}

@@ -14,20 +14,19 @@ import avicit.form.dataproduct.dataset.domain.DpItem;
 import avicit.form.dataproduct.dataset.domain.DpItemVersion;
 import avicit.form.dataproduct.dataset.dto.DpDatasetRequest;
 import avicit.form.dataproduct.dataset.dto.DpDatasetVersionRequest;
+import avicit.form.dataproduct.dataset.dto.DpOssItemRequest;
 import avicit.form.dataproduct.dataset.dto.DpVersionItemView;
-import avicit.form.dataproduct.dataset.infrastructure.DpFileStorageService;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 数据集 / 版本 / 样本应用服务。
@@ -48,9 +47,6 @@ public class DpDatasetService {
 
     @Autowired
     private DpDatasetDao datasetDao;
-
-    @Autowired
-    private DpFileStorageService fileStorageService;
 
     public DpPageResult<DpDataset> page(String keyword, String dataType, String status,
                                         Integer pageNum, Integer pageSize) {
@@ -163,46 +159,58 @@ public class DpDatasetService {
     }
 
     /**
-     * 上传文件样本（图片/音频/视频/文档）。
+     * 登记平台 OSS 附件为数据集样本（上传动作由前端直连 /api/oss/uploader/upload/v1 完成）。
      */
     @Transactional(rollbackFor = Exception.class)
-    public int uploadItems(Long datasetId, MultipartFile[] files) {
+    public int addOssItem(Long datasetId, DpOssItemRequest request) {
         DpRequestContext.requireAdmin();
         DpDataset dataset = requireDataset(datasetId);
-        if ("TEXT".equals(dataset.getDataType())) {
-            throw new DpBizException("DP-400-016", "文本数据集请使用批量文本录入");
+        if (request == null || isBlank(request.getFileId())) {
+            throw new DpBizException("DP-400-024", "缺少 OSS 附件标识（fileId）");
         }
-        if (files == null || files.length == 0) {
-            throw new DpBizException("DP-400-017", "请选择要上传的文件");
+        String fileId = request.getFileId().trim();
+        if (!fileId.matches("[A-Za-z0-9_-]{1,80}")) {
+            throw new DpBizException("DP-400-025", "OSS 附件标识不合法");
         }
-        int added = 0;
-        for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) {
-                continue;
+        if (isBlank(request.getFileName())) {
+            throw new DpBizException("DP-400-026", "文件名不能为空");
+        }
+        String dataType = dataset.getDataType();
+        String fileName = request.getFileName().trim();
+        String content = request.getContent();
+        if ("TEXT".equals(dataType)) {
+            String lower = fileName.toLowerCase();
+            if (!(lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv"))) {
+                throw new DpBizException("DP-400-023",
+                        "文件类型与数据集不匹配：" + fileName + "（文本数据集支持 TXT/MD/CSV，或使用批量文本录入）");
             }
-            checkFileType(dataset.getDataType(), file.getOriginalFilename());
-            Map<String, Object> stored = fileStorageService.save(file);
-            DpItem item = createItem(datasetId, "FILE-" + System.currentTimeMillis() + "-" + added,
-                    dataset.getDataType());
-            DpItemVersion version = new DpItemVersion();
-            version.setItemId(item.getId());
-            version.setVersionNo(1);
-            version.setFileName((String) stored.get("name"));
-            version.setFilePath((String) stored.get("path"));
-            version.setFileUrl((String) stored.get("url"));
-            version.setFileSize((Long) stored.get("size"));
-            version.setMimeType(file.getContentType());
-            version.setContentHash(DpHashUtil.sha256((String) stored.get("path")));
-            version.setCreateBy(DpRequestContext.currentUserId());
-            datasetDao.insertItemVersion(version);
-            datasetDao.updateItemCurrentVersion(item.getId(), version.getId(),
-                    DpRequestContext.currentUserId());
-            added++;
+            if (isBlank(content)) {
+                throw new DpBizException("DP-400-027", "文本文件内容不能为空");
+            }
+        } else {
+            checkFileType(dataType, fileName);
         }
-        if (added == 0) {
-            throw new DpBizException("DP-400-018", "没有可用的上传文件");
-        }
-        return added;
+
+        DpItem item = createItem(datasetId,
+                "OSS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12), dataType);
+        DpItemVersion version = new DpItemVersion();
+        version.setItemId(item.getId());
+        version.setVersionNo(1);
+        version.setFileName(fileName);
+        version.setFilePath(fileId);
+        version.setFileUrl("/api/oss/uploader/preview/" + fileId + "/v1");
+        version.setMimeType(isBlank(request.getMimeType()) ? guessMimeType(fileName) : request.getMimeType());
+        version.setFileSize(request.getFileSize());
+        version.setWidth(request.getWidth());
+        version.setHeight(request.getHeight());
+        version.setContent("TEXT".equals(dataType) ? content : null);
+        version.setContentHash(DpHashUtil.sha256("TEXT".equals(dataType)
+                ? content : fileId + ":" + (request.getFileSize() == null ? 0L : request.getFileSize())));
+        version.setCreateBy(DpRequestContext.currentUserId());
+        datasetDao.insertItemVersion(version);
+        datasetDao.updateItemCurrentVersion(item.getId(), version.getId(),
+                DpRequestContext.currentUserId());
+        return 1;
     }
 
     /**
@@ -391,6 +399,29 @@ public class DpDatasetService {
             return "文本数据集请使用批量文本录入";
         }
         return "请检查文件类型";
+    }
+
+    private String guessMimeType(String fileName) {
+        String lower = fileName == null ? "" : fileName.toLowerCase();
+        String[] exts = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg",
+                "mp3", "wav", "m4a", "ogg", "mp4", "webm", "mov",
+                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json"};
+        String[] mimes = {"image/png", "image/jpeg", "image/jpeg", "image/gif", "image/webp",
+                "image/bmp", "image/tiff", "image/tiff", "image/svg+xml",
+                "audio/mpeg", "audio/wav", "audio/mp4", "audio/ogg", "video/mp4", "video/webm",
+                "video/quicktime", "application/pdf", "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.ms-excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "text/plain", "text/markdown", "text/csv", "application/json"};
+        for (int i = 0; i < exts.length; i++) {
+            if (lower.endsWith("." + exts[i])) {
+                return mimes[i];
+            }
+        }
+        return "application/octet-stream";
     }
 
     private String join(List<String> values) {

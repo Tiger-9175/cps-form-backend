@@ -21,12 +21,19 @@
         </where>
     </sql>
 
+    <sql id="Feedback_Columns">
+        f.ID AS "id", f.RELEASE_ID AS "releaseId", f.DATASET_ID AS "datasetId",
+        f.WORK_ITEM_ID AS "workItemId", f.EVAL_CASE_ID AS "evalCaseId",
+        f.SOURCE_TYPE AS "sourceType", f.SOURCE_REF AS "sourceRef", f.TITLE AS "title",
+        f.CONTENT AS "content", f.SEVERITY AS "severity", f.ROOT_CAUSE AS "rootCause",
+        f.STATUS AS "status", f.CLUSTER_ID AS "clusterId", f.LINKED_TASK_ID AS "linkedTaskId",
+        f.CREATE_BY AS "createBy", f.CREATE_TIME AS "createTime",
+        f.UPDATE_BY AS "updateBy", f.UPDATE_TIME AS "updateTime",
+        c.TITLE AS "clusterTitle"
+    </sql>
+
     <select id="selectFeedbackPage" resultType="avicit.form.dataproduct.governance.domain.DpFeedback">
-        SELECT f.ID, f.RELEASE_ID, f.DATASET_ID, f.WORK_ITEM_ID, f.EVAL_CASE_ID,
-               f.SOURCE_TYPE, f.SOURCE_REF, f.TITLE, f.CONTENT, f.SEVERITY,
-               f.ROOT_CAUSE, f.STATUS, f.CLUSTER_ID, f.LINKED_TASK_ID,
-               f.CREATE_BY, f.CREATE_TIME, f.UPDATE_BY, f.UPDATE_TIME,
-               c.TITLE AS CLUSTER_TITLE
+        SELECT <include refid="Feedback_Columns"/>
           FROM DP_FEEDBACK f
           LEFT JOIN DP_FEEDBACK_CLUSTER c ON c.ID = f.CLUSTER_ID
         <include refid="Feedback_Where"/>
@@ -40,11 +47,7 @@
     </select>
 
     <select id="selectFeedbackById" resultType="avicit.form.dataproduct.governance.domain.DpFeedback">
-        SELECT f.ID, f.RELEASE_ID, f.DATASET_ID, f.WORK_ITEM_ID, f.EVAL_CASE_ID,
-               f.SOURCE_TYPE, f.SOURCE_REF, f.TITLE, f.CONTENT, f.SEVERITY,
-               f.ROOT_CAUSE, f.STATUS, f.CLUSTER_ID, f.LINKED_TASK_ID,
-               f.CREATE_BY, f.CREATE_TIME, f.UPDATE_BY, f.UPDATE_TIME,
-               c.TITLE AS CLUSTER_TITLE
+        SELECT <include refid="Feedback_Columns"/>
           FROM DP_FEEDBACK f
           LEFT JOIN DP_FEEDBACK_CLUSTER c ON c.ID = f.CLUSTER_ID
          WHERE f.ID = #{id}
@@ -95,14 +98,20 @@
          WHERE ID = #{clusterId}
     </update>
 
+    <sql id="Cluster_Columns">
+        ID AS "id", CLUSTER_CODE AS "clusterCode", TITLE AS "title",
+        ROOT_CAUSE AS "rootCause", CLUSTER_SIZE AS "clusterSize",
+        STATUS AS "status", CREATE_TIME AS "createTime"
+    </sql>
+
     <select id="selectClusters" resultType="avicit.form.dataproduct.governance.domain.DpFeedbackCluster">
-        SELECT ID, CLUSTER_CODE, TITLE, ROOT_CAUSE, CLUSTER_SIZE, STATUS, CREATE_TIME
+        SELECT <include refid="Cluster_Columns"/>
           FROM DP_FEEDBACK_CLUSTER
          ORDER BY ID DESC
     </select>
 
     <select id="selectClusterById" resultType="avicit.form.dataproduct.governance.domain.DpFeedbackCluster">
-        SELECT ID, CLUSTER_CODE, TITLE, ROOT_CAUSE, CLUSTER_SIZE, STATUS, CREATE_TIME
+        SELECT <include refid="Cluster_Columns"/>
           FROM DP_FEEDBACK_CLUSTER
          WHERE ID = #{id}
     </select>

@@ -80,4 +80,11 @@ public class DpReleaseController {
         DpRequestContext.requireAdmin();
         return DpApiResponse.success(releaseService.export(id, format), "导出完成");
     }
+
+    @PostMapping("/{id}/generate-artifacts")
+    public DpApiResponse<List<avicit.form.dataproduct.release.domain.DpArtifact>> generateArtifacts(
+            @PathVariable Long id) {
+        DpRequestContext.requireAdmin();
+        return DpApiResponse.success(releaseService.generateReleaseArtifacts(id), "发布物制品已生成");
+    }
 }

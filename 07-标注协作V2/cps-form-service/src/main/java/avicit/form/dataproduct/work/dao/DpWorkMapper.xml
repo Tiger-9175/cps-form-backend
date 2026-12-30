@@ -22,8 +22,29 @@
         </where>
     </sql>
 
+    <sql id="Task_Columns">
+        t.ID AS "id", t.TASK_CODE AS "taskCode", t.TASK_NAME AS "taskName",
+        t.DATASET_ID AS "datasetId", t.DATASET_VERSION_ID AS "datasetVersionId",
+        t.TEMPLATE_ID AS "templateId", t.TEMPLATE_VERSION AS "templateVersion",
+        t.GUIDELINE_ID AS "guidelineId", t.GUIDELINE_VERSION AS "guidelineVersion",
+        t.PUBLISHER_ID AS "publisherId", t.PUBLISHER_NAME AS "publisherName",
+        t.DATA_TYPE AS "dataType", t.TASK_TYPE AS "taskType", t.DIFFICULTY AS "difficulty",
+        t.DESCRIPTION AS "description", t.REQUIREMENT AS "requirement",
+        t.TOTAL_ITEMS AS "totalItems", t.CLAIMED_ITEMS AS "claimedItems",
+        t.SUBMITTED_ITEMS AS "submittedItems", t.PASSED_ITEMS AS "passedItems",
+        t.ACCEPTED_ITEMS AS "acceptedItems", t.PRICE_PER_ITEM AS "pricePerItem",
+        t.POINT_PER_ITEM AS "pointPerItem", t.TOTAL_BUDGET AS "totalBudget",
+        t.QUOTA_PER_USER AS "quotaPerUser", t.CLAIM_MODE AS "claimMode",
+        t.REVIEW_MODE AS "reviewMode", t.REVIEW_PERCENT AS "reviewPercent",
+        t.MIN_ANNOTATORS AS "minAnnotators", t.START_TIME AS "startTime",
+        t.DEADLINE AS "deadline", t.STATUS AS "status", t.PUBLISH_TIME AS "publishTime",
+        t.CREATE_BY AS "createBy", t.CREATE_TIME AS "createTime",
+        t.UPDATE_BY AS "updateBy", t.UPDATE_TIME AS "updateTime",
+        d.DATASET_NAME AS "datasetName", tp.TEMPLATE_NAME AS "templateName"
+    </sql>
+
     <select id="selectTaskPage" resultType="avicit.form.dataproduct.work.domain.DpTask">
-        SELECT t.*, d.DATASET_NAME AS DATASET_NAME, tp.TEMPLATE_NAME AS TEMPLATE_NAME
+        SELECT <include refid="Task_Columns"/>
           FROM DP_TASK t
           LEFT JOIN DP_DATASET d ON d.ID = t.DATASET_ID
           LEFT JOIN DP_TEMPLATE tp ON tp.ID = t.TEMPLATE_ID
@@ -57,7 +78,7 @@
     </select>
 
     <select id="selectTaskById" resultType="avicit.form.dataproduct.work.domain.DpTask">
-        SELECT t.*, d.DATASET_NAME AS DATASET_NAME, tp.TEMPLATE_NAME AS TEMPLATE_NAME
+        SELECT <include refid="Task_Columns"/>
           FROM DP_TASK t
           LEFT JOIN DP_DATASET d ON d.ID = t.DATASET_ID
           LEFT JOIN DP_TEMPLATE tp ON tp.ID = t.TEMPLATE_ID
@@ -126,15 +147,21 @@
 
     <!-- ======================= 工作项 ======================= -->
     <sql id="WorkItem_Columns">
-        wi.ID, wi.TASK_ID, t.TASK_CODE AS TASK_CODE, t.TASK_NAME AS TASK_NAME,
-        wi.ITEM_ID, wi.ITEM_NO, i.ITEM_KEY AS ITEM_KEY, i.DATA_TYPE AS DATA_TYPE,
-        t.TASK_TYPE AS TASK_TYPE,
-        iv.CONTENT AS CONTENT, iv.FILE_NAME AS FILE_NAME, iv.FILE_URL AS FILE_URL,
-        iv.MIME_TYPE AS MIME_TYPE, wi.ITEM_VERSION_ID, wi.ANNOTATOR_SLOT,
-        wi.ASSIGNEE_ID, wi.ASSIGNEE_NAME, wi.STATUS, wi.DRAFT_JSON,
-        wi.CURRENT_SUBMISSION_ID, wi.SUBMIT_COUNT,
-        wi.CLAIM_TIME, wi.SUBMIT_TIME, wi.QC_TIME, wi.ACCEPT_TIME,
-        s.RESULT_JSON AS RESULT_JSON, s.RESULT_HASH AS RESULT_HASH, s.QC_REMARK AS QC_REMARK
+        wi.ID AS "id", wi.TASK_ID AS "taskId",
+        t.TASK_CODE AS "taskCode", t.TASK_NAME AS "taskName",
+        wi.ITEM_ID AS "itemId", wi.ITEM_NO AS "itemNo",
+        i.ITEM_KEY AS "itemKey", i.DATA_TYPE AS "dataType",
+        t.TASK_TYPE AS "taskType",
+        iv.CONTENT AS "content", iv.FILE_NAME AS "fileName", iv.FILE_URL AS "fileUrl",
+        iv.MIME_TYPE AS "mimeType",
+        wi.ITEM_VERSION_ID AS "itemVersionId", wi.ANNOTATOR_SLOT AS "annotatorSlot",
+        wi.ASSIGNEE_ID AS "assigneeId", wi.ASSIGNEE_NAME AS "assigneeName",
+        wi.STATUS AS "status", wi.DRAFT_JSON AS "draftJson",
+        wi.CURRENT_SUBMISSION_ID AS "currentSubmissionId", wi.SUBMIT_COUNT AS "submitCount",
+        wi.CLAIM_TIME AS "claimTime", wi.SUBMIT_TIME AS "submitTime",
+        wi.QC_TIME AS "qcTime", wi.ACCEPT_TIME AS "acceptTime",
+        s.RESULT_JSON AS "resultJson", s.RESULT_HASH AS "resultHash",
+        s.QC_REMARK AS "qcRemark"
     </sql>
 
     <sql id="WorkItem_From">
@@ -348,15 +375,19 @@
     </insert>
 
     <select id="selectSubmissionById" resultType="avicit.form.dataproduct.work.domain.DpSubmission">
-        SELECT ID, WORK_ITEM_ID, VERSION_NO, RESULT_JSON, RESULT_HASH,
-               SUBMIT_BY, SUBMIT_TIME, STATUS, QC_REMARK
+        SELECT ID AS "id", WORK_ITEM_ID AS "workItemId", VERSION_NO AS "versionNo",
+               RESULT_JSON AS "resultJson", RESULT_HASH AS "resultHash",
+               SUBMIT_BY AS "submitBy", SUBMIT_TIME AS "submitTime",
+               STATUS AS "status", QC_REMARK AS "qcRemark"
           FROM DP_SUBMISSION
          WHERE ID = #{id}
     </select>
 
     <select id="selectSubmissions" resultType="avicit.form.dataproduct.work.domain.DpSubmission">
-        SELECT ID, WORK_ITEM_ID, VERSION_NO, RESULT_JSON, RESULT_HASH,
-               SUBMIT_BY, SUBMIT_TIME, STATUS, QC_REMARK
+        SELECT ID AS "id", WORK_ITEM_ID AS "workItemId", VERSION_NO AS "versionNo",
+               RESULT_JSON AS "resultJson", RESULT_HASH AS "resultHash",
+               SUBMIT_BY AS "submitBy", SUBMIT_TIME AS "submitTime",
+               STATUS AS "status", QC_REMARK AS "qcRemark"
           FROM DP_SUBMISSION
          WHERE WORK_ITEM_ID = #{workItemId}
          ORDER BY VERSION_NO DESC
@@ -444,9 +475,10 @@
     </select>
 
     <select id="selectReleasableWorkItems" resultType="avicit.form.dataproduct.work.domain.DpWorkItem">
-        SELECT wi.ID, wi.TASK_ID, wi.ITEM_ID, wi.ITEM_VERSION_ID, wi.ITEM_NO,
-               wi.CURRENT_SUBMISSION_ID, wi.STATUS, wi.SUBMIT_COUNT,
-               s.RESULT_HASH AS RESULT_HASH
+        SELECT wi.ID AS "id", wi.TASK_ID AS "taskId", wi.ITEM_ID AS "itemId",
+               wi.ITEM_VERSION_ID AS "itemVersionId", wi.ITEM_NO AS "itemNo",
+               wi.CURRENT_SUBMISSION_ID AS "currentSubmissionId", wi.STATUS AS "status",
+               wi.SUBMIT_COUNT AS "submitCount", s.RESULT_HASH AS "resultHash"
           FROM DP_WORK_ITEM wi
           LEFT JOIN DP_SUBMISSION s ON s.ID = wi.CURRENT_SUBMISSION_ID
          WHERE wi.TASK_ID = #{taskId}
@@ -464,8 +496,11 @@
     </update>
 
     <select id="selectItemWorkItems" resultType="avicit.form.dataproduct.work.domain.DpWorkItem">
-        SELECT ID, TASK_ID, ITEM_ID, ITEM_VERSION_ID, ITEM_NO, ANNOTATOR_SLOT,
-               ASSIGNEE_ID, ASSIGNEE_NAME, STATUS, CURRENT_SUBMISSION_ID, SUBMIT_COUNT
+        SELECT ID AS "id", TASK_ID AS "taskId", ITEM_ID AS "itemId",
+               ITEM_VERSION_ID AS "itemVersionId", ITEM_NO AS "itemNo",
+               ANNOTATOR_SLOT AS "annotatorSlot", ASSIGNEE_ID AS "assigneeId",
+               ASSIGNEE_NAME AS "assigneeName", STATUS AS "status",
+               CURRENT_SUBMISSION_ID AS "currentSubmissionId", SUBMIT_COUNT AS "submitCount"
           FROM DP_WORK_ITEM
          WHERE TASK_ID = #{taskId} AND ITEM_ID = #{itemId}
          ORDER BY ANNOTATOR_SLOT
